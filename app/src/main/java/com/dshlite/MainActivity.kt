@@ -115,7 +115,7 @@ private val RBig = RoundedCornerShape(30.dp)
 private val springSpec = spring<Float>(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow)
 
 private enum class Screen { Welcome, Sessions, Chat, Settings }
-private enum class SettingsPage { Home, Model, ChatOpt, Voice, About }
+private enum class SettingsPage { Home, Model, ChatOpt, Voice, Account, About }
 private data class Env(val isRound: Boolean, val widthDp: Int, val fontScale: Float)
 
 private fun detectEnv(a: Activity): Env {
@@ -382,6 +382,7 @@ private fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPage
                     SettingsPage.Model -> "模型与接口"
                     SettingsPage.ChatOpt -> "对话选项"
                     SettingsPage.Voice -> "语音"
+                    SettingsPage.Account -> "DeepSeek 账号"
                     SettingsPage.About -> "关于"
                 },
                 fontSize = 15.sp, color = Ink, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp),
@@ -393,6 +394,7 @@ private fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPage
                     SettingRow("模型与接口", prefs.model) { onPage(SettingsPage.Model) }
                     SettingRow("对话选项", "提示词 · 深度思考 · 联网") { onPage(SettingsPage.ChatOpt) }
                     SettingRow("语音", if (prefs.readAloud) "自动朗读开" else "自动朗读关") { onPage(SettingsPage.Voice) }
+                    SettingRow("DeepSeek 账号", if (prefs.dsToken.isNotBlank()) "已登录" else "未登录 · 可用账号额度") { onPage(SettingsPage.Account) }
                     SettingRow("关于", "版本 0.9.0") { onPage(SettingsPage.About) }
                     Spacer(Modifier.height(10.dp))
                     TextButton(onClick = { onPage(SettingsPage.Model) }) { Text("填写接口和 Key", fontSize = 12.sp, color = Blue) }
@@ -409,6 +411,9 @@ private fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPage
                     ToggleRow("深度思考", prefs.think) { prefs.think = it }
                     ToggleRow("联网搜索", prefs.webSearch) { prefs.webSearch = it }
                     Text("深度思考：DeepSeek 会切到 reasoner 模型；联网搜索依赖服务端支持", fontSize = 10.sp, color = Dim)
+                }
+                SettingsPage.Account -> {
+                    AccountPage(prefs)
                 }
                 SettingsPage.Voice -> {
                     ToggleRow("回答后自动朗读", prefs.readAloud) { prefs.readAloud = it }
@@ -502,7 +507,7 @@ private fun ChatScreen(prefs: Prefs, onSessions: () -> Unit, onSettings: () -> U
         scope.launch(Dispatchers.IO) {
             val buf = StringBuilder()
             try {
-                ChatApi.stream(prefs.baseUrl, prefs.apiKey, prefs.model, prefs.thinkLevel > 0, prefs.webSearch, history) { delta ->
+                ChatApi.stream(prefs.baseUrl, prefs.apiKey, prefs.dsToken, prefs.model, prefs.thinkLevel > 0, prefs.webSearch, history) { delta ->
                     buf.append(delta)
                     val now = System.currentTimeMillis()
                     if (now - lastPush > 66) {
@@ -802,5 +807,45 @@ private fun ModelCard(title: String, sub: String, selected: Boolean, modifier: M
         Text(title, fontSize = 14.sp, color = Ink, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(4.dp))
         Text(sub, fontSize = 10.sp, color = Dim)
+    }
+}
+
+@Composable
+private fun AccountPage(prefs: Prefs) {
+    val ctx = LocalContext.current
+    var tick by remember { mutableStateOf(0) }
+    val token = remember(tick) { prefs.dsToken }
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) { tick++ }
+
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().background(Card, R).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(if (token.isNotBlank()) "已登录" else "未登录", fontSize = 14.sp, color = Ink)
+                Spacer(Modifier.height(3.dp))
+                Text(if (token.isNotBlank()) "使用 DeepSeek 账号额度，不需要 API Key" else "登录后可用账号额度与 V4 系列模型", fontSize = 10.sp, color = Dim)
+            }
+            Box(Modifier.size(8.dp).background(if (token.isNotBlank()) Color(0xFF34C759) else Dim, CircleShape))
+        }
+        Spacer(Modifier.height(12.dp))
+        if (token.isBlank()) {
+            Button(onClick = {
+                launcher.launch(android.content.Intent(ctx, LoginActivity::class.java))
+            }, shape = RBig, modifier = Modifier.fillMaxWidth().height(50.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Color.White)) {
+                Text("用 DeepSeek 账号登录")
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("会在应用内打开 platform.deepseek.com 的授权页，密码只输入给 DeepSeek 官方页面", fontSize = 10.sp, color = Dim)
+        } else {
+            Button(onClick = {
+                prefs.dsToken = ""
+                tick++
+            }, shape = RBig, modifier = Modifier.fillMaxWidth().height(50.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Card, contentColor = Ink)) {
+                Text("退出登录")
+            }
+        }
     }
 }

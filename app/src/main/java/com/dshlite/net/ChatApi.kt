@@ -18,6 +18,7 @@ object ChatApi {
     fun stream(
         baseUrl: String,
         apiKey: String,
+        accountToken: String = "",
         model: String,
         think: Boolean = false,
         webSearch: Boolean = false,
@@ -68,7 +69,11 @@ object ChatApi {
             conn.readTimeout = 120000
             conn.doOutput = true
             conn.setRequestProperty("Content-Type", "application/json")
-            conn.setRequestProperty("Authorization", "Bearer " + apiKey)
+            if (accountToken.isNotBlank()) {
+                conn.setRequestProperty("x-dsh-auth-token", accountToken)
+            } else {
+                conn.setRequestProperty("Authorization", "Bearer " + apiKey)
+            }
             conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
             if (code !in 200..299) {

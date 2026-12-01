@@ -49,6 +49,10 @@ class Prefs(ctx: Context) {
         get() { read(); return sp.getBoolean("readAloud", false) }
         set(v) { sp.edit().putBoolean("readAloud", v).apply(); bump() }
 
+    var dsToken: String
+        get() { read(); return sp.getString("dsToken", "") ?: "" }
+        set(v) { sp.edit().putString("dsToken", v).apply(); bump() }
+
     val ready: Boolean
         get() { read(); return apiKey.isNotBlank() && baseUrl.isNotBlank() && model.isNotBlank() }
 }
