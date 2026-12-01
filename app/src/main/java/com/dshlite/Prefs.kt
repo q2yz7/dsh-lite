@@ -53,6 +53,22 @@ class Prefs(ctx: Context) {
         get() { read(); return sp.getString("dsToken", "") ?: "" }
         set(v) { sp.edit().putString("dsToken", v).apply(); bump() }
 
+    var temperature: Float
+        get() { read(); return sp.getFloat("temperature", 0.7f) }
+        set(v) { sp.edit().putFloat("temperature", v).apply(); bump() }
+
+    var provider: String
+        get() { read(); return sp.getString("provider", "deepseek") ?: "deepseek" }
+        set(v) { sp.edit().putString("provider", v).apply(); bump() }
+
+    var lang: String
+        get() { read(); return sp.getString("lang", "auto") ?: "auto" }
+        set(v) { sp.edit().putString("lang", v).apply(); bump() }
+
+    var showThinking: Boolean
+        get() { read(); return sp.getBoolean("showThinking", true) }
+        set(v) { sp.edit().putBoolean("showThinking", v).apply(); bump() }
+
     val ready: Boolean
         get() { read(); return apiKey.isNotBlank() && baseUrl.isNotBlank() && model.isNotBlank() }
 }

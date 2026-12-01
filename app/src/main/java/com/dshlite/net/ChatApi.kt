@@ -6,7 +6,7 @@ import java.io.BufferedReader
 import java.net.HttpURLConnection
 import java.net.URL
 
-data class Msg(val role: String, val content: String)
+data class Msg(val role: String, val content: String, val reasoning: String = "")
 
 object ChatApi {
     @Volatile private var current: HttpURLConnection? = null
@@ -19,11 +19,14 @@ object ChatApi {
         baseUrl: String,
         apiKey: String,
         accountToken: String = "",
+        provider: String = "deepseek",
         model: String,
+        temperature: Double = 0.7,
         think: Boolean = false,
         webSearch: Boolean = false,
         history: List<Msg>,
         onDelta: (String) -> Unit,
+        onReason: ((String) -> Unit)? = null,
     ) {
         val msgs = JSONArray()
         for (m in history) {
@@ -32,12 +35,13 @@ object ChatApi {
                 put("content", m.content)
             })
         }
-        val isDeepSeek = baseUrl.contains("deepseek.com", ignoreCase = true)
-        val effectiveModel = if (think && (model == "deepseek-chat" || model == "deepseek-v3")) "deepseek-reasoner" else model
+        val isDeepSeek = provider == "deepseek" || baseUrl.contains("deepseek.com", ignoreCase = true)
+        val effectiveModel = if (isDeepSeek && think && (model == "deepseek-chat" || model == "deepseek-v3")) "deepseek-reasoner" else model
         // thinkLevel: 0=不思考，1/2/3=思考（DeepSeek 官方只有开/关，等级用作未来兼容）
         val body = JSONObject().apply {
             put("model", effectiveModel)
             put("stream", true)
+            put("temperature", temperature)
             put("messages", msgs)
             // DeepSeek 官方接口不接受 tools / reasoning_effort，直接不发，避免 422
             if (!isDeepSeek && webSearch) {
@@ -88,10 +92,14 @@ object ChatApi {
                         if (data == "[DONE]") break
                         runCatching {
                             val choice = JSONObject(data).optJSONArray("choices")?.optJSONObject(0)
-                            val delta = choice?.optJSONObject("delta")
-                            if (delta != null && delta.has("content") && !delta.isNull("content")) {
-                                val s = delta.getString("content")
-                                if (s.isNotEmpty()) onDelta(s)
+                            val delta = choice?.optJSONObject("delta") ?: return@runCatching
+                            if (delta.has("reasoning_content") && !delta.isNull("reasoning_content")) {
+                                val r = delta.getString("reasoning_content")
+                                if (r.isNotEmpty()) onReason?.invoke(r)
+                            }
+                            if (delta.has("content") && !delta.isNull("content")) {
+                                val c = delta.getString("content")
+                                if (c.isNotEmpty()) onDelta(c)
                             }
                         }
                     }

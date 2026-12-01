@@ -58,7 +58,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.darkColorScheme
+import com.dshlite.net.AccountApi
+import com.dshlite.BuildConfig
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -198,6 +202,8 @@ class MainActivity : ComponentActivity() {
                                         prefs = prefs,
                                         onSessions = { screen = Screen.Sessions },
                                         onSettings = { settingsPage = SettingsPage.Home; screen = Screen.Settings },
+                                        onModel = { settingsPage = SettingsPage.Model; screen = Screen.Settings },
+                                        onAccount = { settingsPage = SettingsPage.Account; screen = Screen.Settings },
                                         startVoice = { cb -> startVoice(cb) },
                                     )
                                     Screen.Settings -> SettingsRoot(
@@ -246,7 +252,7 @@ private fun WelcomeScreen(onNext: () -> Unit) {
         Spacer(Modifier.height(6.dp))
         Text("手腕上的 AI，一屏一件事", fontSize = 13.sp, color = Dim)
         Spacer(Modifier.height(26.dp))
-        Tip("长按输入框", "说话，松手发送")
+        Tip("点麦克风", "直接说话输入")
         Spacer(Modifier.height(10.dp))
         Tip("点一下输入框", "用键盘打字")
         Spacer(Modifier.height(10.dp))
@@ -283,18 +289,52 @@ private fun ModelFields(prefs: Prefs, onSaved: () -> Unit) {
     var base by remember { mutableStateOf(prefs.baseUrl) }
     var key by remember { mutableStateOf(prefs.apiKey) }
     var model by remember { mutableStateOf(prefs.model) }
+    var provider by remember { mutableStateOf(prefs.provider) }
+    var temp by remember { mutableStateOf(prefs.temperature) }
     var models by remember { mutableStateOf(listOf<String>()) }
     var loading by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val clip = LocalClipboardManager.current
+    val isDeepSeek = provider == "deepseek"
 
     Column(Modifier.fillMaxWidth()) {
-        OutlinedTextField(value = base, onValueChange = { base = it }, label = { Text("接口地址", fontSize = 12.sp) },
-            singleLine = true, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(10.dp))
-        OutlinedTextField(value = key, onValueChange = { key = it }, label = { Text("API Key", fontSize = 12.sp) },
-            singleLine = true, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
+        Text("供应商", fontSize = 12.sp, color = Dim)
+        Spacer(Modifier.height(6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("deepseek" to "DeepSeek", "custom" to "自定义").forEach { (id, label) ->
+                val sel = provider == id
+                Box(
+                    Modifier.weight(1f).background(if (sel) BlueDim else Card, RoundedCornerShape(16.dp))
+                        .pointerInput(id) {
+                            detectTapGestures {
+                                provider = id
+                                if (id == "deepseek") {
+                                    base = "https://api.deepseek.com/v1"
+                                    if (model.isBlank() || model == "gpt-4o-mini") model = "deepseek-chat"
+                                }
+                            }
+                        }
+                        .padding(vertical = 11.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(label, fontSize = 12.sp, color = if (sel) Color.White else Dim) }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        if (!isDeepSeek) {
+            OutlinedTextField(value = base, onValueChange = { base = it }, label = { Text("接口地址", fontSize = 12.sp) },
+                singleLine = true, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(value = key, onValueChange = { key = it }, label = { Text("API Key", fontSize = 12.sp) },
+                singleLine = true, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
+        } else {
+            if (prefs.dsToken.isNotBlank()) {
+                Text("已使用 DeepSeek 账号登录，不需要 API Key", fontSize = 11.sp, color = Color(0xFF34C759))
+            } else {
+                OutlinedTextField(value = key, onValueChange = { key = it }, label = { Text("API Key", fontSize = 12.sp) },
+                    singleLine = true, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
+            }
+        }
         Spacer(Modifier.height(10.dp))
         OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text("模型名", fontSize = 12.sp) },
             singleLine = true, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
@@ -302,16 +342,16 @@ private fun ModelFields(prefs: Prefs, onSaved: () -> Unit) {
             val t = clip.getText()?.text
             if (!t.isNullOrBlank()) { key = t.trim(); msg = "已从剪贴板填入 Key" } else msg = "剪贴板是空的"
         }) { Text("从剪贴板粘贴 Key", fontSize = 11.sp, color = Blue) }
-        Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = {
-                if (key.isBlank()) { msg = "先填 API Key"; return@Button }
+                if (!isDeepSeek && key.isBlank()) { msg = "先填 API Key"; return@Button }
+                if (isDeepSeek && key.isBlank() && prefs.dsToken.isBlank()) { msg = "先登录账号或填 Key"; return@Button }
                 loading = true; msg = ""
                 scope.launch {
                     val res = runCatching { withContext(Dispatchers.IO) { ModelsApi.list(base, key) } }
                     loading = false
                     res.onSuccess { models = it; msg = if (it.isEmpty()) "没有返回模型" else "读到 " + it.size + " 个" }
-                        .onFailure { msg = "失败：" + (it.message ?: "") }
+                        .onFailure { msg = "读取失败：" + (it.message ?: "") }
                 }
             }, enabled = !loading, shape = RoundedCornerShape(20.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Card, contentColor = Blue)) {
@@ -328,8 +368,35 @@ private fun ModelFields(prefs: Prefs, onSaved: () -> Unit) {
             }
         }
         Spacer(Modifier.height(14.dp))
-        Button(onClick = { prefs.baseUrl = base; prefs.apiKey = key; prefs.model = model; onSaved() },
-            shape = RBig, modifier = Modifier.fillMaxWidth().height(52.dp),
+        Text("温度 " + String.format(java.util.Locale.US, "%.1f", temp), fontSize = 12.sp, color = Dim)
+        Slider(
+            value = temp, onValueChange = { temp = it }, valueRange = 0f..1.5f, steps = 14,
+            colors = SliderDefaults.colors(thumbColor = Blue, activeTrackColor = Blue),
+        )
+        Text("越低越稳，越高越发散；思考类模型建议 0.3–0.7", fontSize = 10.sp, color = Dim)
+        Spacer(Modifier.height(10.dp))
+        Text("思考深度 " + listOf("不思考", "低", "高", "最高")[prefs.thinkLevel.coerceIn(0, 3)], fontSize = 12.sp, color = Dim)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("不思考", "低", "高", "最高").forEachIndexed { i, t ->
+                val sel = prefs.thinkLevel == i
+                Box(
+                    Modifier.weight(1f).background(if (sel) BlueDim else Card, RoundedCornerShape(16.dp))
+                        .pointerInput(i) { detectTapGestures { prefs.thinkLevel = i } }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(t, fontSize = 11.sp, color = if (sel) Color.White else Dim) }
+            }
+        }
+        Text("DeepSeek 官方只有 Chat / Reasoner 两档，等级仅对支持 reasoning_effort 的供应商生效", fontSize = 10.sp, color = Dim)
+        Spacer(Modifier.height(14.dp))
+        Button(onClick = {
+            prefs.provider = provider
+            prefs.baseUrl = base
+            prefs.apiKey = key
+            prefs.model = model
+            prefs.temperature = temp
+            onSaved()
+        }, shape = RBig, modifier = Modifier.fillMaxWidth().height(52.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Color.White)) {
             Text("保存")
         }
@@ -348,7 +415,7 @@ private fun SessionsScreen(onOpen: (String) -> Unit, onNew: () -> Unit, onBack: 
         }
         val rev = Store.revision
         LazyColumn(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(Store.sessions.toList(), key = { it.id + "#" + rev }) { s ->
+            items(Store.sessions.toList(), key = { it.id }) { s ->
                 Row(
                     Modifier.fillMaxWidth()
                         .background(if (s.id == Store.currentId) CardHi else Card, R)
@@ -391,13 +458,14 @@ private fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPage
         Column(Modifier.padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {
             when (page) {
                 SettingsPage.Home -> {
-                    SettingRow("模型与接口", prefs.model) { onPage(SettingsPage.Model) }
-                    SettingRow("对话选项", "提示词 · 深度思考 · 联网") { onPage(SettingsPage.ChatOpt) }
+                    SettingRow(
+                        "DeepSeek 账号",
+                        if (prefs.dsToken.isNotBlank()) "已登录 · 可用账号额度" else "未登录 · 可用账号额度",
+                    ) { onPage(SettingsPage.Account) }
+                    SettingRow("模型", prefs.model) { onPage(SettingsPage.Model) }
+                    SettingRow("对话选项", "提示词 · 思考链 · 语言 · 联网") { onPage(SettingsPage.ChatOpt) }
                     SettingRow("语音", if (prefs.readAloud) "自动朗读开" else "自动朗读关") { onPage(SettingsPage.Voice) }
-                    SettingRow("DeepSeek 账号", if (prefs.dsToken.isNotBlank()) "已登录" else "未登录 · 可用账号额度") { onPage(SettingsPage.Account) }
-                    SettingRow("关于", "版本 0.9.0") { onPage(SettingsPage.About) }
-                    Spacer(Modifier.height(10.dp))
-                    TextButton(onClick = { onPage(SettingsPage.Model) }) { Text("填写接口和 Key", fontSize = 12.sp, color = Blue) }
+                    SettingRow("关于", "版本 " + BuildConfig.VERSION_NAME) { onPage(SettingsPage.About) }
                 }
                 SettingsPage.Model -> {
                     ModelFields(prefs, onSaved = { onBack() })
@@ -408,9 +476,23 @@ private fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPage
                         label = { Text("系统提示词（人设）", fontSize = 12.sp) }, maxLines = 3,
                         shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(12.dp))
-                    ToggleRow("深度思考", prefs.think) { prefs.think = it }
+                    ToggleRow("显示思考过程", prefs.showThinking) { prefs.showThinking = it }
                     ToggleRow("联网搜索", prefs.webSearch) { prefs.webSearch = it }
-                    Text("深度思考：DeepSeek 会切到 reasoner 模型；联网搜索依赖服务端支持", fontSize = 10.sp, color = Dim)
+                    Text("思考内容默认折叠，点气泡里的「思考过程」展开；联网搜索 DeepSeek 官方接口暂不支持", fontSize = 10.sp, color = Dim)
+                    Spacer(Modifier.height(12.dp))
+                    Text("回答语言", fontSize = 12.sp, color = Dim)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("auto" to "跟随系统", "zh" to "中文", "en" to "English").forEach { (id, label) ->
+                            val sel = prefs.lang == id
+                            Box(
+                                Modifier.weight(1f).background(if (sel) BlueDim else Card, RoundedCornerShape(16.dp))
+                                    .pointerInput(id) { detectTapGestures { prefs.lang = id } }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) { Text(label, fontSize = 11.sp, color = if (sel) Color.White else Dim) }
+                        }
+                    }
                 }
                 SettingsPage.Account -> {
                     AccountPage(prefs)
@@ -420,7 +502,7 @@ private fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPage
                     Text("朗读使用系统 TTS，手表外放或蓝牙耳机都可以", fontSize = 10.sp, color = Dim)
                 }
                 SettingsPage.About -> {
-                    Text("DSH Lite 0.9.0", fontSize = 14.sp, color = Ink)
+                    Text("DSH Lite " + BuildConfig.VERSION_NAME, fontSize = 14.sp, color = Ink)
                     Spacer(Modifier.height(6.dp))
                     Text("纯黑省电 · 无广告 · key 只存在本机", fontSize = 11.sp, color = Dim)
                     Spacer(Modifier.height(12.dp))
@@ -460,10 +542,18 @@ private fun ToggleRow(title: String, value: Boolean, onChange: (Boolean) -> Unit
 }
 
 @Composable
-private fun ChatScreen(prefs: Prefs, onSessions: () -> Unit, onSettings: () -> Unit, startVoice: (((String) -> Unit) -> Unit)) {
+private fun ChatScreen(
+    prefs: Prefs,
+    onSessions: () -> Unit,
+    onSettings: () -> Unit,
+    onModel: () -> Unit,
+    onAccount: () -> Unit,
+    startVoice: (((String) -> Unit) -> Unit),
+) {
     val session = remember(Store.currentId) { Store.current() }
     val messages = remember(session) { mutableStateListOf<Msg>().apply { addAll(session.messages) } }
     var streaming by remember { mutableStateOf("") }
+    var reasoning by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var stopped by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
@@ -481,6 +571,17 @@ private fun ChatScreen(prefs: Prefs, onSessions: () -> Unit, onSettings: () -> U
     }
     fun speak(text: String) { runCatching { tts[0]?.speak(text.take(600), TextToSpeech.QUEUE_FLUSH, null, "dsh") } }
 
+    DisposableEffect(session) {
+        onDispose {
+            stopped = true
+            ChatApi.cancel()
+        }
+    }
+    BackHandler(enabled = drawer > 0.5f || showModelSheet) {
+        drawer = 0f
+        showModelSheet = false
+    }
+
     fun persist() {
         session.messages.clear()
         session.messages.addAll(messages)
@@ -493,6 +594,7 @@ private fun ChatScreen(prefs: Prefs, onSessions: () -> Unit, onSettings: () -> U
         if (session.title == "新对话") session.title = text.take(12)
         input = ""
         streaming = ""
+        reasoning = ""
         stopped = false
         busy = true
         persist()
@@ -500,32 +602,54 @@ private fun ChatScreen(prefs: Prefs, onSessions: () -> Unit, onSettings: () -> U
             Toast.makeText(ctx, "DeepSeek 官方接口不支持联网搜索，本次已忽略", Toast.LENGTH_SHORT).show()
         }
         val history = ArrayList<Msg>()
-        if (prefs.systemPrompt.isNotBlank()) history.add(Msg("system", prefs.systemPrompt))
+        val sysLang = when (prefs.lang) {
+            "zh" -> "请始终使用简体中文回答。"
+            "en" -> "Always answer in English."
+            else -> if (java.util.Locale.getDefault().language == "zh") "请始终使用简体中文回答。" else "Always answer in English."
+        }
+        val sysText = listOf(prefs.systemPrompt, sysLang).filter { it.isNotBlank() }.joinToString("\n")
+        history.add(Msg("system", sysText))
         history.addAll(messages)
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         var lastPush = 0L
         scope.launch(Dispatchers.IO) {
             val buf = StringBuilder()
+            val rbuf = StringBuilder()
+            var lastR = 0L
             try {
-                ChatApi.stream(prefs.baseUrl, prefs.apiKey, prefs.dsToken, prefs.model, prefs.thinkLevel > 0, prefs.webSearch, history) { delta ->
-                    buf.append(delta)
-                    val now = System.currentTimeMillis()
-                    if (now - lastPush > 66) {
-                        lastPush = now
-                        val snap = buf.toString()
-                        main.post { streaming = snap }
-                    }
-                }
+                ChatApi.stream(
+                    prefs.baseUrl, prefs.apiKey, prefs.dsToken, prefs.provider, prefs.model,
+                    prefs.temperature.toDouble(), prefs.thinkLevel > 0, prefs.webSearch, history,
+                    onDelta = { delta ->
+                        buf.append(delta)
+                        val now = System.currentTimeMillis()
+                        if (now - lastPush > 66) {
+                            lastPush = now
+                            val snap = buf.toString()
+                            main.post { streaming = snap }
+                        }
+                    },
+                    onReason = { r ->
+                        rbuf.append(r)
+                        val now = System.currentTimeMillis()
+                        if (now - lastR > 120) {
+                            lastR = now
+                            val snap = rbuf.toString()
+                            main.post { reasoning = snap }
+                        }
+                    },
+                )
             } catch (e: Exception) {
                 if (!stopped) main.post { messages.add(Msg("assistant", "出错了：" + (e.message ?: "未知错误"))) }
             } finally {
                 val snap = buf.toString()
                 if (!stopped) main.post {
                     if (snap.isNotBlank()) {
-                        messages.add(Msg("assistant", snap))
+                        messages.add(Msg("assistant", snap, rbuf.toString()))
                         if (prefs.readAloud) speak(snap)
                     }
                     streaming = ""
+                    reasoning = ""
                     busy = false
                     persist()
                 }
@@ -562,12 +686,14 @@ private fun ChatScreen(prefs: Prefs, onSessions: () -> Unit, onSettings: () -> U
                         Column(Modifier.fillMaxWidth().padding(top = 46.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("问点什么", fontSize = 18.sp, color = Ink)
                             Spacer(Modifier.height(6.dp))
-                            Text("点输入框打字，长按说话", fontSize = 12.sp, color = Dim)
+                            Text("点输入框打字，点麦克风说话", fontSize = 12.sp, color = Dim)
                         }
                     }
                 }
-                items(messages) { m -> Bubble(m, onSpeak = { speak(m.content) }) }
-                if (streaming.isNotEmpty()) item { Bubble(Msg("assistant", streaming), null, plain = true) }
+                items(messages, key = { it.hashCode() }) { m -> Bubble(m, onSpeak = { speak(m.content) }, showThinking = prefs.showThinking) }
+                if (streaming.isNotEmpty() || reasoning.isNotEmpty()) item {
+                    Bubble(Msg("assistant", streaming, reasoning), null, plain = true, showThinking = prefs.showThinking)
+                }
                 if (busy && streaming.isEmpty()) item {
                     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                         CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Dim)
@@ -579,8 +705,9 @@ private fun ChatScreen(prefs: Prefs, onSessions: () -> Unit, onSettings: () -> U
                 onStop = {
                     stopped = true
                     ChatApi.cancel()
-                    if (streaming.isNotBlank()) messages.add(Msg("assistant", streaming))
+                    if (streaming.isNotBlank()) messages.add(Msg("assistant", streaming, reasoning))
                     streaming = ""
+                    reasoning = ""
                     busy = false
                     persist()
                 },
@@ -619,24 +746,23 @@ private fun ChatScreen(prefs: Prefs, onSessions: () -> Unit, onSettings: () -> U
             ) {
                 Text("功能", fontSize = 13.sp, color = Dim)
                 Spacer(Modifier.height(10.dp))
-                DrawerCard("会话", "切换 / 新建 / 删除") { drawer = 0f; onSessions() }
+                if (anim > 0.01f) AccountCard(prefs) { drawer = 0f; onAccount() } else AccountCardPlaceholder()
                 Spacer(Modifier.height(8.dp))
-                DrawerCard("设置", "模型 · 选项 · 语音") { drawer = 0f; onSettings() }
+                DrawerCard("模型", prefs.model) { drawer = 0f; onModel() }
+                Spacer(Modifier.height(8.dp))
+                DrawerCard("会话", "切换 / 新建 / 删除") { drawer = 0f; onSessions() }
                 Spacer(Modifier.height(8.dp))
                 DrawerCard("朗读上一条", "用系统语音读出来") {
                     drawer = 0f
                     messages.lastOrNull { it.role == "assistant" }?.let { speak(it.content) }
                 }
                 Spacer(Modifier.height(8.dp))
-                DrawerCard("DeepSeek 账号", "用 API Key 连接，无需登录") {
-                    drawer = 0f
-                    onSettings()
-                }
+                DrawerCard("设置", "对话 · 语音 · 关于") { drawer = 0f; onSettings() }
             }
         if (showModelSheet) {
             ModelSheet(prefs = prefs, onClose = { showModelSheet = false }, onManage = {
                 showModelSheet = false
-                onSettings()
+                onModel()
             })
         }
     }
@@ -658,31 +784,70 @@ private fun DrawerCard(title: String, sub: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Bubble(m: Msg, onSpeak: (() -> Unit)?, plain: Boolean = false) {
+private fun Bubble(m: Msg, onSpeak: (() -> Unit)?, plain: Boolean = false, showThinking: Boolean = true) {
     val clip = LocalClipboardManager.current
     val ctx = LocalContext.current
+    var thinkOpen by remember(m.reasoning) { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m.role == "user") Arrangement.End else Arrangement.Start) {
         Column(horizontalAlignment = if (m.role == "user") Alignment.End else Alignment.Start) {
             if (m.role == "user") {
                 Text(m.content, color = Ink, fontSize = 15.sp, lineHeight = 22.sp,
                     modifier = Modifier.background(CardHi, RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 11.dp))
             } else {
-                Box(Modifier.padding(vertical = 2.dp).pointerInput(m.content) {
-                    detectTapGestures(onLongPress = {
-                        clip.setText(AnnotatedString(m.content))
-                        Toast.makeText(ctx, "已复制", Toast.LENGTH_SHORT).show()
-                    })
-                }) { if (plain) Text(m.content, color = Ink, fontSize = 15.sp, lineHeight = 24.sp) else MdText(m.content, 15f, 24f) }
-                if (onSpeak != null) {
-                    Row {
-                        TextButton(onClick = onSpeak, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                            Text("朗读", fontSize = 10.sp, color = Dim)
+                Column(
+                    Modifier.fillMaxWidth().background(Card, RoundedCornerShape(20.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
+                ) {
+                    if (m.reasoning.isNotBlank() && showThinking) {
+                        Row(
+                            Modifier.fillMaxWidth().pointerInput(m.reasoning) {
+                                detectTapGestures { thinkOpen = !thinkOpen }
+                            },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(Modifier.size(6.dp).background(Dim, CircleShape))
+                            Spacer(Modifier.size(6.dp))
+                            Text(if (thinkOpen) "思考过程 ▾" else "思考过程 ▸", fontSize = 11.sp, color = Dim)
                         }
-                        TextButton(onClick = {
-                            clip.setText(AnnotatedString(m.content))
-                            Toast.makeText(ctx, "已复制", Toast.LENGTH_SHORT).show()
-                        }, contentPadding = PaddingValues(horizontal = 6.dp)) {
-                            Text("复制", fontSize = 10.sp, color = Dim)
+                        if (thinkOpen) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(m.reasoning, fontSize = 12.sp, lineHeight = 18.sp, color = Color(0xFF9AA6B2))
+                            Spacer(Modifier.height(8.dp))
+                        } else {
+                            Spacer(Modifier.height(6.dp))
+                        }
+                    }
+                    if (m.content.isNotBlank()) {
+                        if (plain) Text(m.content, color = Ink, fontSize = 15.sp, lineHeight = 24.sp)
+                        else MdText(m.content, 15f, 24f)
+                    } else if (m.reasoning.isNotBlank()) {
+                        Text("正在思考…", fontSize = 13.sp, color = Dim)
+                    }
+                    if (onSpeak != null && m.content.isNotBlank()) {
+                        Row(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+                            TextButton(onClick = onSpeak, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                                Text("朗读", fontSize = 10.sp, color = Dim)
+                            }
+                            TextButton(onClick = {
+                                clip.setText(AnnotatedString(m.content))
+                                Toast.makeText(ctx, "已复制", Toast.LENGTH_SHORT).show()
+                            }, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                                Text("复制", fontSize = 10.sp, color = Dim)
+                            }
+                            TextButton(onClick = {
+                                runCatching {
+                                    ctx.startActivity(
+                                        android.content.Intent.createChooser(
+                                            android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(android.content.Intent.EXTRA_TEXT, m.content)
+                                            },
+                                            "分享回答",
+                                        ),
+                                    )
+                                }.onFailure { Toast.makeText(ctx, "没有可分享的应用", Toast.LENGTH_SHORT).show() }
+                            }, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                                Text("分享", fontSize = 10.sp, color = Dim)
+                            }
                         }
                     }
                 }
@@ -701,7 +866,7 @@ private fun InputBar(
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextField(
             value = input, onValueChange = onChange,
-            placeholder = { Text("点一下打字，长按说话", fontSize = 13.sp, color = Dim) },
+            placeholder = { Text("点一下打字，麦克风说话", fontSize = 13.sp, color = Dim) },
             singleLine = true, shape = RoundedCornerShape(28.dp),
             colors = TextFieldDefaults.colors(
                 focusedContainerColor = Card, unfocusedContainerColor = Card,
@@ -763,12 +928,22 @@ private fun ModelSheet(prefs: Prefs, onClose: () -> Unit, onManage: () -> Unit) 
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 26.dp)) {
             Text("选择模型", fontSize = 17.sp, color = Ink, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(14.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ModelCard("Chat", "快速 · 日常", prefs.model == "deepseek-chat", Modifier.weight(1f)) {
-                    prefs.model = "deepseek-chat"
+            if (prefs.provider == "deepseek") {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ModelCard("deepseek-chat", "快速 · 日常", prefs.model == "deepseek-chat", Modifier.weight(1f)) {
+                        prefs.model = "deepseek-chat"
+                    }
+                    ModelCard("deepseek-reasoner", "深度思考", prefs.model == "deepseek-reasoner", Modifier.weight(1f)) {
+                        prefs.model = "deepseek-reasoner"
+                    }
                 }
-                ModelCard("Reasoner", "深度思考", prefs.model == "deepseek-reasoner", Modifier.weight(1f)) {
-                    prefs.model = "deepseek-reasoner"
+            } else {
+                Row(Modifier.fillMaxWidth().background(Card, RoundedCornerShape(20.dp)).padding(16.dp)) {
+                    Column {
+                        Text("自定义供应商", fontSize = 13.sp, color = Ink)
+                        Spacer(Modifier.height(4.dp))
+                        Text("当前模型：" + prefs.model, fontSize = 11.sp, color = Dim)
+                    }
                 }
             }
             Spacer(Modifier.height(18.dp))
@@ -787,7 +962,11 @@ private fun ModelSheet(prefs: Prefs, onClose: () -> Unit, onManage: () -> Unit) 
                 }
             }
             Spacer(Modifier.height(8.dp))
-            Text("DeepSeek 官方接口只有「Chat / Reasoner」两档，等级暂为预留", fontSize = 10.sp, color = Dim)
+            Text(
+                if (prefs.model.contains("reasoner")) "当前模型支持思考；DeepSeek 官方只有开/关两档，等级对官方接口无效"
+                else "当前模型（" + prefs.model + "）不产生思考内容；切到 reasoner 才会显示思考过程",
+                fontSize = 10.sp, color = Dim,
+            )
             Spacer(Modifier.height(14.dp))
             TextButton(onClick = onManage) { Text("管理模型 ›", fontSize = 13.sp, color = Blue) }
         }
@@ -815,37 +994,126 @@ private fun AccountPage(prefs: Prefs) {
     val ctx = LocalContext.current
     var tick by remember { mutableStateOf(0) }
     val token = remember(tick) { prefs.dsToken }
+    var name by remember(token) { mutableStateOf<String?>(null) }
+    var masked by remember(token) { mutableStateOf("") }
+    var balance by remember(token) { mutableStateOf<String?>(null) }
+    var loadMsg by remember(token) { mutableStateOf("") }
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
     ) { tick++ }
 
-    Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().background(Card, R).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(if (token.isNotBlank()) "已登录" else "未登录", fontSize = 14.sp, color = Ink)
-                Spacer(Modifier.height(3.dp))
-                Text(if (token.isNotBlank()) "使用 DeepSeek 账号额度，不需要 API Key" else "登录后可用账号额度与 V4 系列模型", fontSize = 10.sp, color = Dim)
-            }
-            Box(Modifier.size(8.dp).background(if (token.isNotBlank()) Color(0xFF34C759) else Dim, CircleShape))
+    LaunchedEffect(token) {
+        if (token.isNotBlank()) {
+            runCatching { withContext(Dispatchers.IO) { AccountApi.profile(token) } }
+                .onSuccess { name = it.name; masked = it.masked }
+                .onFailure { loadMsg = "账号信息读取失败：" + (it.message ?: "") }
+            runCatching { withContext(Dispatchers.IO) { AccountApi.balance(token) } }
+                .onSuccess { w -> balance = w?.let { String.format(java.util.Locale.US, "%.2f", it.amount.toDoubleOrNull() ?: 0.0) } }
         }
-        Spacer(Modifier.height(12.dp))
-        if (token.isBlank()) {
-            Button(onClick = {
-                launcher.launch(android.content.Intent(ctx, LoginActivity::class.java))
-            }, shape = RBig, modifier = Modifier.fillMaxWidth().height(50.dp),
+    }
+
+    fun open(url: String) {
+        runCatching {
+            ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+        }.onFailure { Toast.makeText(ctx, "这台设备没有浏览器", Toast.LENGTH_SHORT).show() }
+    }
+
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().background(if (token.isNotBlank()) Color(0xFF151A2E) else Card, R).padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(44.dp).background(if (token.isNotBlank()) Blue else CardHi, CircleShape), contentAlignment = Alignment.Center) {
+                Text(if (token.isNotBlank()) (name ?: "D").take(1) else "?", fontSize = 18.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(Modifier.size(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(name ?: if (token.isNotBlank()) "DeepSeek 用户" else "未登录", fontSize = 15.sp, color = Ink)
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    if (token.isNotBlank()) (masked.ifBlank { "账号已连接" })
+                    else "登录后可用账号额度，不需要 API Key",
+                    fontSize = 10.sp, color = Dim,
+                )
+            }
+        }
+        if (token.isNotBlank()) {
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth().background(Card, R).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("余额", fontSize = 11.sp, color = Dim)
+                    Spacer(Modifier.height(4.dp))
+                    Text((balance ?: "获取中…") + if (balance != null) " 元" else "", fontSize = 20.sp, color = Ink, fontWeight = FontWeight.SemiBold)
+                }
+                TextButton(onClick = { tick++ }) { Text("刷新", fontSize = 11.sp, color = Blue) }
+            }
+            Spacer(Modifier.height(10.dp))
+            SettingRow("API 用量", "打开 DeepSeek 官方用量页") { open("https://platform.deepseek.com/usage") }
+            SettingRow("充值", "打开 DeepSeek 官方充值页") { open("https://platform.deepseek.com/top_up") }
+            SettingRow("账号设置", "打开官方控制台") { open("https://platform.deepseek.com") }
+            if (loadMsg.isNotBlank()) Text(loadMsg, fontSize = 10.sp, color = Color(0xFFFF8B93))
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = { prefs.dsToken = ""; tick++ }) { Text("退出登录", fontSize = 12.sp, color = Dim) }
+        } else {
+            Spacer(Modifier.height(12.dp))
+            Button(onClick = { launcher.launch(android.content.Intent(ctx, LoginActivity::class.java)) },
+                shape = RBig, modifier = Modifier.fillMaxWidth().height(50.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Color.White)) {
                 Text("用 DeepSeek 账号登录")
             }
             Spacer(Modifier.height(8.dp))
-            Text("会在应用内打开 platform.deepseek.com 的授权页，密码只输入给 DeepSeek 官方页面", fontSize = 10.sp, color = Dim)
-        } else {
-            Button(onClick = {
-                prefs.dsToken = ""
-                tick++
-            }, shape = RBig, modifier = Modifier.fillMaxWidth().height(50.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Card, contentColor = Ink)) {
-                Text("退出登录")
-            }
+            Text("会在应用内打开 platform.deepseek.com 授权页；密码只输入给 DeepSeek 官方页面", fontSize = 10.sp, color = Dim)
         }
+    }
+}
+
+@Composable
+private fun AccountCard(prefs: Prefs, onClick: () -> Unit) {
+    val token = prefs.dsToken
+    var name by remember(token) { mutableStateOf<String?>(null) }
+    var balance by remember(token) { mutableStateOf<String?>(null) }
+    LaunchedEffect(token) {
+        if (token.isNotBlank()) {
+            runCatching {
+                withContext(Dispatchers.IO) { AccountApi.profile(token) }
+            }.onSuccess { name = it.name }
+            runCatching {
+                withContext(Dispatchers.IO) { AccountApi.balance(token) }
+            }.onSuccess { balance = it?.let { w -> String.format(java.util.Locale.US, "%.2f", w.amount.toDoubleOrNull() ?: 0.0) } }
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth()
+            .background(if (token.isNotBlank()) Color(0xFF151A2E) else Card, RoundedCornerShape(20.dp))
+            .pointerInput(token) { detectTapGestures { onClick() } }
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(38.dp).background(if (token.isNotBlank()) Blue else CardHi, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                if (token.isNotBlank()) (name ?: "D").take(1) else "?",
+                fontSize = 16.sp, color = Color.White, fontWeight = FontWeight.SemiBold,
+            )
+        }
+        Spacer(Modifier.size(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(name ?: if (token.isNotBlank()) "DeepSeek 用户" else "未登录", fontSize = 13.sp, color = Ink)
+            Spacer(Modifier.height(3.dp))
+            Text(
+                if (token.isNotBlank()) "余额：" + (balance?.let { it + " 元" } ?: "获取中…")
+                else "点这里登录 DeepSeek",
+                fontSize = 10.sp, color = if (token.isNotBlank()) Blue else Dim,
+            )
+        }
+    }
+}
+
+@Composable
+private fun AccountCardPlaceholder() {
+    Row(Modifier.fillMaxWidth().background(Card, RoundedCornerShape(20.dp)).padding(horizontal = 14.dp, vertical = 14.dp)) {
+        Box(Modifier.size(38.dp).background(CardHi, CircleShape))
+        Spacer(Modifier.size(10.dp))
+        Text("DeepSeek 账号", fontSize = 13.sp, color = Dim)
     }
 }

@@ -16,7 +16,13 @@ class Session(val id: String, title: String, msgs: List<Msg>) {
         put("id", id)
         put("title", title)
         put("messages", JSONArray().apply {
-            messages.forEach { m -> put(JSONObject().apply { put("role", m.role); put("content", m.content) }) }
+            messages.forEach { m ->
+                put(JSONObject().apply {
+                    put("role", m.role)
+                    put("content", m.content)
+                    put("reasoning", m.reasoning)
+                })
+            }
         })
     }
 
@@ -26,7 +32,7 @@ class Session(val id: String, title: String, msgs: List<Msg>) {
             val arr = o.optJSONArray("messages")
             if (arr != null) for (i in 0 until arr.length()) {
                 val m = arr.optJSONObject(i) ?: continue
-                list.add(Msg(m.optString("role"), m.optString("content")))
+                list.add(Msg(m.optString("role"), m.optString("content"), m.optString("reasoning")))
             }
             return Session(o.optString("id"), o.optString("title"), list)
         }
@@ -67,7 +73,7 @@ object Store {
     fun current(): Session = sessions.firstOrNull { it.id == currentId } ?: sessions.first()
 
     fun newSession(): Session {
-        val s = Session("s" + System.currentTimeMillis(), "新对话", emptyList())
+        val s = Session(java.util.UUID.randomUUID().toString(), "新对话", emptyList())
         sessions.add(0, s)
         currentId = s.id
         save()
