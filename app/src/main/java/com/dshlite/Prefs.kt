@@ -86,6 +86,14 @@ class Prefs(ctx: Context) {
         return if (dsToken.isNotBlank()) defaultModelForAccount() else defaultModelForKey()
     }
 
+    var ttsRate: Float
+        get() { read(); return sp.getFloat("ttsRate", 1.0f) }
+        set(v) { sp.edit().putFloat("ttsRate", v).apply(); bump() }
+
+    var ttsPitch: Float
+        get() { read(); return sp.getFloat("ttsPitch", 1.0f) }
+        set(v) { sp.edit().putFloat("ttsPitch", v).apply(); bump() }
+
     val ready: Boolean
         get() { read(); return apiKey.isNotBlank() && baseUrl.isNotBlank() && model.isNotBlank() }
 }

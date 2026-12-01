@@ -22,6 +22,22 @@ import androidx.compose.ui.unit.sp
 private val Ink = Color(0xFFEDF2EE)
 private val CodeBg = Color(0xFF15181B)
 
+/** 去掉行首的 Markdown 记号，避免界面上出现一堆 # 和 -。 */
+fun normalizeMarkdown(src: String): String {
+    val out = StringBuilder()
+    for (raw in src.split("\n")) {
+        var line = raw.trimEnd()
+        when {
+            line.matches(Regex("^#{1,6}\\s+.*")) -> line = "**" + line.replace(Regex("^#{1,6}\\s+"), "") + "**"
+            line.matches(Regex("^[-*+]\\s+.*")) -> line = "• " + line.replace(Regex("^[-*+]\\s+"), "")
+            line.matches(Regex("^_{3,}$|^-{3,}$|^\\*{3,}$")) -> line = "──────"
+            line.matches(Regex("^>\\s?.*")) -> line = "▎ " + line.replace(Regex("^>\\s?"), "")
+        }
+        out.append(line).append("\n")
+    }
+    return out.toString().replace(Regex("\n{3,}"), "\n\n").trim()
+}
+
 /** 极简 Markdown：**粗体**、*斜体*、`行内码`、```代码块```、# 标题、- 列表、[链接](url)。 */
 fun mdAnnotated(src: String, baseSize: Float): AnnotatedString = buildAnnotatedString {
     var i = 0
@@ -73,7 +89,7 @@ fun MdText(text: String, fontSize: Float = 15f, lineHeight: Float = 24f) {
         Text(text, color = Ink, fontSize = fontSize.sp, lineHeight = lineHeight.sp)
         return
     }
-    val parts = remember(text) { text.split("```") }
+    val parts = remember(text) { normalizeMarkdown(text).split("```") }
     Column {
         parts.forEachIndexed { idx, seg ->
             if (idx % 2 == 1) {

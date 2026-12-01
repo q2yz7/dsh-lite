@@ -123,7 +123,7 @@ private val RBig = RoundedCornerShape(30.dp)
 private val springSpec = spring<Float>(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow)
 
 private enum class Screen { Welcome, Sessions, Chat, Settings, Account }
-private enum class SettingsPage { Home, Model, ChatOpt, Voice, Account, About }
+private enum class SettingsPage { Home, Model, ChatOpt, Voice, Account, Tools, About }
 private data class Env(val isRound: Boolean, val widthDp: Int, val fontScale: Float)
 
 private fun detectEnv(a: Activity): Env {
@@ -153,7 +153,23 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var micGrantedCb: ((String) -> Unit)? = null
+
+    private val micPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) micGrantedCb?.let { launchVoice(it) }
+        else Toast.makeText(this, "需要麦克风权限才能语音输入", Toast.LENGTH_SHORT).show()
+    }
+
     private fun startVoice(cb: (String) -> Unit) {
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            micGrantedCb = cb
+            micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        launchVoice(cb)
+    }
+
+    private fun launchVoice(cb: (String) -> Unit) {
         onVoice = cb
         runCatching {
             voiceLauncher.launch(
@@ -223,7 +239,7 @@ class MainActivity : ComponentActivity() {
                                         prefs = prefs,
                                         page = settingsPage,
                                         onPage = { settingsPage = it },
-                                        onBack = { if (settingsPage == SettingsPage.Home) screen = Screen.Chat else settingsPage = SettingsPage.Home },
+                                        onBack = { screen = Screen.Chat },
                                         onReplayGuide = { prefs.onboarded = false; screen = Screen.Welcome },
                                     )
                                 }
@@ -328,16 +344,31 @@ private fun ModelFields(prefs: Prefs, onSaved: () -> Unit) {
         Text("供应商", fontSize = 12.sp, color = Dim)
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("deepseek" to "DeepSeek", "custom" to "自定义").forEach { (id, label) ->
+            listOf(
+                "deepseek" to "DeepSeek",
+                "openai" to "OpenAI",
+                "gemini" to "Gemini",
+                "custom" to "自定义",
+            ).forEach { (id, label) ->
                 val sel = provider == id
                 Box(
                     Modifier.weight(1f).background(if (sel) BlueDim else Card, RoundedCornerShape(16.dp))
                         .pointerInput(id) {
                             detectTapGestures {
                                 provider = id
-                                if (id == "deepseek") {
-                                    base = "https://api.deepseek.com/v1"
-                                    if (model.isBlank() || model == "gpt-4o-mini") model = "deepseek-chat"
+                                when (id) {
+                                    "deepseek" -> {
+                                        base = "https://api.deepseek.com/v1"
+                                        if (model.isBlank() || model.startsWith("gpt") || model.contains("gemini")) model = "deepseek-chat"
+                                    }
+                                    "openai" -> {
+                                        base = "https://api.openai.com/v1"
+                                        model = "gpt-4o-mini"
+                                    }
+                                    "gemini" -> {
+                                        base = "https://generativelanguage.googleapis.com/v1beta/openai"
+                                        model = "gemini-2.5-flash"
+                                    }
                                 }
                             }
                         }
@@ -364,12 +395,17 @@ private fun ModelFields(prefs: Prefs, onSaved: () -> Unit) {
         Spacer(Modifier.height(10.dp))
         OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text("模型名", fontSize = 12.sp) },
             singleLine = true, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
-        TextButton(onClick = {
-            val t = clip.getText()?.text
-            if (!t.isNullOrBlank()) { key = t.trim(); msg = "已从剪贴板填入 Key" } else msg = "剪贴板是空的"
-        }) { Text("从剪贴板粘贴 Key", fontSize = 11.sp, color = Blue) }
+        val accountMode = isDeepSeek && prefs.dsToken.isNotBlank()
+        if (!accountMode) {
+            TextButton(onClick = {
+                val t = clip.getText()?.text
+                if (!t.isNullOrBlank()) { key = t.trim(); msg = "已从剪贴板填入 Key" } else msg = "剪贴板是空的"
+            }) { Text("从剪贴板粘贴 Key", fontSize = 11.sp, color = Blue) }
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = {
+            if (accountMode) {
+                Text("已用账号登录：模型名用 deepseek-flash / deepseek-v4-pro", fontSize = 10.sp, color = Dim)
+            } else Button(onClick = {
                 if (!isDeepSeek && key.isBlank()) { msg = "先填 API Key"; return@Button }
                 if (isDeepSeek && key.isBlank() && prefs.dsToken.isBlank()) { msg = "先登录账号或填 Key"; return@Button }
                 loading = true; msg = ""
@@ -436,6 +472,20 @@ private fun ModelFields(prefs: Prefs, onSaved: () -> Unit) {
 @Composable
 private fun SessionsScreen(onOpen: (String) -> Unit, onNew: () -> Unit, onBack: () -> Unit, onDelete: (Session) -> Unit) {
     BackHandler { onBack() }
+    var pending by remember { mutableStateOf<Session?>(null) }
+    val shown = pending
+    if (shown != null) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text("删除会话？", fontSize = 16.sp, color = Ink) },
+            text = { Text("「" + shown.title + "」及其消息会被删除，不能恢复。", fontSize = 12.sp, color = Dim) },
+            confirmButton = {
+                TextButton(onClick = { pending = null; onDelete(shown) }) { Text("删除", color = Color(0xFFFF8B93)) }
+            },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text("取消", color = Dim) } },
+            containerColor = Color(0xFF16181B),
+        )
+    }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = onBack) { Text("‹ 返回", fontSize = 13.sp, color = Dim) }
@@ -450,7 +500,7 @@ private fun SessionsScreen(onOpen: (String) -> Unit, onNew: () -> Unit, onBack: 
                     Modifier.fillMaxWidth()
                         .background(if (s.id == Store.currentId) CardHi else Card, R)
                         .pointerInput(s.id) {
-                            detectTapGestures(onTap = { onOpen(s.id) }, onLongPress = { onDelete(s) })
+                            detectTapGestures(onTap = { onOpen(s.id) }, onLongPress = { pending = s })
                         }
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -480,6 +530,7 @@ private fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPage
                     SettingsPage.ChatOpt -> "对话选项"
                     SettingsPage.Voice -> "语音"
                     SettingsPage.Account -> "DeepSeek 账号"
+                    SettingsPage.Tools -> "可用工具"
                     SettingsPage.About -> "关于"
                 },
                 fontSize = 15.sp, color = Ink, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp),
@@ -491,6 +542,7 @@ private fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPage
                     SettingRow("模型", prefs.model) { onPage(SettingsPage.Model) }
                     SettingRow("对话选项", "提示词 · 思考链 · 语言 · 联网") { onPage(SettingsPage.ChatOpt) }
                     SettingRow("语音", if (prefs.readAloud) "自动朗读开" else "自动朗读关") { onPage(SettingsPage.Voice) }
+                    SettingRow("可用工具", "模型当前能用的能力（只读）") { onPage(SettingsPage.Tools) }
                     SettingRow("关于", "版本 " + BuildConfig.VERSION_NAME) { onPage(SettingsPage.About) }
                 }
                 SettingsPage.Model -> {
@@ -536,9 +588,19 @@ private fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPage
                 SettingsPage.Account -> {
                     AccountPage(prefs)
                 }
+                SettingsPage.Tools -> {
+                    ToolListPage(prefs)
+                }
                 SettingsPage.Voice -> {
                     ToggleRow("回答后自动朗读", prefs.readAloud) { prefs.readAloud = it }
-                    Text("朗读使用系统 TTS，手表外放或蓝牙耳机都可以", fontSize = 10.sp, color = Dim)
+                    Spacer(Modifier.height(10.dp))
+                    Text("语速 " + String.format(java.util.Locale.US, "%.1f", prefs.ttsRate), fontSize = 12.sp, color = Dim)
+                    Slider(value = prefs.ttsRate, onValueChange = { prefs.ttsRate = it }, valueRange = 0.5f..2f,
+                        colors = SliderDefaults.colors(thumbColor = Blue, activeTrackColor = Blue))
+                    Text("音调 " + String.format(java.util.Locale.US, "%.1f", prefs.ttsPitch), fontSize = 12.sp, color = Dim)
+                    Slider(value = prefs.ttsPitch, onValueChange = { prefs.ttsPitch = it }, valueRange = 0.5f..2f,
+                        colors = SliderDefaults.colors(thumbColor = Blue, activeTrackColor = Blue))
+                    Text("朗读使用系统 TTS（手表外放或蓝牙耳机）；如需第三方语音，可在系统设置里切换默认 TTS 引擎", fontSize = 10.sp, color = Dim)
                 }
                 SettingsPage.About -> {
                     Text("DSH Lite " + BuildConfig.VERSION_NAME, fontSize = 14.sp, color = Ink)
@@ -605,7 +667,14 @@ private fun ChatScreen(
     val ctx = LocalContext.current
     val tts = remember { arrayOfNulls<TextToSpeech>(1) }
     DisposableEffect(Unit) {
-        tts[0] = TextToSpeech(ctx) { }
+        tts[0] = TextToSpeech(ctx) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                runCatching {
+                    tts[0]?.setSpeechRate(prefs.ttsRate)
+                    tts[0]?.setPitch(prefs.ttsPitch)
+                }
+            }
+        }
         onDispose { runCatching { tts[0]?.shutdown() } }
     }
     fun speak(text: String) { runCatching { tts[0]?.speak(text.take(600), TextToSpeech.QUEUE_FLUSH, null, "dsh") } }
@@ -637,9 +706,6 @@ private fun ChatScreen(
         stopped = false
         busy = true
         persist()
-        if (prefs.webSearch && prefs.baseUrl.contains("deepseek.com")) {
-            Toast.makeText(ctx, "DeepSeek 官方接口不支持联网搜索，本次已忽略", Toast.LENGTH_SHORT).show()
-        }
         val useModel = prefs.effectiveModel()
         if (useModel.isBlank()) {
             Toast.makeText(ctx, "先在设置里选一个模型", Toast.LENGTH_SHORT).show()
@@ -652,7 +718,13 @@ private fun ChatScreen(
             "en" -> "Always answer in English."
             else -> if (java.util.Locale.getDefault().language == "zh") "请始终使用简体中文回答。" else "Always answer in English."
         }
-        val sysText = listOf(prefs.systemPrompt, sysLang).filter { it.isNotBlank() }.joinToString("\n")
+        val now = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm EEEE", java.util.Locale.getDefault()).format(java.util.Date())
+        val sysText = listOf(
+            prefs.systemPrompt,
+            "现在的时间是 " + now + "（时区 " + java.util.TimeZone.getDefault().id + "）。",
+            "回答直接给结论，不要反复自我怀疑、不要复述问题、不要重复道歉。",
+            sysLang,
+        ).filter { it.isNotBlank() }.joinToString("\n")
         history.add(Msg("system", sysText))
         history.addAll(messages)
         val main = android.os.Handler(android.os.Looper.getMainLooper())
@@ -716,9 +788,15 @@ private fun ChatScreen(
     }
 
     LaunchedEffect(messages.size, streaming.length) {
-        runCatching {
-            val target = (messages.size - 1 + (if (streaming.isNotEmpty()) 1 else 0)).coerceAtLeast(0)
-            listState.scrollToItem(target)
+        val info = listState.layoutInfo
+        val total = info.totalItemsCount
+        val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+        val nearBottom = total == 0 || last >= total - 2
+        if (nearBottom) {
+            runCatching {
+                val target = (messages.size - 1 + (if (streaming.isNotEmpty()) 1 else 0)).coerceAtLeast(0)
+                listState.scrollToItem(target)
+            }
         }
     }
 
@@ -806,14 +884,9 @@ private fun ChatScreen(
                 Spacer(Modifier.height(10.dp))
                 if (anim > 0.01f) AccountCard(prefs) { drawer = 0f; onAccount() } else AccountCardPlaceholder()
                 Spacer(Modifier.height(8.dp))
-                DrawerCard("模型", prefs.model) { drawer = 0f; onModel() }
+                DrawerCard("模型", prefs.effectiveModel()) { drawer = 0f; onModel() }
                 Spacer(Modifier.height(8.dp))
                 DrawerCard("会话", "切换 / 新建 / 删除") { drawer = 0f; onSessions() }
-                Spacer(Modifier.height(8.dp))
-                DrawerCard("朗读上一条", "用系统语音读出来") {
-                    drawer = 0f
-                    messages.lastOrNull { it.role == "assistant" }?.let { speak(it.content) }
-                }
                 Spacer(Modifier.height(8.dp))
                 DrawerCard("设置", "对话 · 语音 · 关于") { drawer = 0f; onSettings() }
             }
@@ -1055,23 +1128,10 @@ private fun AccountPage(prefs: Prefs) {
     val ctx = LocalContext.current
     var tick by remember { mutableStateOf(0) }
     val token = remember(tick) { prefs.dsToken }
-    var name by remember(token) { mutableStateOf<String?>(null) }
-    var masked by remember(token) { mutableStateOf("") }
-    var balance by remember(token) { mutableStateOf<String?>(null) }
-    var loadMsg by remember(token) { mutableStateOf("") }
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
     ) { tick++ }
-
-    LaunchedEffect(token) {
-        if (token.isNotBlank()) {
-            runCatching { withContext(Dispatchers.IO) { AccountApi.profile(token) } }
-                .onSuccess { name = it.name; masked = it.masked }
-                .onFailure { loadMsg = "账号信息读取失败：" + (it.message ?: "") }
-            runCatching { withContext(Dispatchers.IO) { AccountApi.balance(token) } }
-                .onSuccess { w -> balance = w?.let { String.format(java.util.Locale.US, "%.2f", it.amount.toDoubleOrNull() ?: 0.0) } }
-        }
-    }
+    LaunchedEffect(token, tick) { if (token.isNotBlank()) AccountCache.ensure(token, force = tick > 0) }
 
     fun open(url: String) {
         runCatching {
@@ -1082,15 +1142,24 @@ private fun AccountPage(prefs: Prefs) {
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().background(if (token.isNotBlank()) Color(0xFF151A2E) else Card, R).padding(16.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(44.dp).background(if (token.isNotBlank()) Blue else CardHi, CircleShape), contentAlignment = Alignment.Center) {
-                Text(if (token.isNotBlank()) (name ?: "D").take(1) else "?", fontSize = 18.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+            Box(Modifier.size(52.dp).background(if (token.isNotBlank()) Blue else CardHi, CircleShape), contentAlignment = Alignment.Center) {
+                val av = AccountCache.avatar
+                if (av != null && token.isNotBlank()) {
+                    androidx.compose.foundation.Image(
+                        bitmap = av, contentDescription = "头像",
+                        modifier = Modifier.size(52.dp).clip(CircleShape),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    )
+                } else {
+                    Text(if (token.isNotBlank()) (AccountCache.name ?: "D").take(1) else "?", fontSize = 20.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                }
             }
             Spacer(Modifier.size(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(name ?: if (token.isNotBlank()) "DeepSeek 用户" else "未登录", fontSize = 15.sp, color = Ink)
+                Text(AccountCache.name ?: if (token.isNotBlank()) "DeepSeek 用户" else "未登录", fontSize = 15.sp, color = Ink)
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    if (token.isNotBlank()) (masked.ifBlank { "账号已连接" })
+                    if (token.isNotBlank()) AccountCache.masked.ifBlank { "账号已连接" }
                     else "登录后可用账号额度，不需要 API Key",
                     fontSize = 10.sp, color = Dim,
                 )
@@ -1102,17 +1171,23 @@ private fun AccountPage(prefs: Prefs) {
                 Column(Modifier.weight(1f)) {
                     Text("余额", fontSize = 11.sp, color = Dim)
                     Spacer(Modifier.height(4.dp))
-                    Text((balance ?: "获取中…") + if (balance != null) " 元" else "", fontSize = 20.sp, color = Ink, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        AccountCache.balance?.let {
+                            it + if (AccountCache.currency == "CNY") " 元" else " " + AccountCache.currency
+                        } ?: if (AccountCache.loading) "获取中…" else "—",
+                        fontSize = 20.sp, color = Ink, fontWeight = FontWeight.SemiBold,
+                    )
                 }
-                TextButton(onClick = { tick++ }) { Text("刷新", fontSize = 11.sp, color = Blue) }
+                val scope = rememberCoroutineScope()
+                TextButton(onClick = { tick++; scope.launch { AccountCache.ensure(token, force = true) } }) { Text("刷新", fontSize = 11.sp, color = Blue) }
             }
             Spacer(Modifier.height(10.dp))
             SettingRow("API 用量", "打开 DeepSeek 官方用量页") { open("https://platform.deepseek.com/usage") }
             SettingRow("充值", "打开 DeepSeek 官方充值页") { open("https://platform.deepseek.com/top_up") }
             SettingRow("账号设置", "打开官方控制台") { open("https://platform.deepseek.com") }
-            if (loadMsg.isNotBlank()) Text(loadMsg, fontSize = 10.sp, color = Color(0xFFFF8B93))
+            if (AccountCache.error.isNotBlank()) Text(AccountCache.error, fontSize = 10.sp, color = Color(0xFFFF8B93))
             Spacer(Modifier.height(8.dp))
-            TextButton(onClick = { prefs.dsToken = ""; tick++ }) { Text("退出登录", fontSize = 12.sp, color = Dim) }
+            TextButton(onClick = { prefs.dsToken = ""; AccountCache.clear(); tick++ }) { Text("退出登录", fontSize = 12.sp, color = Dim) }
         } else {
             Spacer(Modifier.height(12.dp))
             Button(onClick = { launcher.launch(android.content.Intent(ctx, LoginActivity::class.java)) },
@@ -1129,28 +1204,7 @@ private fun AccountPage(prefs: Prefs) {
 @Composable
 private fun AccountCard(prefs: Prefs, onClick: () -> Unit) {
     val token = prefs.dsToken
-    var name by remember(token) { mutableStateOf<String?>(null) }
-    var balance by remember(token) { mutableStateOf<String?>(null) }
-    var avatar by remember(token) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
-    LaunchedEffect(token) {
-        if (token.isNotBlank()) {
-            runCatching {
-                withContext(Dispatchers.IO) { AccountApi.profile(token) }
-            }.onSuccess { p ->
-                name = p.name
-                if (p.avatarUrl.isNotBlank()) {
-                    runCatching {
-                        withContext(Dispatchers.IO) { AccountApi.avatarBytes(p.avatarUrl) }
-                    }.onSuccess { b ->
-                        if (b != null) avatar = android.graphics.BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap()
-                    }
-                }
-            }
-            runCatching {
-                withContext(Dispatchers.IO) { AccountApi.balance(token) }
-            }.onSuccess { balance = it?.let { w -> String.format(java.util.Locale.US, "%.2f", w.amount.toDoubleOrNull() ?: 0.0) } }
-        }
-    }
+    LaunchedEffect(token) { if (token.isNotBlank()) AccountCache.ensure(token) }
     Row(
         Modifier.fillMaxWidth()
             .background(if (token.isNotBlank()) Color(0xFF151A2E) else Card, RoundedCornerShape(20.dp))
@@ -1162,26 +1216,26 @@ private fun AccountCard(prefs: Prefs, onClick: () -> Unit) {
             Modifier.size(38.dp).background(if (token.isNotBlank()) Blue else CardHi, CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            if (avatar != null) {
+            val av = AccountCache.avatar
+            if (av != null) {
                 androidx.compose.foundation.Image(
-                    bitmap = avatar!!,
-                    contentDescription = "头像",
+                    bitmap = av, contentDescription = "头像",
                     modifier = Modifier.size(38.dp).clip(CircleShape),
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                 )
             } else {
                 Text(
-                    if (token.isNotBlank()) (name ?: "D").take(1) else "?",
+                    if (token.isNotBlank()) (AccountCache.name ?: "D").take(1) else "?",
                     fontSize = 16.sp, color = Color.White, fontWeight = FontWeight.SemiBold,
                 )
             }
         }
         Spacer(Modifier.size(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(name ?: if (token.isNotBlank()) "DeepSeek 用户" else "未登录", fontSize = 13.sp, color = Ink)
+            Text(AccountCache.name ?: if (token.isNotBlank()) "DeepSeek 用户" else "未登录", fontSize = 13.sp, color = Ink)
             Spacer(Modifier.height(3.dp))
             Text(
-                if (token.isNotBlank()) "余额：" + (balance?.let { it + " 元" } ?: "获取中…")
+                if (token.isNotBlank()) "余额：" + (AccountCache.balance?.let { it + if (AccountCache.currency == "CNY") " 元" else " " + AccountCache.currency } ?: "获取中…")
                 else "点这里登录 DeepSeek",
                 fontSize = 10.sp, color = if (token.isNotBlank()) Blue else Dim,
             )
@@ -1195,5 +1249,31 @@ private fun AccountCardPlaceholder() {
         Box(Modifier.size(38.dp).background(CardHi, CircleShape))
         Spacer(Modifier.size(10.dp))
         Text("DeepSeek 账号", fontSize = 13.sp, color = Dim)
+    }
+}
+
+@Composable
+private fun ToolListPage(prefs: Prefs) {
+    Column(Modifier.fillMaxWidth()) {
+        Text("模型当前能用的能力（只读展示，不可选择）", fontSize = 11.sp, color = Dim)
+        Spacer(Modifier.height(10.dp))
+        ToolRow("思考过程", if (prefs.thinkLevel > 0 || prefs.webSearch) "已开启（Anthropic 兼容端点）" else "未开启")
+        ToolRow("联网搜索", if (prefs.webSearch) "已开启 · web_search 工具" else "未开启")
+        ToolRow("Markdown 渲染", "已开启")
+        ToolRow("朗读 / 复制 / 分享", "已开启")
+        ToolRow("联网账号额度", if (prefs.dsToken.isNotBlank()) "已登录" else "未登录")
+        ToolRow("本地文件 / 命令执行", "未实现（后续版本）", dim = true)
+        ToolRow("云端构建", "未实现（后续版本）", dim = true)
+        Spacer(Modifier.height(10.dp))
+        Text("这些能力会随设置开关变化；模型不会自行调用未开启的工具。", fontSize = 10.sp, color = Dim)
+    }
+}
+
+@Composable
+private fun ToolRow(name: String, state: String, dim: Boolean = false) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(Card, R).padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(name, fontSize = 13.sp, color = if (dim) Dim else Ink, modifier = Modifier.weight(1f))
+        Text(state, fontSize = 10.sp, color = if (dim) Dim else Blue)
     }
 }
