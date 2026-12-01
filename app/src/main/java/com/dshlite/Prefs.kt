@@ -1,17 +1,54 @@
 package com.dshlite
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 
 class Prefs(ctx: Context) {
     private val sp = ctx.getSharedPreferences("dshlite", Context.MODE_PRIVATE)
+
+    /** 写入计数：任何 setter 都会 +1，读取值时会订阅，从而触发重组。 */
+    private var rev by mutableIntStateOf(0)
+    private fun read(): Int = rev
+    private fun bump() { rev = rev + 1 }
+
     var baseUrl: String
-        get() = sp.getString("baseUrl", "https://api.deepseek.com/v1") ?: "https://api.deepseek.com/v1"
-        set(v) = sp.edit().putString("baseUrl", v.trim()).apply()
+        get() { read(); return sp.getString("baseUrl", "https://api.deepseek.com/v1") ?: "https://api.deepseek.com/v1" }
+        set(v) { sp.edit().putString("baseUrl", v.trim()).apply(); bump() }
+
     var apiKey: String
-        get() = sp.getString("apiKey", "") ?: ""
-        set(v) = sp.edit().putString("apiKey", v.trim()).apply()
+        get() { read(); return sp.getString("apiKey", "") ?: "" }
+        set(v) { sp.edit().putString("apiKey", v.trim()).apply(); bump() }
+
     var model: String
-        get() = sp.getString("model", "deepseek-chat") ?: "deepseek-chat"
-        set(v) = sp.edit().putString("model", v.trim()).apply()
-    val ready: Boolean get() = apiKey.isNotBlank() && baseUrl.isNotBlank() && model.isNotBlank()
+        get() { read(); return sp.getString("model", "deepseek-chat") ?: "deepseek-chat" }
+        set(v) { sp.edit().putString("model", v.trim()).apply(); bump() }
+
+    var onboarded: Boolean
+        get() { read(); return sp.getBoolean("onboarded", false) }
+        set(v) { sp.edit().putBoolean("onboarded", v).apply(); bump() }
+
+    var systemPrompt: String
+        get() { read(); return sp.getString("systemPrompt", "") ?: "" }
+        set(v) { sp.edit().putString("systemPrompt", v).apply(); bump() }
+
+    var thinkLevel: Int
+        get() { read(); return sp.getInt("thinkLevel", 0) }
+        set(v) { sp.edit().putInt("thinkLevel", v).apply(); bump() }
+
+    var think: Boolean
+        get() { read(); return sp.getBoolean("think", false) }
+        set(v) { sp.edit().putBoolean("think", v).apply(); bump() }
+
+    var webSearch: Boolean
+        get() { read(); return sp.getBoolean("web", false) }
+        set(v) { sp.edit().putBoolean("web", v).apply(); bump() }
+
+    var readAloud: Boolean
+        get() { read(); return sp.getBoolean("readAloud", false) }
+        set(v) { sp.edit().putBoolean("readAloud", v).apply(); bump() }
+
+    val ready: Boolean
+        get() { read(); return apiKey.isNotBlank() && baseUrl.isNotBlank() && model.isNotBlank() }
 }

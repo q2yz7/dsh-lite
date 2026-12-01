@@ -9,10 +9,18 @@ import java.net.URL
 data class Msg(val role: String, val content: String)
 
 object ChatApi {
+    @Volatile private var current: HttpURLConnection? = null
+
+    fun cancel() {
+        runCatching { current?.disconnect() }
+    }
+
     fun stream(
         baseUrl: String,
         apiKey: String,
         model: String,
+        think: Boolean = false,
+        webSearch: Boolean = false,
         history: List<Msg>,
         onDelta: (String) -> Unit,
     ) {
@@ -23,14 +31,37 @@ object ChatApi {
                 put("content", m.content)
             })
         }
+        val isDeepSeek = baseUrl.contains("deepseek.com", ignoreCase = true)
+        val effectiveModel = if (think && (model == "deepseek-chat" || model == "deepseek-v3")) "deepseek-reasoner" else model
+        // thinkLevel: 0=不思考，1/2/3=思考（DeepSeek 官方只有开/关，等级用作未来兼容）
         val body = JSONObject().apply {
-            put("model", model)
+            put("model", effectiveModel)
             put("stream", true)
             put("messages", msgs)
+            // DeepSeek 官方接口不接受 tools / reasoning_effort，直接不发，避免 422
+            if (!isDeepSeek && webSearch) {
+                put("tools", JSONArray().apply {
+                    put(JSONObject().apply {
+                        put("type", "function")
+                        put("function", JSONObject().apply {
+                            put("name", "web_search")
+                            put("description", "Search the web")
+                            put("parameters", JSONObject().apply {
+                                put("type", "object")
+                                put("properties", JSONObject().apply {
+                                    put("query", JSONObject().apply { put("type", "string") })
+                                })
+                                put("required", JSONArray().apply { put("query") })
+                            })
+                        })
+                    })
+                })
+            }
         }.toString()
 
         val url = URL(baseUrl.trimEnd('/') + "/chat/completions")
         val conn = url.openConnection() as HttpURLConnection
+        current = conn
         try {
             conn.requestMethod = "POST"
             conn.connectTimeout = 20000
@@ -63,6 +94,7 @@ object ChatApi {
                 }
             }
         } finally {
+            if (current === conn) current = null
             conn.disconnect()
         }
     }

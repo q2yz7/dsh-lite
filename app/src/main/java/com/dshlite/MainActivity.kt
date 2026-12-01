@@ -1,38 +1,70 @@
 package com.dshlite
 
 import android.app.Activity
-import android.content.Intent
 import android.os.Bundle
 import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,29 +72,67 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dshlite.net.ChatApi
+import com.dshlite.net.ModelsApi
 import com.dshlite.net.Msg
+import com.dshlite.ui.MdText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-private val Black = Color(0xFF000000)
-private val Card = Color(0xFF101214)
-private val Mint = Color(0xFF7CF7C4)
 private val Ink = Color(0xFFEDF2EE)
 private val Dim = Color(0xFF8A948E)
+private val Blue = Color(0xFF4D6BFE)
+private val BlueDim = Color(0xFF27336E)
+private val Card = Color(0xFF121517)
+private val CardHi = Color(0xFF1A1F22)
 
 private val scheme = darkColorScheme(
-    primary = Mint,
-    onPrimary = Color(0xFF06140F),
-    background = Black,
-    onBackground = Ink,
-    surface = Black,
-    onSurface = Ink,
+    primary = Blue, onPrimary = Color.White,
+    background = Color.Black, onBackground = Ink,
+    surface = Color.Black, onSurface = Ink,
 )
+
+private val R = RoundedCornerShape(24.dp)
+private val RBig = RoundedCornerShape(30.dp)
+private val springSpec = spring<Float>(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow)
+
+private enum class Screen { Welcome, Sessions, Chat, Settings }
+private enum class SettingsPage { Home, Model, ChatOpt, Voice, About }
+private data class Env(val isRound: Boolean, val widthDp: Int, val fontScale: Float)
+
+private fun detectEnv(a: Activity): Env {
+    val dm = a.resources.displayMetrics
+    val w = (dm.widthPixels / dm.density).toInt()
+    val h = (dm.heightPixels / dm.density).toInt()
+    val round = try {
+        val m = android.content.res.Configuration::class.java.getMethod("isScreenRound")
+        m.invoke(a.resources.configuration) as Boolean
+    } catch (_: Throwable) { kotlin.math.abs(w - h) <= 2 }
+    val scale = when {
+        w < 200 -> 0.84f
+        w < 235 -> 0.92f
+        else -> 1f
+    }
+    return Env(round, w, scale)
+}
 
 class MainActivity : ComponentActivity() {
     private lateinit var prefs: Prefs
@@ -70,48 +140,74 @@ class MainActivity : ComponentActivity() {
 
     private val voiceLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         if (res.resultCode == Activity.RESULT_OK) {
-            val text = res.data
-                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-                ?.firstOrNull()
-                .orEmpty()
+            val text = res.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
             if (text.isNotBlank()) onVoice?.invoke(text)
         }
+    }
+
+    private fun startVoice(cb: (String) -> Unit) {
+        onVoice = cb
+        runCatching {
+            voiceLauncher.launch(
+                android.content.Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
+                },
+            )
+        }.onFailure { Toast.makeText(this, "这台设备没有语音识别，用键盘输入", Toast.LENGTH_SHORT).show() }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
+        Store.init(this)
+        val activity = this
         setContent {
+            val env = remember { detectEnv(this) }
+            val base = LocalDensity.current
             MaterialTheme(colorScheme = scheme) {
-                Surface(color = Black) {
-                    Box(
-                        modifier = Modifier.fillMaxSize().background(Black),
-                        contentAlignment = Alignment.TopCenter,
-                    ) {
-                        Column(Modifier.widthIn(max = 420.dp).fillMaxSize()) {
-                            var ready by remember { mutableStateOf(prefs.ready) }
-                            var editing by remember { mutableStateOf(false) }
-                            if (!ready || editing) {
-                                SetupScreen(
-                                    prefs = prefs,
-                                    onDone = { ready = true; editing = false },
-                                )
-                            } else {
-                                ChatScreen(
-                                    prefs = prefs,
-                                    onSettings = { editing = true },
-                                    startVoice = { cb ->
-                                        onVoice = cb
-                                        runCatching {
-                                            voiceLauncher.launch(
-                                                Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
-                                                },
-                                            )
-                                        }.onFailure { Toast.makeText(this@MainActivity, "这台设备没有语音识别", Toast.LENGTH_SHORT).show() }
-                                    },
-                                )
+                Surface(color = Color.Black) {
+                    Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.TopCenter) {
+                        CompositionLocalProvider(LocalDensity provides Density(base.density, base.fontScale * env.fontScale)) {
+                            Column(
+                                Modifier.widthIn(max = if (env.isRound) 300.dp else 460.dp)
+                                    .fillMaxSize()
+                                    .padding(horizontal = if (env.isRound) 8.dp else 0.dp),
+                            ) {
+                                var screen by remember { mutableStateOf(if (prefs.onboarded) Screen.Chat else Screen.Welcome) }
+                                var settingsPage by remember { mutableStateOf(SettingsPage.Home) }
+                                when (screen) {
+                                    Screen.Welcome -> SetupFlow(
+                                        prefs = prefs,
+                                        onDone = { prefs.onboarded = true; screen = Screen.Chat },
+                                    )
+                                    Screen.Sessions -> SessionsScreen(
+                                        onOpen = { id -> Store.currentId = id; Store.save(); screen = Screen.Chat },
+                                        onNew = { Store.newSession(); screen = Screen.Chat },
+                                        onBack = { screen = Screen.Chat },
+                                        onDelete = { s ->
+                                            if (Store.sessions.size <= 1) {
+                                                Toast.makeText(activity, "至少保留一个会话", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                Store.delete(s.id)
+                                                Toast.makeText(activity, "已删除「" + s.title + "」", Toast.LENGTH_SHORT).show()
+                                            }
+                                        },
+                                    )
+                                    Screen.Chat -> ChatScreen(
+                                        prefs = prefs,
+                                        onSessions = { screen = Screen.Sessions },
+                                        onSettings = { settingsPage = SettingsPage.Home; screen = Screen.Settings },
+                                        startVoice = { cb -> startVoice(cb) },
+                                    )
+                                    Screen.Settings -> SettingsRoot(
+                                        prefs = prefs,
+                                        page = settingsPage,
+                                        onPage = { settingsPage = it },
+                                        onBack = { if (settingsPage == SettingsPage.Home) screen = Screen.Chat else settingsPage = SettingsPage.Home },
+                                        onReplayGuide = { prefs.onboarded = false; screen = Screen.Welcome },
+                                    )
+                                }
                             }
                         }
                     }
@@ -122,111 +218,589 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun SetupScreen(prefs: Prefs, onDone: () -> Unit) {
-    var base by remember { mutableStateOf(prefs.baseUrl) }
-    var key by remember { mutableStateOf(prefs.apiKey) }
-    var model by remember { mutableStateOf(prefs.model) }
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.Top) {
-        Text("DSH Lite", fontSize = 26.sp, fontWeight = FontWeight.SemiBold, color = Ink)
-        Spacer(Modifier.height(4.dp))
-        Text("填一次就能用", fontSize = 12.sp, color = Dim)
-        Spacer(Modifier.height(18.dp))
-        OutlinedTextField(value = base, onValueChange = { base = it }, label = { Text("接口地址") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(10.dp))
-        OutlinedTextField(value = key, onValueChange = { key = it }, label = { Text("API Key") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(10.dp))
-        OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text("模型名") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(18.dp))
-        Button(
-            onClick = {
-                prefs.baseUrl = base
-                prefs.apiKey = key
-                prefs.model = model
-                onDone()
-            },
-            modifier = Modifier.fillMaxWidth().height(52.dp),
-        ) { Text("保存") }
+private fun Tip(title: String, sub: String) {
+    Row(Modifier.fillMaxWidth().background(Card, R).padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column {
+            Text(title, fontSize = 14.sp, color = Ink)
+            Spacer(Modifier.height(3.dp))
+            Text(sub, fontSize = 12.sp, color = Dim)
+        }
     }
 }
 
 @Composable
-private fun ChatScreen(prefs: Prefs, onSettings: () -> Unit, startVoice: (((String) -> Unit) -> Unit)) {
-    val messages = remember { mutableStateListOf<Msg>() }
-    var input by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
+private fun SetupFlow(prefs: Prefs, onDone: () -> Unit) {
+    var page by remember { mutableStateOf(0) }
+    AnimatedVisibility(visible = page == 0, enter = fadeIn(spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow)), exit = fadeOut()) {
+        WelcomeScreen(onNext = { page = 1 })
+    }
+    AnimatedVisibility(visible = page == 1, enter = slideInVertically(spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow)) { it / 3 } + fadeIn(), exit = fadeOut()) {
+        SetupScreen(prefs = prefs, showSkip = true, onBack = { page = 0 }, onDone = onDone, onSkip = onDone, onReplayGuide = { page = 0 })
+    }
+}
+
+@Composable
+private fun WelcomeScreen(onNext: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 22.dp), verticalArrangement = Arrangement.Center) {
+        Text("DSH Lite", fontSize = 30.sp, color = Ink, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(6.dp))
+        Text("手腕上的 AI，一屏一件事", fontSize = 13.sp, color = Dim)
+        Spacer(Modifier.height(26.dp))
+        Tip("长按输入框", "说话，松手发送")
+        Spacer(Modifier.height(10.dp))
+        Tip("点一下输入框", "用键盘打字")
+        Spacer(Modifier.height(10.dp))
+        Tip("从左边往右滑", "打开功能面板")
+        Spacer(Modifier.height(30.dp))
+        Button(onClick = onNext, shape = RBig, modifier = Modifier.fillMaxWidth().height(56.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Color.White)) {
+            Text("开始设置", fontSize = 15.sp)
+        }
+    }
+}
+
+@Composable
+private fun SetupScreen(prefs: Prefs, showSkip: Boolean, onBack: () -> Unit, onDone: () -> Unit, onSkip: () -> Unit, onReplayGuide: () -> Unit) {
+    BackHandler { onBack() }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Text("‹ 返回", fontSize = 13.sp, color = Dim) }
+            Spacer(Modifier.weight(1f))
+            if (showSkip) TextButton(onClick = onSkip) { Text("跳过", fontSize = 13.sp, color = Dim) }
+        }
+        Column(Modifier.padding(horizontal = 20.dp).verticalScroll(rememberScrollState())) {
+            Text("连接模型", fontSize = 20.sp, color = Ink, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(12.dp))
+            ModelFields(prefs, onSaved = onDone)
+            Spacer(Modifier.height(10.dp))
+            Text("也可以用 DeepSeek 官方接口，填 Key 即可", fontSize = 11.sp, color = Dim)
+        }
+    }
+}
+
+@Composable
+private fun ModelFields(prefs: Prefs, onSaved: () -> Unit) {
+    var base by remember { mutableStateOf(prefs.baseUrl) }
+    var key by remember { mutableStateOf(prefs.apiKey) }
+    var model by remember { mutableStateOf(prefs.model) }
+    var models by remember { mutableStateOf(listOf<String>()) }
+    var loading by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
+    val clip = LocalClipboardManager.current
+
+    Column(Modifier.fillMaxWidth()) {
+        OutlinedTextField(value = base, onValueChange = { base = it }, label = { Text("接口地址", fontSize = 12.sp) },
+            singleLine = true, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(value = key, onValueChange = { key = it }, label = { Text("API Key", fontSize = 12.sp) },
+            singleLine = true, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text("模型名", fontSize = 12.sp) },
+            singleLine = true, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
+        TextButton(onClick = {
+            val t = clip.getText()?.text
+            if (!t.isNullOrBlank()) { key = t.trim(); msg = "已从剪贴板填入 Key" } else msg = "剪贴板是空的"
+        }) { Text("从剪贴板粘贴 Key", fontSize = 11.sp, color = Blue) }
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                if (key.isBlank()) { msg = "先填 API Key"; return@Button }
+                loading = true; msg = ""
+                scope.launch {
+                    val res = runCatching { withContext(Dispatchers.IO) { ModelsApi.list(base, key) } }
+                    loading = false
+                    res.onSuccess { models = it; msg = if (it.isEmpty()) "没有返回模型" else "读到 " + it.size + " 个" }
+                        .onFailure { msg = "失败：" + (it.message ?: "") }
+                }
+            }, enabled = !loading, shape = RoundedCornerShape(20.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Card, contentColor = Blue)) {
+                Text(if (loading) "读取中…" else "读模型列表", fontSize = 12.sp)
+            }
+            if (msg.isNotBlank()) Text(msg, fontSize = 10.sp, color = Dim)
+        }
+        models.forEach { m ->
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp)
+                .background(if (m == model) BlueDim else Card, RoundedCornerShape(16.dp))
+                .pointerInput(m) { detectTapGestures { model = m } }
+                .padding(horizontal = 14.dp, vertical = 12.dp)) {
+                Text(m, fontSize = 12.sp, color = if (m == model) Color.White else Ink)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Button(onClick = { prefs.baseUrl = base; prefs.apiKey = key; prefs.model = model; onSaved() },
+            shape = RBig, modifier = Modifier.fillMaxWidth().height(52.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Color.White)) {
+            Text("保存")
+        }
+    }
+}
+
+@Composable
+private fun SessionsScreen(onOpen: (String) -> Unit, onNew: () -> Unit, onBack: () -> Unit, onDelete: (Session) -> Unit) {
+    BackHandler { onBack() }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Text("‹ 返回", fontSize = 13.sp, color = Dim) }
+            Text("会话", fontSize = 15.sp, color = Ink, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp))
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = onNew) { Text("＋ 新建", fontSize = 13.sp, color = Blue) }
+        }
+        val rev = Store.revision
+        LazyColumn(Modifier.fillMaxSize().padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(Store.sessions.toList(), key = { it.id + "#" + rev }) { s ->
+                Row(
+                    Modifier.fillMaxWidth()
+                        .background(if (s.id == Store.currentId) CardHi else Card, R)
+                        .pointerInput(s.id) {
+                            detectTapGestures(onTap = { onOpen(s.id) }, onLongPress = { onDelete(s) })
+                        }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(s.title, fontSize = 14.sp, color = Ink)
+                        Spacer(Modifier.height(3.dp))
+                        Text(s.messages.size.toString() + " 条 · 长按删除", fontSize = 10.sp, color = Dim)
+                    }
+                    if (s.id == Store.currentId) Text("当前", fontSize = 10.sp, color = Blue)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPage) -> Unit, onBack: () -> Unit, onReplayGuide: () -> Unit) {
+    BackHandler { onBack() }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Text("‹ 返回", fontSize = 13.sp, color = Dim) }
+            Text(
+                when (page) {
+                    SettingsPage.Home -> "设置"
+                    SettingsPage.Model -> "模型与接口"
+                    SettingsPage.ChatOpt -> "对话选项"
+                    SettingsPage.Voice -> "语音"
+                    SettingsPage.About -> "关于"
+                },
+                fontSize = 15.sp, color = Ink, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp),
+            )
+        }
+        Column(Modifier.padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {
+            when (page) {
+                SettingsPage.Home -> {
+                    SettingRow("模型与接口", prefs.model) { onPage(SettingsPage.Model) }
+                    SettingRow("对话选项", "提示词 · 深度思考 · 联网") { onPage(SettingsPage.ChatOpt) }
+                    SettingRow("语音", if (prefs.readAloud) "自动朗读开" else "自动朗读关") { onPage(SettingsPage.Voice) }
+                    SettingRow("关于", "版本 0.9.0") { onPage(SettingsPage.About) }
+                    Spacer(Modifier.height(10.dp))
+                    TextButton(onClick = { onPage(SettingsPage.Model) }) { Text("填写接口和 Key", fontSize = 12.sp, color = Blue) }
+                }
+                SettingsPage.Model -> {
+                    ModelFields(prefs, onSaved = { onBack() })
+                }
+                SettingsPage.ChatOpt -> {
+                    var prompt by remember { mutableStateOf(prefs.systemPrompt) }
+                    OutlinedTextField(value = prompt, onValueChange = { prompt = it; prefs.systemPrompt = it },
+                        label = { Text("系统提示词（人设）", fontSize = 12.sp) }, maxLines = 3,
+                        shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(12.dp))
+                    ToggleRow("深度思考", prefs.think) { prefs.think = it }
+                    ToggleRow("联网搜索", prefs.webSearch) { prefs.webSearch = it }
+                    Text("深度思考：DeepSeek 会切到 reasoner 模型；联网搜索依赖服务端支持", fontSize = 10.sp, color = Dim)
+                }
+                SettingsPage.Voice -> {
+                    ToggleRow("回答后自动朗读", prefs.readAloud) { prefs.readAloud = it }
+                    Text("朗读使用系统 TTS，手表外放或蓝牙耳机都可以", fontSize = 10.sp, color = Dim)
+                }
+                SettingsPage.About -> {
+                    Text("DSH Lite 0.9.0", fontSize = 14.sp, color = Ink)
+                    Spacer(Modifier.height(6.dp))
+                    Text("纯黑省电 · 无广告 · key 只存在本机", fontSize = 11.sp, color = Dim)
+                    Spacer(Modifier.height(12.dp))
+                    TextButton(onClick = onReplayGuide) { Text("重看欢迎引导", fontSize = 12.sp, color = Dim) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingRow(title: String, sub: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 5.dp)
+            .background(Card, R)
+            .pointerInput(title) { detectTapGestures { onClick() } }
+            .padding(horizontal = 16.dp, vertical = 15.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 14.sp, color = Ink)
+            Spacer(Modifier.height(3.dp))
+            Text(sub, fontSize = 11.sp, color = Dim)
+        }
+        Text("›", fontSize = 16.sp, color = Dim)
+    }
+}
+
+@Composable
+private fun ToggleRow(title: String, value: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp).background(Card, R).padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(title, fontSize = 14.sp, color = Ink, modifier = Modifier.weight(1f))
+        Switch(checked = value, onCheckedChange = onChange,
+            colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = Blue))
+    }
+}
+
+@Composable
+private fun ChatScreen(prefs: Prefs, onSessions: () -> Unit, onSettings: () -> Unit, startVoice: (((String) -> Unit) -> Unit)) {
+    val session = remember(Store.currentId) { Store.current() }
+    val messages = remember(session) { mutableStateListOf<Msg>().apply { addAll(session.messages) } }
+    var streaming by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var stopped by remember { mutableStateOf(false) }
+    var input by remember { mutableStateOf("") }
+    var drawer by remember { mutableFloatStateOf(0f) }
+    var showModelSheet by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val ctx = LocalContext.current
+    val tts = remember { arrayOfNulls<TextToSpeech>(1) }
+    DisposableEffect(Unit) {
+        tts[0] = TextToSpeech(ctx) { }
+        onDispose { runCatching { tts[0]?.shutdown() } }
+    }
+    fun speak(text: String) { runCatching { tts[0]?.speak(text.take(600), TextToSpeech.QUEUE_FLUSH, null, "dsh") } }
+
+    fun persist() {
+        session.messages.clear()
+        session.messages.addAll(messages)
+        Store.save()
+    }
 
     fun send(text: String) {
         if (text.isBlank() || busy) return
         messages.add(Msg("user", text))
+        if (session.title == "新对话") session.title = text.take(12)
         input = ""
-        val replyIndex = messages.size
-        messages.add(Msg("assistant", ""))
+        streaming = ""
+        stopped = false
         busy = true
+        persist()
+        if (prefs.webSearch && prefs.baseUrl.contains("deepseek.com")) {
+            Toast.makeText(ctx, "DeepSeek 官方接口不支持联网搜索，本次已忽略", Toast.LENGTH_SHORT).show()
+        }
+        val history = ArrayList<Msg>()
+        if (prefs.systemPrompt.isNotBlank()) history.add(Msg("system", prefs.systemPrompt))
+        history.addAll(messages)
         val main = android.os.Handler(android.os.Looper.getMainLooper())
+        var lastPush = 0L
         scope.launch(Dispatchers.IO) {
             val buf = StringBuilder()
             try {
-                ChatApi.stream(prefs.baseUrl, prefs.apiKey, prefs.model, messages.dropLast(1)) { delta ->
+                ChatApi.stream(prefs.baseUrl, prefs.apiKey, prefs.model, prefs.thinkLevel > 0, prefs.webSearch, history) { delta ->
                     buf.append(delta)
-                    val snapshot = buf.toString()
-                    main.post { messages[replyIndex] = Msg("assistant", snapshot) }
+                    val now = System.currentTimeMillis()
+                    if (now - lastPush > 66) {
+                        lastPush = now
+                        val snap = buf.toString()
+                        main.post { streaming = snap }
+                    }
                 }
             } catch (e: Exception) {
-                val msg = "出错了：" + (e.message ?: "未知错误")
-                main.post { messages[replyIndex] = Msg("assistant", msg) }
+                if (!stopped) main.post { messages.add(Msg("assistant", "出错了：" + (e.message ?: "未知错误"))) }
             } finally {
-                main.post {
-                    if (messages[replyIndex].content.isBlank()) {
-                        messages[replyIndex] = Msg("assistant", "（没有收到内容）")
+                val snap = buf.toString()
+                if (!stopped) main.post {
+                    if (snap.isNotBlank()) {
+                        messages.add(Msg("assistant", snap))
+                        if (prefs.readAloud) speak(snap)
                     }
+                    streaming = ""
                     busy = false
+                    persist()
                 }
             }
         }
     }
 
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(prefs.model, fontSize = 12.sp, color = Dim, modifier = Modifier.weight(1f))
-            if (busy) CircularProgressIndicator(modifier = Modifier.height(16.dp).widthIn(max = 16.dp))
-            TextButton(onClick = onSettings) { Text("设置", fontSize = 12.sp) }
+    LaunchedEffect(messages.size, streaming.length) {
+        runCatching {
+            val target = (messages.size - 1 + (if (streaming.isNotEmpty()) 1 else 0)).coerceAtLeast(0)
+            listState.scrollToItem(target)
         }
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(messages) { m ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m.role == "user") Arrangement.End else Arrangement.Start) {
-                    Text(
-                        text = m.content.ifBlank { "…" },
-                        color = if (m.role == "user") Ink else Ink,
-                        fontSize = if (m.role == "assistant") 15.sp else 14.sp,
-                        lineHeight = 22.sp,
-                        modifier = Modifier
-                            .background(if (m.role == "user") Card else Color.Transparent, RoundedCornerShape(14.dp))
-                            .padding(horizontal = if (m.role == "user") 12.dp else 0.dp, vertical = if (m.role == "user") 8.dp else 0.dp),
-                    )
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val w = constraints.maxWidth.toFloat()
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(7.dp).background(Blue, CircleShape))
+                Spacer(Modifier.size(7.dp))
+                Text("DSH", fontSize = 11.sp, color = Dim)
+                Spacer(Modifier.size(5.dp))
+                Text(prefs.model, fontSize = 13.sp, color = Ink, fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f).pointerInput(Unit) { detectTapGestures { showModelSheet = true } })
+                TextButton(onClick = { drawer = 1f }) { Text("≡", fontSize = 18.sp, color = Ink) }
+            }
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (messages.isEmpty() && streaming.isEmpty()) {
+                    item {
+                        Column(Modifier.fillMaxWidth().padding(top = 46.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("问点什么", fontSize = 18.sp, color = Ink)
+                            Spacer(Modifier.height(6.dp))
+                            Text("点输入框打字，长按说话", fontSize = 12.sp, color = Dim)
+                        }
+                    }
+                }
+                items(messages) { m -> Bubble(m, onSpeak = { speak(m.content) }) }
+                if (streaming.isNotEmpty()) item { Bubble(Msg("assistant", streaming), null, plain = true) }
+                if (busy && streaming.isEmpty()) item {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Dim)
+                    }
+                }
+            }
+            InputBar(input, { input = it }, focus, keyboard, busy,
+                onSend = { send(input) },
+                onStop = {
+                    stopped = true
+                    ChatApi.cancel()
+                    if (streaming.isNotBlank()) messages.add(Msg("assistant", streaming))
+                    streaming = ""
+                    busy = false
+                    persist()
+                },
+                onVoice = { startVoice { v -> send(v) } })
+        }
+
+        // 左边缘右滑 → 功能面板
+        val density = LocalDensity.current
+        val span = maxWidth * 0.78f
+        val spanPx = with(density) { span.toPx() }
+        val anim by animateFloatAsState(targetValue = drawer, animationSpec = springSpec)
+        Box(
+            Modifier.fillMaxHeight().width(30.dp).pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragEnd = { drawer = if (drawer > 0.4f) 1f else 0f },
+                ) { change, drag ->
+                    change.consume()
+                    drawer = (drawer + drag / spanPx).coerceIn(0f, 1f)
+                }
+            },
+        )
+        if (anim > 0.01f) {
+            Box(
+                Modifier.fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.6f * anim))
+                    .pointerInput(Unit) { detectTapGestures { drawer = 0f } },
+            )
+        }
+        Column(
+                Modifier
+                    .graphicsLayer { translationX = spanPx * (anim - 1f) }
+                    .width(span)
+                    .fillMaxHeight()
+                    .background(Color(0xFF0B0C0E), RoundedCornerShape(topEnd = 26.dp, bottomEnd = 26.dp))
+                    .padding(14.dp),
+            ) {
+                Text("功能", fontSize = 13.sp, color = Dim)
+                Spacer(Modifier.height(10.dp))
+                DrawerCard("会话", "切换 / 新建 / 删除") { drawer = 0f; onSessions() }
+                Spacer(Modifier.height(8.dp))
+                DrawerCard("设置", "模型 · 选项 · 语音") { drawer = 0f; onSettings() }
+                Spacer(Modifier.height(8.dp))
+                DrawerCard("朗读上一条", "用系统语音读出来") {
+                    drawer = 0f
+                    messages.lastOrNull { it.role == "assistant" }?.let { speak(it.content) }
+                }
+                Spacer(Modifier.height(8.dp))
+                DrawerCard("DeepSeek 账号", "用 API Key 连接，无需登录") {
+                    drawer = 0f
+                    onSettings()
+                }
+            }
+        if (showModelSheet) {
+            ModelSheet(prefs = prefs, onClose = { showModelSheet = false }, onManage = {
+                showModelSheet = false
+                onSettings()
+            })
+        }
+    }
+}
+
+@Composable
+private fun DrawerCard(title: String, sub: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(Card, RoundedCornerShape(20.dp))
+            .pointerInput(title) { detectTapGestures { onClick() } }
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+    ) {
+        Column {
+            Text(title, fontSize = 14.sp, color = Ink, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(3.dp))
+            Text(sub, fontSize = 10.sp, color = Dim)
+        }
+    }
+}
+
+@Composable
+private fun Bubble(m: Msg, onSpeak: (() -> Unit)?, plain: Boolean = false) {
+    val clip = LocalClipboardManager.current
+    val ctx = LocalContext.current
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m.role == "user") Arrangement.End else Arrangement.Start) {
+        Column(horizontalAlignment = if (m.role == "user") Alignment.End else Alignment.Start) {
+            if (m.role == "user") {
+                Text(m.content, color = Ink, fontSize = 15.sp, lineHeight = 22.sp,
+                    modifier = Modifier.background(CardHi, RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 11.dp))
+            } else {
+                Box(Modifier.padding(vertical = 2.dp).pointerInput(m.content) {
+                    detectTapGestures(onLongPress = {
+                        clip.setText(AnnotatedString(m.content))
+                        Toast.makeText(ctx, "已复制", Toast.LENGTH_SHORT).show()
+                    })
+                }) { if (plain) Text(m.content, color = Ink, fontSize = 15.sp, lineHeight = 24.sp) else MdText(m.content, 15f, 24f) }
+                if (onSpeak != null) {
+                    Row {
+                        TextButton(onClick = onSpeak, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                            Text("朗读", fontSize = 10.sp, color = Dim)
+                        }
+                        TextButton(onClick = {
+                            clip.setText(AnnotatedString(m.content))
+                            Toast.makeText(ctx, "已复制", Toast.LENGTH_SHORT).show()
+                        }, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                            Text("复制", fontSize = 10.sp, color = Dim)
+                        }
+                    }
                 }
             }
         }
-        Row(
-            Modifier.fillMaxWidth().padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it },
-                placeholder = { Text("说点什么", fontSize = 13.sp) },
-                modifier = Modifier.weight(1f),
-                maxLines = 3,
+    }
+}
+
+@Composable
+private fun InputBar(
+    input: String, onChange: (String) -> Unit, focus: FocusRequester,
+    keyboard: androidx.compose.ui.platform.SoftwareKeyboardController?,
+    busy: Boolean, onSend: () -> Unit, onStop: () -> Unit, onVoice: () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        TextField(
+            value = input, onValueChange = onChange,
+            placeholder = { Text("点一下打字，长按说话", fontSize = 13.sp, color = Dim) },
+            singleLine = true, shape = RoundedCornerShape(28.dp),
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = Card, unfocusedContainerColor = Card,
+                focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
+                cursorColor = Blue,
+            ),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+            keyboardActions = KeyboardActions(onSend = { onSend(); keyboard?.hide() }),
+            modifier = Modifier.weight(1f).focusRequester(focus),
+        )
+        MicButton(onClick = onVoice)
+        Button(
+            onClick = if (busy) onStop else onSend,
+            enabled = busy || input.isNotBlank(),
+            shape = CircleShape, modifier = Modifier.size(50.dp), contentPadding = PaddingValues(0.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = if (busy) CardHi else Blue,
+                contentColor = if (busy) Ink else Color.White,
+                disabledContainerColor = Card, disabledContentColor = Dim),
+        ) { Text(if (busy) "■" else "↑", fontSize = 17.sp) }
+    }
+}
+
+@Composable
+private fun MicButton(onClick: () -> Unit) {
+    Box(
+        Modifier.size(46.dp)
+            .background(Card, CircleShape)
+            .pointerInput(Unit) { detectTapGestures { onClick() } },
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(18.dp)) {
+            val w = size.width
+            val h = size.height
+            drawRoundRect(
+                color = Ink,
+                topLeft = androidx.compose.ui.geometry.Offset(w * 0.38f, h * 0.08f),
+                size = androidx.compose.ui.geometry.Size(w * 0.24f, h * 0.48f),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.12f),
             )
-            TextButton(onClick = { startVoice { v -> send(v) } }) { Text("语音", fontSize = 12.sp) }
-            Button(onClick = { send(input) }, enabled = !busy && input.isNotBlank()) { Text("发送") }
+            drawArc(
+                color = Ink, startAngle = 0f, sweepAngle = 180f, useCenter = false,
+                topLeft = androidx.compose.ui.geometry.Offset(w * 0.24f, h * 0.28f),
+                size = androidx.compose.ui.geometry.Size(w * 0.52f, h * 0.44f),
+                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
+            )
+            drawLine(Ink, androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.72f), androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.86f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
         }
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun ModelSheet(prefs: Prefs, onClose: () -> Unit, onManage: () -> Unit) {
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onClose,
+        containerColor = Color(0xFF101113),
+        contentColor = Ink,
+    ) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 26.dp)) {
+            Text("选择模型", fontSize = 17.sp, color = Ink, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ModelCard("Chat", "快速 · 日常", prefs.model == "deepseek-chat", Modifier.weight(1f)) {
+                    prefs.model = "deepseek-chat"
+                }
+                ModelCard("Reasoner", "深度思考", prefs.model == "deepseek-reasoner", Modifier.weight(1f)) {
+                    prefs.model = "deepseek-reasoner"
+                }
+            }
+            Spacer(Modifier.height(18.dp))
+            Text("思考深度", fontSize = 12.sp, color = Dim)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("不思考", "低", "高", "最高").forEachIndexed { i, t ->
+                    val sel = prefs.thinkLevel == i
+                    Box(
+                        Modifier.weight(1f)
+                            .background(if (sel) BlueDim else Card, RoundedCornerShape(16.dp))
+                            .pointerInput(i) { detectTapGestures { prefs.thinkLevel = i } }
+                            .padding(vertical = 11.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(t, fontSize = 11.sp, color = if (sel) Color.White else Dim) }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("DeepSeek 官方接口只有「Chat / Reasoner」两档，等级暂为预留", fontSize = 10.sp, color = Dim)
+            Spacer(Modifier.height(14.dp))
+            TextButton(onClick = onManage) { Text("管理模型 ›", fontSize = 13.sp, color = Blue) }
+        }
+    }
+}
+
+@Composable
+private fun ModelCard(title: String, sub: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier
+            .background(if (selected) BlueDim else Card, RoundedCornerShape(20.dp))
+            .padding(1.dp)
+            .background(if (selected) Color(0xFF1B2456) else Card, RoundedCornerShape(19.dp))
+            .pointerInput(title) { detectTapGestures { onClick() } }
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+    ) {
+        Text(title, fontSize = 14.sp, color = Ink, fontWeight = FontWeight.Medium)
+        Spacer(Modifier.height(4.dp))
+        Text(sub, fontSize = 10.sp, color = Dim)
     }
 }
