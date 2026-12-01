@@ -62,6 +62,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.darkColorScheme
 import com.dshlite.net.AccountApi
+import com.dshlite.net.AnthropicApi
 import com.dshlite.BuildConfig
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -387,7 +388,7 @@ private fun ModelFields(prefs: Prefs, onSaved: () -> Unit) {
                 ) { Text(t, fontSize = 11.sp, color = if (sel) Color.White else Dim) }
             }
         }
-        Text("DeepSeek 官方只有 Chat / Reasoner 两档，等级仅对支持 reasoning_effort 的供应商生效", fontSize = 10.sp, color = Dim)
+        Text("思考等级走 DeepSeek 的 Anthropic 兼容端点（和 DSH 客户端同一条通道），关掉则不思考", fontSize = 10.sp, color = Dim)
         Spacer(Modifier.height(14.dp))
         Button(onClick = {
             prefs.provider = provider
@@ -616,29 +617,42 @@ private fun ChatScreen(
             val buf = StringBuilder()
             val rbuf = StringBuilder()
             var lastR = 0L
+            fun onDelta(delta: String) {
+                buf.append(delta)
+                val now = System.currentTimeMillis()
+                if (now - lastPush > 66) {
+                    lastPush = now
+                    val snap = buf.toString()
+                    main.post { streaming = snap }
+                }
+            }
+            fun onReason(r: String) {
+                rbuf.append(r)
+                val now = System.currentTimeMillis()
+                if (now - lastR > 120) {
+                    lastR = now
+                    val snap = rbuf.toString()
+                    main.post { reasoning = snap }
+                }
+            }
             try {
+                val useThinking = prefs.thinkLevel > 0 && prefs.provider == "deepseek"
+                val effort = listOf("off", "low", "high", "max")[prefs.thinkLevel.coerceIn(0, 3)]
+                if (useThinking) {
+                    AnthropicApi.stream(
+                        AnthropicApi.DEFAULT_BASE, prefs.apiKey, prefs.dsToken, prefs.model, effort,
+                        prefs.temperature.toDouble(), history,
+                        onDelta = { delta -> onDelta(delta) },
+                        onReason = { r -> onReason(r) },
+                    )
+                } else {
                 ChatApi.stream(
                     prefs.baseUrl, prefs.apiKey, prefs.dsToken, prefs.provider, prefs.model,
                     prefs.temperature.toDouble(), prefs.thinkLevel > 0, prefs.webSearch, history,
-                    onDelta = { delta ->
-                        buf.append(delta)
-                        val now = System.currentTimeMillis()
-                        if (now - lastPush > 66) {
-                            lastPush = now
-                            val snap = buf.toString()
-                            main.post { streaming = snap }
-                        }
-                    },
-                    onReason = { r ->
-                        rbuf.append(r)
-                        val now = System.currentTimeMillis()
-                        if (now - lastR > 120) {
-                            lastR = now
-                            val snap = rbuf.toString()
-                            main.post { reasoning = snap }
-                        }
-                    },
+                    onDelta = { d -> onDelta(d) },
+                    onReason = { r -> onReason(r) },
                 )
+                }
             } catch (e: Exception) {
                 if (!stopped) main.post { messages.add(Msg("assistant", "出错了：" + (e.message ?: "未知错误"))) }
             } finally {
@@ -963,8 +977,8 @@ private fun ModelSheet(prefs: Prefs, onClose: () -> Unit, onManage: () -> Unit) 
             }
             Spacer(Modifier.height(8.dp))
             Text(
-                if (prefs.model.contains("reasoner")) "当前模型支持思考；DeepSeek 官方只有开/关两档，等级对官方接口无效"
-                else "当前模型（" + prefs.model + "）不产生思考内容；切到 reasoner 才会显示思考过程",
+                if (prefs.thinkLevel > 0) "会走 Anthropic 兼容端点，思考内容显示在气泡里"
+                else "不思考：走普通 /v1 接口；选「低/高/最高」才启用思考",
                 fontSize = 10.sp, color = Dim,
             )
             Spacer(Modifier.height(14.dp))
