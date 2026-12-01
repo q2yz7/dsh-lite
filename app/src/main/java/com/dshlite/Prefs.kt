@@ -69,6 +69,23 @@ class Prefs(ctx: Context) {
         get() { read(); return sp.getBoolean("showThinking", true) }
         set(v) { sp.edit().putBoolean("showThinking", v).apply(); bump() }
 
+    /** 思考过程默认展开（false = 默认收起） */
+    var thinkExpanded: Boolean
+        get() { read(); return sp.getBoolean("thinkExpanded", false) }
+        set(v) { sp.edit().putBoolean("thinkExpanded", v).apply(); bump() }
+
+    /** 已登录账号时的默认模型；官方账号通道用 flash/v4-pro 这一套名字 */
+    fun defaultModelForAccount(): String = "deepseek-flash"
+
+    fun defaultModelForKey(): String = if (provider == "deepseek") "deepseek-chat" else ""
+
+    /** 全 App 统一取「当前生效模型」：空值自动回落到默认值 */
+    fun effectiveModel(): String {
+        val m = model.trim()
+        if (m.isNotEmpty()) return m
+        return if (dsToken.isNotBlank()) defaultModelForAccount() else defaultModelForKey()
+    }
+
     val ready: Boolean
         get() { read(); return apiKey.isNotBlank() && baseUrl.isNotBlank() && model.isNotBlank() }
 }

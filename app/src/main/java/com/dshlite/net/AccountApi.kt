@@ -7,7 +7,7 @@ import java.util.TimeZone
 
 /** DeepSeek 账号信息（头像/昵称/余额），走平台账号接口 + x-dsh-auth-token。 */
 object AccountApi {
-    data class Profile(val name: String, val masked: String)
+    data class Profile(val name: String, val masked: String, val avatarUrl: String = "")
     data class Wallet(val currency: String, val amount: String)
 
     private const val UA = "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
@@ -44,7 +44,19 @@ object AccountApi {
         val masked = listOf(
             d.optString("mobile"), d.optString("mobile_number"), d.optString("email"),
         ).firstOrNull { it.isNotBlank() }.orEmpty()
-        return Profile(name, masked)
+        val avatar = idp?.optString("picture").orEmpty()
+        return Profile(name, masked, avatar)
+    }
+
+    /** 头像原图字节；失败返回 null，由 UI 回退到首字母。 */
+    fun avatarBytes(url: String): ByteArray? {
+        if (url.isBlank()) return null
+        return runCatching {
+            val conn = URL(url).openConnection() as HttpURLConnection
+            conn.connectTimeout = 8000
+            conn.readTimeout = 12000
+            conn.inputStream.use { it.readBytes().takeIf { b -> b.size < 512 * 1024 } }
+        }.getOrNull()
     }
 
     fun balance(token: String): Wallet? {

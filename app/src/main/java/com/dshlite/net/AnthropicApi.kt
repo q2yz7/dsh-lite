@@ -24,6 +24,7 @@ object AnthropicApi {
         model: String,
         effort: String,          // off / low / high / max
         temperature: Double,
+        webSearch: Boolean = false,
         history: List<Msg>,
         onDelta: (String) -> Unit,
         onReason: ((String) -> Unit)? = null,
@@ -47,6 +48,15 @@ object AnthropicApi {
             if (effort != "off") put("output_config", JSONObject().apply { put("effort", effort) })
             if (system.isNotBlank()) put("system", system)
             put("temperature", temperature)
+            if (webSearch) {
+                put("tools", JSONArray().apply {
+                    put(JSONObject().apply {
+                        put("type", "web_search_20250305")
+                        put("name", "web_search")
+                        put("max_uses", 5)
+                    })
+                })
+            }
         }.toString()
 
         val url = URL(baseUrl.trimEnd('/') + "/v1/messages")
