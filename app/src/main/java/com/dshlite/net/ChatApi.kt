@@ -22,6 +22,8 @@ object ChatApi {
         provider: String = "deepseek",
         model: String,
         temperature: Double = 0.7,
+        topP: Double = 1.0,
+        maxTokens: Int = 4096,
         think: Boolean = false,
         webSearch: Boolean = false,
         history: List<Msg>,
@@ -42,6 +44,8 @@ object ChatApi {
             put("model", effectiveModel)
             put("stream", true)
             put("temperature", temperature)
+            put("top_p", topP)
+            put("max_tokens", maxTokens)
             put("messages", msgs)
             // DeepSeek 官方接口不接受 tools / reasoning_effort，直接不发，避免 422
             if (!isDeepSeek && webSearch) {

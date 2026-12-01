@@ -94,6 +94,23 @@ class Prefs(ctx: Context) {
         get() { read(); return sp.getFloat("ttsPitch", 1.0f) }
         set(v) { sp.edit().putFloat("ttsPitch", v).apply(); bump() }
 
+    var topP: Float
+        get() { read(); return sp.getFloat("topP", 1.0f) }
+        set(v) { sp.edit().putFloat("topP", v).apply(); bump() }
+
+    var maxTokens: Int
+        get() { read(); return sp.getInt("maxTokens", 4096) }
+        set(v) { sp.edit().putInt("maxTokens", v).apply(); bump() }
+
+    /** 流式刷新间隔（毫秒），越小越顺但越费电 */
+    var streamIntervalMs: Int
+        get() { read(); return sp.getInt("streamIntervalMs", 66) }
+        set(v) { sp.edit().putInt("streamIntervalMs", v).apply(); bump() }
+
+    var animations: Boolean
+        get() { read(); return sp.getBoolean("animations", true) }
+        set(v) { sp.edit().putBoolean("animations", v).apply(); bump() }
+
     val ready: Boolean
         get() { read(); return apiKey.isNotBlank() && baseUrl.isNotBlank() && model.isNotBlank() }
 }

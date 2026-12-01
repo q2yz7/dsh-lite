@@ -123,7 +123,7 @@ private val RBig = RoundedCornerShape(30.dp)
 private val springSpec = spring<Float>(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow)
 
 private enum class Screen { Welcome, Sessions, Chat, Settings, Account }
-private enum class SettingsPage { Home, Model, ChatOpt, Voice, Account, Tools, About }
+private enum class SettingsPage { Home, Model, ChatOpt, Voice, Account, Tools, Perf, About }
 private data class Env(val isRound: Boolean, val widthDp: Int, val fontScale: Float)
 
 private fun detectEnv(a: Activity): Env {
@@ -170,6 +170,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun launchVoice(cb: (String) -> Unit) {
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) {
+            Toast.makeText(this, "这台设备没有语音识别服务，请用键盘输入", Toast.LENGTH_LONG).show()
+            return
+        }
         onVoice = cb
         runCatching {
             voiceLauncher.launch(
@@ -320,12 +324,15 @@ private fun ModelFields(prefs: Prefs, onSaved: () -> Unit) {
     var model by remember { mutableStateOf(prefs.model) }
     var provider by remember { mutableStateOf(prefs.provider) }
     var temp by remember { mutableStateOf(prefs.temperature) }
+    var topP by remember { mutableStateOf(prefs.topP) }
+    var maxTok by remember { mutableStateOf(prefs.maxTokens) }
     var models by remember { mutableStateOf(listOf<String>()) }
     var loading by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     val clip = LocalClipboardManager.current
     val isDeepSeek = provider == "deepseek"
+    val accountMode = isDeepSeek && prefs.dsToken.isNotBlank()
 
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().background(BlueDim, RoundedCornerShape(20.dp)).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -369,6 +376,11 @@ private fun ModelFields(prefs: Prefs, onSaved: () -> Unit) {
                                         base = "https://generativelanguage.googleapis.com/v1beta/openai"
                                         model = "gemini-2.5-flash"
                                     }
+                                    "custom" -> {
+                                        base = ""
+                                        model = ""
+                                        key = ""
+                                    }
                                 }
                             }
                         }
@@ -393,9 +405,26 @@ private fun ModelFields(prefs: Prefs, onSaved: () -> Unit) {
             }
         }
         Spacer(Modifier.height(10.dp))
-        OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text("模型名", fontSize = 12.sp) },
-            singleLine = true, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
-        val accountMode = isDeepSeek && prefs.dsToken.isNotBlank()
+        if (accountMode) {
+            Text("账号模型", fontSize = 12.sp, color = Dim)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("deepseek-flash" to "Flash · 快", "deepseek-v4-pro" to "Pro · 强").forEach { (id, label) ->
+                    val sel = model == id
+                    Box(
+                        Modifier.weight(1f).background(if (sel) BlueDim else Card, RoundedCornerShape(16.dp))
+                            .pointerInput(id) { detectTapGestures { model = id } }
+                            .padding(vertical = 13.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(label, fontSize = 12.sp, color = if (sel) Color.White else Dim) }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text("账号通道仅此两个模型", fontSize = 9.sp, color = Dim)
+        } else {
+            OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text("模型名", fontSize = 12.sp) },
+                singleLine = true, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
+        }
         if (!accountMode) {
             TextButton(onClick = {
                 val t = clip.getText()?.text
@@ -435,7 +464,15 @@ private fun ModelFields(prefs: Prefs, onSaved: () -> Unit) {
             value = temp, onValueChange = { temp = it }, valueRange = 0f..1.5f, steps = 14,
             colors = SliderDefaults.colors(thumbColor = Blue, activeTrackColor = Blue),
         )
-        Text("越低越稳，越高越发散；思考类模型建议 0.3–0.7", fontSize = 10.sp, color = Dim)
+        Text("建议 0.3–0.7", fontSize = 9.sp, color = Dim)
+        Spacer(Modifier.height(10.dp))
+        Text("top_p " + String.format(java.util.Locale.US, "%.2f", topP), fontSize = 12.sp, color = Dim)
+        Slider(value = topP, onValueChange = { topP = it }, valueRange = 0.1f..1f,
+            colors = SliderDefaults.colors(thumbColor = Blue, activeTrackColor = Blue))
+        Spacer(Modifier.height(6.dp))
+        Text("max_tokens " + maxTok, fontSize = 12.sp, color = Dim)
+        Slider(value = maxTok.toFloat(), onValueChange = { maxTok = it.toInt() }, valueRange = 512f..8192f, steps = 14,
+            colors = SliderDefaults.colors(thumbColor = Blue, activeTrackColor = Blue))
         Spacer(Modifier.height(10.dp))
         Text("思考深度 " + listOf("不思考", "低", "高", "最高")[prefs.thinkLevel.coerceIn(0, 3)], fontSize = 12.sp, color = Dim)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -449,7 +486,7 @@ private fun ModelFields(prefs: Prefs, onSaved: () -> Unit) {
                 ) { Text(t, fontSize = 11.sp, color = if (sel) Color.White else Dim) }
             }
         }
-        Text("思考等级走 DeepSeek 的 Anthropic 兼容端点（和 DSH 客户端同一条通道），关掉则不思考", fontSize = 10.sp, color = Dim)
+        Text("思考等级走 Anthropic 兼容端点", fontSize = 9.sp, color = Dim)
         Spacer(Modifier.height(14.dp))
         Button(onClick = {
             prefs.provider = provider
@@ -457,6 +494,8 @@ private fun ModelFields(prefs: Prefs, onSaved: () -> Unit) {
             prefs.apiKey = key
             prefs.model = model.trim()
             prefs.temperature = temp
+            prefs.topP = topP
+            prefs.maxTokens = maxTok
             if (prefs.effectiveModel().isBlank()) {
                 msg = "请填写或选择模型"
                 return@Button
@@ -531,6 +570,7 @@ private fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPage
                     SettingsPage.Voice -> "语音"
                     SettingsPage.Account -> "DeepSeek 账号"
                     SettingsPage.Tools -> "可用工具"
+                    SettingsPage.Perf -> "性能"
                     SettingsPage.About -> "关于"
                 },
                 fontSize = 15.sp, color = Ink, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp),
@@ -539,10 +579,11 @@ private fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPage
         Column(Modifier.padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {
             when (page) {
                 SettingsPage.Home -> {
-                    SettingRow("模型", prefs.model) { onPage(SettingsPage.Model) }
-                    SettingRow("对话选项", "提示词 · 思考链 · 语言 · 联网") { onPage(SettingsPage.ChatOpt) }
+                    SettingRow("模型", prefs.effectiveModel() + " · " + if (prefs.dsToken.isNotBlank()) "账号" else "API Key") { onPage(SettingsPage.Model) }
+                    SettingRow("对话选项", "提示词 · 思考 · 语言 · 联网") { onPage(SettingsPage.ChatOpt) }
                     SettingRow("语音", if (prefs.readAloud) "自动朗读开" else "自动朗读关") { onPage(SettingsPage.Voice) }
-                    SettingRow("可用工具", "模型当前能用的能力（只读）") { onPage(SettingsPage.Tools) }
+                    SettingRow("可用工具", "只读展示") { onPage(SettingsPage.Tools) }
+                    SettingRow("性能", "流式节流 · 动画开关") { onPage(SettingsPage.Perf) }
                     SettingRow("关于", "版本 " + BuildConfig.VERSION_NAME) { onPage(SettingsPage.About) }
                 }
                 SettingsPage.Model -> {
@@ -569,7 +610,7 @@ private fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPage
                     }
                     Spacer(Modifier.height(8.dp))
                     ToggleRow("联网搜索", prefs.webSearch) { prefs.webSearch = it }
-                    Text("思考内容在气泡里，点一下展开/收起；联网搜索走 Anthropic 兼容端点的原生搜索工具", fontSize = 10.sp, color = Dim)
+                    Text("联网走 Anthropic 原生搜索工具", fontSize = 9.sp, color = Dim)
                     Spacer(Modifier.height(12.dp))
                     Text("回答语言", fontSize = 12.sp, color = Dim)
                     Spacer(Modifier.height(6.dp))
@@ -590,6 +631,16 @@ private fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPage
                 }
                 SettingsPage.Tools -> {
                     ToolListPage(prefs)
+                }
+                SettingsPage.Perf -> {
+                    Text("流式刷新间隔 " + prefs.streamIntervalMs + " ms", fontSize = 12.sp, color = Dim)
+                    Slider(value = prefs.streamIntervalMs.toFloat(), onValueChange = { prefs.streamIntervalMs = it.toInt() },
+                        valueRange = 32f..200f, steps = 8,
+                        colors = SliderDefaults.colors(thumbColor = Blue, activeTrackColor = Blue))
+                    Text("越小越顺，越小越费电", fontSize = 9.sp, color = Dim)
+                    Spacer(Modifier.height(8.dp))
+                    ToggleRow("界面动画", prefs.animations) { prefs.animations = it }
+                    Text("关掉可以省电，但切换会生硬", fontSize = 9.sp, color = Dim)
                 }
                 SettingsPage.Voice -> {
                     ToggleRow("回答后自动朗读", prefs.readAloud) { prefs.readAloud = it }
@@ -657,11 +708,12 @@ private fun ChatScreen(
     var reasoning by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var stopped by remember { mutableStateOf(false) }
+    var interrupted by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     var drawer by remember { mutableFloatStateOf(0f) }
     var showModelSheet by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (messages.size - 1).coerceAtLeast(0))
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val ctx = LocalContext.current
@@ -672,6 +724,12 @@ private fun ChatScreen(
                 runCatching {
                     tts[0]?.setSpeechRate(prefs.ttsRate)
                     tts[0]?.setPitch(prefs.ttsPitch)
+                    val loc = when (prefs.lang) {
+                        "zh" -> java.util.Locale.SIMPLIFIED_CHINESE
+                        "en" -> java.util.Locale.US
+                        else -> java.util.Locale.getDefault()
+                    }
+                    runCatching { tts[0]?.setLanguage(loc) }
                 }
             }
         }
@@ -685,9 +743,12 @@ private fun ChatScreen(
             ChatApi.cancel()
         }
     }
-    BackHandler(enabled = drawer > 0.5f || showModelSheet) {
-        drawer = 0f
-        showModelSheet = false
+    BackHandler {
+        when {
+            showModelSheet -> showModelSheet = false
+            drawer > 0.5f -> drawer = 0f
+            else -> onSessions()
+        }
     }
 
     fun persist() {
@@ -704,6 +765,7 @@ private fun ChatScreen(
         streaming = ""
         reasoning = ""
         stopped = false
+        interrupted = false
         busy = true
         persist()
         val useModel = prefs.effectiveModel()
@@ -736,7 +798,7 @@ private fun ChatScreen(
             fun onDelta(delta: String) {
                 buf.append(delta)
                 val now = System.currentTimeMillis()
-                if (now - lastPush > 66) {
+                if (now - lastPush > prefs.streamIntervalMs) {
                     lastPush = now
                     val snap = buf.toString()
                     main.post { streaming = snap }
@@ -757,14 +819,15 @@ private fun ChatScreen(
                 if (useThinking) {
                     AnthropicApi.stream(
                         AnthropicApi.DEFAULT_BASE, prefs.apiKey, prefs.dsToken, useModel, effort,
-                        prefs.temperature.toDouble(), prefs.webSearch, history,
+                        prefs.temperature.toDouble(), prefs.topP.toDouble(), prefs.maxTokens, prefs.webSearch, history,
                         onDelta = { delta -> onDelta(delta) },
                         onReason = { r -> onReason(r) },
                     )
                 } else {
                 ChatApi.stream(
                     prefs.baseUrl, prefs.apiKey, prefs.dsToken, prefs.provider, useModel,
-                    prefs.temperature.toDouble(), prefs.thinkLevel > 0, false, history,
+                    prefs.temperature.toDouble(), prefs.topP.toDouble(), prefs.maxTokens,
+                    prefs.thinkLevel > 0, false, history,
                     onDelta = { d -> onDelta(d) },
                     onReason = { r -> onReason(r) },
                 )
@@ -787,16 +850,13 @@ private fun ChatScreen(
         }
     }
 
-    LaunchedEffect(messages.size, streaming.length) {
+    LaunchedEffect(messages.size, streaming.length, reasoning.length) {
         val info = listState.layoutInfo
         val total = info.totalItemsCount
         val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
         val nearBottom = total == 0 || last >= total - 2
         if (nearBottom) {
-            runCatching {
-                val target = (messages.size - 1 + (if (streaming.isNotEmpty()) 1 else 0)).coerceAtLeast(0)
-                listState.scrollToItem(target)
-            }
+            runCatching { listState.scrollToItem((total - 1).coerceAtLeast(0)) }
         }
     }
 
@@ -830,14 +890,24 @@ private fun ChatScreen(
                 if (streaming.isNotEmpty() || reasoning.isNotEmpty()) item {
                     Bubble(Msg("assistant", streaming, reasoning), null, plain = true, showThinking = prefs.showThinking, thinkDefault = prefs.thinkExpanded)
                 }
-                if (busy && streaming.isEmpty()) item {
-                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp, color = Dim)
+                if (busy && streaming.isEmpty() && reasoning.isEmpty()) item {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(modifier = Modifier.size(12.dp), strokeWidth = 2.dp, color = Dim)
+                        Spacer(Modifier.size(8.dp))
+                        Text("正在思考…", fontSize = 12.sp, color = Dim)
                     }
                 }
             }
+            if (interrupted && !busy) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.Start) {
+                    TextButton(onClick = {
+                        interrupted = false
+                        send("请接着上面没说完的内容继续，不要重复已经说过的部分。")
+                    }) { Text("▶ 继续生成", fontSize = 11.sp, color = Blue) }
+                }
+            }
             InputBar(input, { input = it }, focus, keyboard, busy,
-                onSend = { send(input) },
+                onSend = { send(input); keyboard?.hide() },
                 onStop = {
                     stopped = true
                     ChatApi.cancel()
@@ -845,6 +915,7 @@ private fun ChatScreen(
                     streaming = ""
                     reasoning = ""
                     busy = false
+                    interrupted = true
                     persist()
                 },
                 onVoice = { startVoice { v -> send(v) } })
