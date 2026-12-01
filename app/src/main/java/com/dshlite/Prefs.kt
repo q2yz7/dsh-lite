@@ -80,10 +80,18 @@ class Prefs(ctx: Context) {
     fun defaultModelForKey(): String = if (provider == "deepseek") "deepseek-chat" else ""
 
     /** 全 App 统一取「当前生效模型」：空值自动回落到默认值 */
+    private val accountModels = setOf("deepseek-flash", "deepseek-v4-pro")
+
     fun effectiveModel(): String {
+        val loggedIn = dsToken.isNotBlank()
         val m = model.trim()
-        if (m.isNotEmpty()) return m
-        return if (dsToken.isNotBlank()) defaultModelForAccount() else defaultModelForKey()
+        if (loggedIn) {
+            if (m in accountModels) return m
+            if (m.isEmpty() || m == "deepseek-chat" || m == "deepseek-reasoner") return defaultModelForAccount()
+            return m
+        }
+        if (m.isEmpty() || m in accountModels) return defaultModelForKey()
+        return m
     }
 
     var ttsRate: Float

@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -71,6 +72,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -204,7 +206,8 @@ class MainActivity : ComponentActivity() {
                             ) {
                                 var screen by remember { mutableStateOf(if (prefs.onboarded) Screen.Chat else Screen.Welcome) }
                                 var settingsPage by remember { mutableStateOf(SettingsPage.Home) }
-                                when (screen) {
+                                val content: @Composable (Screen) -> Unit = { cur ->
+                                when (cur) {
                                     Screen.Welcome -> SetupFlow(
                                         prefs = prefs,
                                         onDone = { prefs.onboarded = true; screen = Screen.Chat },
@@ -222,13 +225,16 @@ class MainActivity : ComponentActivity() {
                                             }
                                         },
                                     )
-                                    Screen.Account -> Column(Modifier.fillMaxSize()) {
+                                    Screen.Account -> {
+                                        BackHandler { screen = Screen.Chat }
+                                        Column(Modifier.fillMaxSize()) {
                                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                                             TextButton(onClick = { screen = Screen.Chat }) { Text("‹ 返回", fontSize = 13.sp, color = Dim) }
                                             Text("DeepSeek 账号", fontSize = 15.sp, color = Ink, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp))
                                         }
                                         Column(Modifier.padding(horizontal = 16.dp).verticalScroll(rememberScrollState())) {
                                             AccountPage(prefs)
+                                        }
                                         }
                                     }
                                     Screen.Chat -> ChatScreen(
@@ -246,6 +252,15 @@ class MainActivity : ComponentActivity() {
                                         onBack = { screen = Screen.Chat },
                                         onReplayGuide = { prefs.onboarded = false; screen = Screen.Welcome },
                                     )
+                                }
+                                }
+                                if (prefs.animations) {
+                                    androidx.compose.animation.Crossfade(
+                                        targetState = screen,
+                                        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow),
+                                    ) { cur -> content(cur) }
+                                } else {
+                                    content(screen)
                                 }
                             }
                         }
@@ -379,7 +394,6 @@ private fun ModelFields(prefs: Prefs, onSaved: () -> Unit) {
                                     "custom" -> {
                                         base = ""
                                         model = ""
-                                        key = ""
                                     }
                                 }
                             }
@@ -496,6 +510,10 @@ private fun ModelFields(prefs: Prefs, onSaved: () -> Unit) {
             prefs.temperature = temp
             prefs.topP = topP
             prefs.maxTokens = maxTok
+            if (base.trim().isEmpty() && !(provider == "deepseek" && prefs.dsToken.isNotBlank())) {
+                msg = "先填接口地址"
+                return@Button
+            }
             if (prefs.effectiveModel().isBlank()) {
                 msg = "请填写或选择模型"
                 return@Button
@@ -712,12 +730,23 @@ private fun ChatScreen(
     var input by remember { mutableStateOf("") }
     var drawer by remember { mutableFloatStateOf(0f) }
     var showModelSheet by remember { mutableStateOf(false) }
+    var requestId by remember { mutableIntStateOf(0) }
+    var scrollTick by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (messages.size - 1).coerceAtLeast(0))
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val ctx = LocalContext.current
     val tts = remember { arrayOfNulls<TextToSpeech>(1) }
+    LaunchedEffect(prefs.lang) {
+        val t = tts[0] ?: return@LaunchedEffect
+        val loc = when (prefs.lang) {
+            "zh" -> java.util.Locale.SIMPLIFIED_CHINESE
+            "en" -> java.util.Locale.US
+            else -> java.util.Locale.getDefault()
+        }
+        runCatching { t.setLanguage(loc) }
+    }
     DisposableEffect(Unit) {
         tts[0] = TextToSpeech(ctx) { status ->
             if (status == TextToSpeech.SUCCESS) {
@@ -741,13 +770,25 @@ private fun ChatScreen(
         onDispose {
             stopped = true
             ChatApi.cancel()
+            AnthropicApi.cancel()
         }
     }
+    var backAt by remember { mutableStateOf(0L) }
     BackHandler {
         when {
             showModelSheet -> showModelSheet = false
             drawer > 0.5f -> drawer = 0f
-            else -> onSessions()
+            System.currentTimeMillis() - backAt < 2000L -> ctx.startActivity(
+                android.content.Intent(android.content.Intent.ACTION_MAIN).apply {
+                    addCategory(android.content.Intent.CATEGORY_HOME)
+                    flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                },
+            )
+            else -> {
+                backAt = System.currentTimeMillis()
+                Toast.makeText(ctx, "再按一次返回退出", Toast.LENGTH_SHORT).show()
+                onSessions()
+            }
         }
     }
 
@@ -757,10 +798,15 @@ private fun ChatScreen(
         Store.save()
     }
 
-    fun send(text: String) {
+    fun send(text: String, visible: Boolean = true) {
         if (text.isBlank() || busy) return
-        messages.add(Msg("user", text))
-        if (session.title == "新对话") session.title = text.take(12)
+        requestId += 1
+        val myRequest = requestId
+        if (visible) {
+            messages.add(Msg("user", text))
+            if (session.title == "新对话") session.title = text.take(12)
+        }
+        scrollTick += 1
         input = ""
         streaming = ""
         reasoning = ""
@@ -796,6 +842,7 @@ private fun ChatScreen(
             val rbuf = StringBuilder()
             var lastR = 0L
             fun onDelta(delta: String) {
+                if (requestId != myRequest) return
                 buf.append(delta)
                 val now = System.currentTimeMillis()
                 if (now - lastPush > prefs.streamIntervalMs) {
@@ -805,6 +852,7 @@ private fun ChatScreen(
                 }
             }
             fun onReason(r: String) {
+                if (requestId != myRequest) return
                 rbuf.append(r)
                 val now = System.currentTimeMillis()
                 if (now - lastR > 120) {
@@ -833,23 +881,31 @@ private fun ChatScreen(
                 )
                 }
             } catch (e: Exception) {
-                if (!stopped) main.post { messages.add(Msg("assistant", "出错了：" + (e.message ?: "未知错误"))) }
+                main.post {
+                    if (requestId == myRequest && !stopped) {
+                        messages.add(Msg("assistant", "出错了：" + (e.message ?: "未知错误")))
+                    }
+                }
             } finally {
                 val snap = buf.toString()
-                if (!stopped) main.post {
-                    if (snap.isNotBlank()) {
+                main.post {
+                    if (requestId != myRequest) return@post
+                    if (!stopped && snap.isNotBlank()) {
                         messages.add(Msg("assistant", snap, rbuf.toString()))
                         if (prefs.readAloud) speak(snap)
                     }
                     streaming = ""
                     reasoning = ""
                     busy = false
-                    persist()
+                    if (!stopped) persist()
                 }
             }
         }
     }
 
+    LaunchedEffect(scrollTick) {
+        runCatching { listState.scrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) }
+    }
     LaunchedEffect(messages.size, streaming.length, reasoning.length) {
         val info = listState.layoutInfo
         val total = info.totalItemsCount
@@ -886,7 +942,7 @@ private fun ChatScreen(
                         }
                     }
                 }
-                items(messages, key = { it.hashCode() }) { m -> Bubble(m, onSpeak = { speak(m.content) }, showThinking = prefs.showThinking, thinkDefault = prefs.thinkExpanded) }
+                itemsIndexed(messages, key = { i, m -> i.toString() + "-" + m.role }) { _, m -> Bubble(m, onSpeak = { speak(m.content) }, showThinking = prefs.showThinking, thinkDefault = prefs.thinkExpanded) }
                 if (streaming.isNotEmpty() || reasoning.isNotEmpty()) item {
                     Bubble(Msg("assistant", streaming, reasoning), null, plain = true, showThinking = prefs.showThinking, thinkDefault = prefs.thinkExpanded)
                 }
@@ -902,7 +958,7 @@ private fun ChatScreen(
                 Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), horizontalArrangement = Arrangement.Start) {
                     TextButton(onClick = {
                         interrupted = false
-                        send("请接着上面没说完的内容继续，不要重复已经说过的部分。")
+                        send("请接着上面没说完的内容继续，不要重复已经说过的部分。", visible = false)
                     }) { Text("▶ 继续生成", fontSize = 11.sp, color = Blue) }
                 }
             }

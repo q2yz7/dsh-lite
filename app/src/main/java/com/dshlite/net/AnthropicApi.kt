@@ -42,7 +42,7 @@ object AnthropicApi {
         val body = JSONObject().apply {
             put("model", model)
             put("stream", true)
-            put("max_tokens", maxTokens)
+            put("max_tokens", if (effort != "off") maxOf(maxTokens, 8192) else maxTokens)
             put("messages", msgs)
             put("thinking", JSONObject().apply {
                 put("type", if (effort == "off") "disabled" else "enabled")
@@ -50,7 +50,7 @@ object AnthropicApi {
             if (effort != "off") put("output_config", JSONObject().apply { put("effort", effort) })
             if (system.isNotBlank()) put("system", system)
             put("temperature", temperature)
-            put("top_p", topP)
+            if (effort == "off") put("top_p", topP)
             if (webSearch) {
                 put("tools", JSONArray().apply {
                     put(JSONObject().apply {
