@@ -47,6 +47,9 @@ object Store {
     /** 任何写入 +1，用于让列表页订阅到变化。 */
     var revision by mutableStateOf(0)
 
+    /** 每个会话上次滚动到的位置（内存，重启不保留） */
+    val scrollIndex = mutableMapOf<String, Int>()
+
     fun init(ctx: Context) {
         sp = ctx.getSharedPreferences("dshlite", Context.MODE_PRIVATE)
         sessions.clear()

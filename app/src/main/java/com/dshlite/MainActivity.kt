@@ -21,6 +21,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -600,7 +601,7 @@ private fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPage
                     SettingRow("模型", prefs.effectiveModel() + " · " + if (prefs.dsToken.isNotBlank()) "账号" else "API Key") { onPage(SettingsPage.Model) }
                     SettingRow("对话选项", "提示词 · 思考 · 语言 · 联网") { onPage(SettingsPage.ChatOpt) }
                     SettingRow("语音", if (prefs.readAloud) "自动朗读开" else "自动朗读关") { onPage(SettingsPage.Voice) }
-                    SettingRow("可用工具", "只读展示") { onPage(SettingsPage.Tools) }
+                    SettingRow("可用工具", if (prefs.localTools) "本地工具已开" else "只读展示") { onPage(SettingsPage.Tools) }
                     SettingRow("性能", "流式节流 · 动画开关") { onPage(SettingsPage.Perf) }
                     SettingRow("关于", "版本 " + BuildConfig.VERSION_NAME) { onPage(SettingsPage.About) }
                 }
@@ -731,12 +732,23 @@ private fun ChatScreen(
     var drawer by remember { mutableFloatStateOf(0f) }
     var showModelSheet by remember { mutableStateOf(false) }
     var requestId by remember { mutableIntStateOf(0) }
+    var menuIndex by remember { mutableIntStateOf(-1) }
     var scrollTick by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (messages.size - 1).coerceAtLeast(0))
+    var follow by remember { mutableStateOf(true) }
+    val listState = rememberLazyListState(
+        initialFirstVisibleItemIndex = (Store.scrollIndex[session.id] ?: (messages.size - 1)).coerceAtLeast(0),
+    )
+    androidx.compose.runtime.LaunchedEffect(listState) {
+        androidx.compose.runtime.snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+            if (scrolling) follow = false
+            else if (!listState.canScrollForward) follow = true
+        }
+    }
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val ctx = LocalContext.current
+    val clipMgr = LocalClipboardManager.current
     val tts = remember { arrayOfNulls<TextToSpeech>(1) }
     LaunchedEffect(prefs.lang) {
         val t = tts[0] ?: return@LaunchedEffect
@@ -768,6 +780,7 @@ private fun ChatScreen(
 
     DisposableEffect(session) {
         onDispose {
+            runCatching { Store.scrollIndex[session.id] = listState.firstVisibleItemIndex }
             stopped = true
             ChatApi.cancel()
             AnthropicApi.cancel()
@@ -806,6 +819,7 @@ private fun ChatScreen(
             messages.add(Msg("user", text))
             if (session.title == "新对话") session.title = text.take(12)
         }
+        follow = true
         scrollTick += 1
         input = ""
         streaming = ""
@@ -864,21 +878,52 @@ private fun ChatScreen(
             try {
                 val useThinking = (prefs.thinkLevel > 0 || prefs.webSearch) && prefs.provider == "deepseek"
                 val effort = listOf("off", "low", "high", "max")[prefs.thinkLevel.coerceIn(0, 3)]
-                if (useThinking) {
-                    AnthropicApi.stream(
-                        AnthropicApi.DEFAULT_BASE, prefs.apiKey, prefs.dsToken, useModel, effort,
-                        prefs.temperature.toDouble(), prefs.topP.toDouble(), prefs.maxTokens, prefs.webSearch, history,
-                        onDelta = { delta -> onDelta(delta) },
-                        onReason = { r -> onReason(r) },
-                    )
-                } else {
-                ChatApi.stream(
-                    prefs.baseUrl, prefs.apiKey, prefs.dsToken, prefs.provider, useModel,
-                    prefs.temperature.toDouble(), prefs.topP.toDouble(), prefs.maxTokens,
-                    prefs.thinkLevel > 0, false, history,
-                    onDelta = { d -> onDelta(d) },
-                    onReason = { r -> onReason(r) },
-                )
+                val wire = ArrayList<Msg>()
+                wire.addAll(history)
+                var round = 0
+                val useTools = prefs.localTools
+                while (round < 3) {
+                    if (requestId != myRequest || stopped) break
+                    var pending: List<com.dshlite.net.ToolCall>? = null
+                    val roundText = StringBuilder()
+                    if (useThinking) {
+                        AnthropicApi.stream(
+                            AnthropicApi.DEFAULT_BASE, prefs.apiKey, prefs.dsToken, useModel, effort,
+                            prefs.temperature.toDouble(), prefs.topP.toDouble(), prefs.maxTokens, prefs.webSearch, wire,
+                            onDelta = { d -> roundText.append(d); onDelta(d) },
+                            onReason = { r -> onReason(r) },
+                        )
+                    } else {
+                        ChatApi.stream(
+                            prefs.baseUrl, prefs.apiKey, prefs.dsToken, prefs.provider, useModel,
+                            prefs.temperature.toDouble(), prefs.topP.toDouble(), prefs.maxTokens,
+                            prefs.thinkLevel > 0, false, wire,
+                            onDelta = { d -> roundText.append(d); onDelta(d) },
+                            onReason = { r -> onReason(r) },
+                            tools = if (useTools) com.dshlite.net.LocalTools.specsOpenAi() else null,
+                            onToolCalls = { calls -> pending = calls },
+                        )
+                    }
+                    val calls = pending
+                    if (calls.isNullOrEmpty() || stopped) break
+                    val arr = org.json.JSONArray()
+                    calls.forEach { c ->
+                        arr.put(org.json.JSONObject().apply {
+                            put("id", c.id)
+                            put("type", "function")
+                            put("function", org.json.JSONObject().apply {
+                                put("name", c.name)
+                                put("arguments", c.arguments.ifBlank { "{}" })
+                            })
+                        })
+                    }
+                    wire.add(Msg("assistant", roundText.toString(), toolCallsJson = arr.toString()))
+                    calls.forEach { c ->
+                        val result = com.dshlite.net.LocalTools.execute(c)
+                        wire.add(Msg("tool", result, toolCallId = c.id))
+                        main.post { reasoning = (reasoning + "\n调用工具：" + c.name).trim() }
+                    }
+                    round++
                 }
             } catch (e: Exception) {
                 main.post {
@@ -903,18 +948,23 @@ private fun ChatScreen(
         }
     }
 
-    LaunchedEffect(scrollTick) {
-        runCatching { listState.scrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) }
-    }
-    LaunchedEffect(messages.size, streaming.length, reasoning.length) {
-        val info = listState.layoutInfo
-        val total = info.totalItemsCount
-        val last = info.visibleItemsInfo.lastOrNull()?.index ?: 0
-        val nearBottom = total == 0 || last >= total - 2
-        if (nearBottom) {
-            runCatching { listState.scrollToItem((total - 1).coerceAtLeast(0)) }
+    suspend fun doStick() {
+        if (!follow || listState.isScrollInProgress) return
+        val li = listState.layoutInfo
+        val total = li.totalItemsCount
+        if (total == 0) return
+        val lastVisible = li.visibleItemsInfo.lastOrNull() ?: return
+        val overflow = lastVisible.offset + lastVisible.size - li.viewportEndOffset
+        runCatching {
+            if (lastVisible.index == total - 1 && overflow > 0) {
+                listState.scrollBy(overflow.toFloat())
+            } else {
+                listState.scrollToItem(total - 1)
+            }
         }
     }
+    LaunchedEffect(scrollTick) { follow = true; doStick() }
+    LaunchedEffect(messages.size, streaming.length) { doStick() }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = constraints.maxWidth.toFloat()
@@ -942,7 +992,15 @@ private fun ChatScreen(
                         }
                     }
                 }
-                itemsIndexed(messages, key = { i, m -> i.toString() + "-" + m.role }) { _, m -> Bubble(m, onSpeak = { speak(m.content) }, showThinking = prefs.showThinking, thinkDefault = prefs.thinkExpanded) }
+                itemsIndexed(messages, key = { i, m -> i.toString() + "-" + m.role }) { i, m ->
+                    Bubble(
+                        m,
+                        onSpeak = { speak(m.content) },
+                        showThinking = prefs.showThinking,
+                        thinkDefault = prefs.thinkExpanded,
+                        onLongPress = { menuIndex = i },
+                    )
+                }
                 if (streaming.isNotEmpty() || reasoning.isNotEmpty()) item {
                     Bubble(Msg("assistant", streaming, reasoning), null, plain = true, showThinking = prefs.showThinking, thinkDefault = prefs.thinkExpanded)
                 }
@@ -1017,6 +1075,45 @@ private fun ChatScreen(
                 Spacer(Modifier.height(8.dp))
                 DrawerCard("设置", "对话 · 语音 · 关于") { drawer = 0f; onSettings() }
             }
+        if (menuIndex >= 0 && menuIndex < messages.size) {
+            val m = messages[menuIndex]
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { menuIndex = -1 },
+                title = { Text("这条消息", fontSize = 15.sp, color = Ink) },
+                text = { Text(if (m.role == "user") "你发送的内容" else "模型回答", fontSize = 12.sp, color = Dim) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        clipMgr.setText(AnnotatedString(m.content))
+                        menuIndex = -1
+                        Toast.makeText(ctx, "已复制", Toast.LENGTH_SHORT).show()
+                    }) { Text("复制", color = Blue) }
+                },
+                dismissButton = {
+                    Row {
+                        TextButton(onClick = {
+                            if (m.role == "assistant" && !busy) {
+                                while (messages.size > menuIndex) messages.removeAt(messages.size - 1)
+                                persist()
+                                messages.lastOrNull { it.role == "user" }?.let { u ->
+                                    messages.removeAt(messages.size - 1)
+                                    persist()
+                                    send(u.content)
+                                }
+                            }
+                            menuIndex = -1
+                        }) { Text("重新生成", color = Dim, fontSize = 12.sp) }
+                        TextButton(onClick = {
+                            if (menuIndex in messages.indices) {
+                                messages.removeAt(menuIndex)
+                                persist()
+                            }
+                            menuIndex = -1
+                        }) { Text("删除", color = Color(0xFFFF8B93), fontSize = 12.sp) }
+                    }
+                },
+                containerColor = Color(0xFF16181B),
+            )
+        }
         if (showModelSheet) {
             ModelSheet(prefs = prefs, onClose = { showModelSheet = false }, onManage = {
                 showModelSheet = false
@@ -1042,22 +1139,41 @@ private fun DrawerCard(title: String, sub: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Bubble(m: Msg, onSpeak: (() -> Unit)?, plain: Boolean = false, showThinking: Boolean = true, thinkDefault: Boolean = false) {
+private fun Bubble(
+    m: Msg,
+    onSpeak: (() -> Unit)?,
+    plain: Boolean = false,
+    showThinking: Boolean = true,
+    thinkDefault: Boolean = false,
+    onLongPress: (() -> Unit)? = null,
+) {
     val clip = LocalClipboardManager.current
     val ctx = LocalContext.current
-    var thinkOpen by remember(m.reasoning) { mutableStateOf(thinkDefault) }
+    var thinkOpen by remember(thinkDefault) { mutableStateOf(thinkDefault) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m.role == "user") Arrangement.End else Arrangement.Start) {
         Column(horizontalAlignment = if (m.role == "user") Alignment.End else Alignment.Start) {
             if (m.role == "user") {
                 Text(m.content, color = Ink, fontSize = 15.sp, lineHeight = 22.sp,
-                    modifier = Modifier.background(CardHi, RoundedCornerShape(22.dp)).padding(horizontal = 16.dp, vertical = 11.dp))
+                    modifier = Modifier.background(CardHi, RoundedCornerShape(22.dp))
+                        .pointerInput(m.content) { detectTapGestures(onLongPress = { onLongPress?.invoke() }) }
+                        .padding(horizontal = 16.dp, vertical = 11.dp))
             } else {
                 Column(
-                    Modifier.fillMaxWidth().background(Card, RoundedCornerShape(20.dp)).padding(horizontal = 16.dp, vertical = 14.dp),
+                    Modifier.fillMaxWidth().background(Card, RoundedCornerShape(20.dp))
+                        .pointerInput(m.content) { detectTapGestures(onLongPress = { onLongPress?.invoke() }) }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                 ) {
-                    if (m.reasoning.isNotBlank() && showThinking) {
+                    if (m.reasoning.isNotBlank() && showThinking && plain && m.content.isBlank()) {
+                        // 流式思考阶段：只显示进度，不渲染整段文本（避免长文本重排卡死）
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(modifier = Modifier.size(10.dp), strokeWidth = 1.5.dp, color = Dim)
+                            Spacer(Modifier.size(6.dp))
+                            Text("思考中… 已 " + m.reasoning.length + " 字", fontSize = 11.sp, color = Dim)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    } else if (m.reasoning.isNotBlank() && showThinking) {
                         Row(
-                            Modifier.fillMaxWidth().pointerInput(m.reasoning) {
+                            Modifier.fillMaxWidth().pointerInput(Unit) {
                                 detectTapGestures { thinkOpen = !thinkOpen }
                             },
                             verticalAlignment = Alignment.CenterVertically,
@@ -1382,7 +1498,9 @@ private fun AccountCardPlaceholder() {
 @Composable
 private fun ToolListPage(prefs: Prefs) {
     Column(Modifier.fillMaxWidth()) {
-        Text("模型当前能用的能力（只读展示，不可选择）", fontSize = 11.sp, color = Dim)
+        ToggleRow("本地工具（时间 / 计算 / 设备信息）", prefs.localTools) { prefs.localTools = it }
+        Spacer(Modifier.height(8.dp))
+        Text("开启后模型可调用本地工具，不需要额外权限", fontSize = 9.sp, color = Dim)
         Spacer(Modifier.height(10.dp))
         ToolRow("思考过程", if (prefs.thinkLevel > 0 || prefs.webSearch) "已开启（Anthropic 兼容端点）" else "未开启")
         ToolRow("联网搜索", if (prefs.webSearch) "已开启 · web_search 工具" else "未开启")

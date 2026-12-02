@@ -119,6 +119,10 @@ class Prefs(ctx: Context) {
         get() { read(); return sp.getBoolean("animations", true) }
         set(v) { sp.edit().putBoolean("animations", v).apply(); bump() }
 
+    var localTools: Boolean
+        get() { read(); return sp.getBoolean("localTools", false) }
+        set(v) { sp.edit().putBoolean("localTools", v).apply(); bump() }
+
     val ready: Boolean
         get() { read(); return apiKey.isNotBlank() && baseUrl.isNotBlank() && model.isNotBlank() }
 }

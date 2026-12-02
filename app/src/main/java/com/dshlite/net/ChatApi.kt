@@ -6,7 +6,13 @@ import java.io.BufferedReader
 import java.net.HttpURLConnection
 import java.net.URL
 
-data class Msg(val role: String, val content: String, val reasoning: String = "")
+data class Msg(
+    val role: String,
+    val content: String,
+    val reasoning: String = "",
+    val toolCallsJson: String = "",
+    val toolCallId: String = "",
+)
 
 object ChatApi {
     @Volatile private var current: HttpURLConnection? = null
@@ -29,12 +35,28 @@ object ChatApi {
         history: List<Msg>,
         onDelta: (String) -> Unit,
         onReason: ((String) -> Unit)? = null,
+        tools: JSONArray? = null,
+        onToolCalls: ((List<ToolCall>) -> Unit)? = null,
     ) {
         val msgs = JSONArray()
         for (m in history) {
             msgs.put(JSONObject().apply {
-                put("role", m.role)
-                put("content", m.content)
+                when {
+                    m.role == "tool" -> {
+                        put("role", "tool")
+                        put("tool_call_id", m.toolCallId)
+                        put("content", m.content)
+                    }
+                    m.role == "assistant" && m.toolCallsJson.isNotBlank() -> {
+                        put("role", "assistant")
+                        put("content", if (m.content.isBlank()) JSONObject.NULL else m.content)
+                        put("tool_calls", JSONArray(m.toolCallsJson))
+                    }
+                    else -> {
+                        put("role", m.role)
+                        put("content", m.content)
+                    }
+                }
             })
         }
         val isDeepSeek = provider == "deepseek" || baseUrl.contains("deepseek.com", ignoreCase = true)
@@ -48,6 +70,10 @@ object ChatApi {
             put("max_tokens", maxTokens)
             put("messages", msgs)
             // DeepSeek 官方接口不接受 tools / reasoning_effort，直接不发，避免 422
+            if (tools != null && tools.length() > 0 && !effectiveModel.contains("reasoner")) {
+                put("tools", tools)
+                put("tool_choice", "auto")
+            }
             if (!isDeepSeek && webSearch) {
                 put("tools", JSONArray().apply {
                     put(JSONObject().apply {
@@ -88,6 +114,9 @@ object ChatApi {
                 val err = conn.errorStream?.bufferedReader(Charsets.UTF_8)?.readText().orEmpty()
                 throw IllegalStateException("HTTP " + code + " " + err.take(300))
             }
+            val callMap = LinkedHashMap<Int, StringBuilder>()
+            val callIds = HashMap<Int, String>()
+            val callNames = HashMap<Int, String>()
             BufferedReader(conn.inputStream.bufferedReader(Charsets.UTF_8)).use { r ->
                 var line = r.readLine()
                 while (line != null) {
@@ -97,6 +126,18 @@ object ChatApi {
                         runCatching {
                             val choice = JSONObject(data).optJSONArray("choices")?.optJSONObject(0)
                             val delta = choice?.optJSONObject("delta") ?: return@runCatching
+                            val tcs = delta.optJSONArray("tool_calls")
+                            if (tcs != null) {
+                                for (k in 0 until tcs.length()) {
+                                    val tc = tcs.optJSONObject(k) ?: continue
+                                    val idx = tc.optInt("index", k)
+                                    tc.optString("id").takeIf { it.isNotBlank() }?.let { callIds[idx] = it }
+                                    val f = tc.optJSONObject("function")
+                                    f?.optString("name")?.takeIf { it.isNotBlank() }?.let { callNames[idx] = it }
+                                    val arg = f?.optString("arguments").orEmpty()
+                                    callMap.getOrPut(idx) { StringBuilder() }.append(arg)
+                                }
+                            }
                             if (delta.has("reasoning_content") && !delta.isNull("reasoning_content")) {
                                 val r = delta.getString("reasoning_content")
                                 if (r.isNotEmpty()) onReason?.invoke(r)
@@ -109,6 +150,16 @@ object ChatApi {
                     }
                     line = r.readLine()
                 }
+            }
+            if (callMap.isNotEmpty()) {
+                val list = callMap.keys.sorted().map { idx ->
+                    ToolCall(
+                        id = callIds[idx] ?: ("call_" + idx),
+                        name = callNames[idx].orEmpty(),
+                        arguments = callMap[idx]?.toString().orEmpty(),
+                    )
+                }.filter { it.name.isNotBlank() }
+                if (list.isNotEmpty()) onToolCalls?.invoke(list)
             }
         } finally {
             if (current === conn) current = null
