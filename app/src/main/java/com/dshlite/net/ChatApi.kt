@@ -12,6 +12,7 @@ data class Msg(
     val reasoning: String = "",
     val toolCallsJson: String = "",
     val toolCallId: String = "",
+    val id: String = java.util.UUID.randomUUID().toString(),
 )
 
 object ChatApi {

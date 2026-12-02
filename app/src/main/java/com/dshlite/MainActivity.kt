@@ -126,7 +126,7 @@ private val RBig = RoundedCornerShape(30.dp)
 private val springSpec = spring<Float>(dampingRatio = 0.8f, stiffness = Spring.StiffnessLow)
 
 private enum class Screen { Welcome, Sessions, Chat, Settings, Account }
-private enum class SettingsPage { Home, Model, ChatOpt, Voice, Account, Tools, Perf, About }
+private enum class SettingsPage { Home, Model, ChatOpt, Voice, Account, Tools, Perf, Logs, About }
 private data class Env(val isRound: Boolean, val widthDp: Int, val fontScale: Float)
 
 private fun detectEnv(a: Activity): Env {
@@ -192,6 +192,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         Store.init(this)
+        Logx.init(this)
+        Logx.log("app", "start v" + BuildConfig.VERSION_NAME + " sdk=" + android.os.Build.VERSION.SDK_INT)
         val activity = this
         setContent {
             val env = remember { detectEnv(this) }
@@ -590,6 +592,7 @@ private fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPage
                     SettingsPage.Account -> "DeepSeek 账号"
                     SettingsPage.Tools -> "可用工具"
                     SettingsPage.Perf -> "性能"
+                    SettingsPage.Logs -> "运行日志"
                     SettingsPage.About -> "关于"
                 },
                 fontSize = 15.sp, color = Ink, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 4.dp),
@@ -603,6 +606,7 @@ private fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPage
                     SettingRow("语音", if (prefs.readAloud) "自动朗读开" else "自动朗读关") { onPage(SettingsPage.Voice) }
                     SettingRow("可用工具", if (prefs.localTools) "本地工具已开" else "只读展示") { onPage(SettingsPage.Tools) }
                     SettingRow("性能", "流式节流 · 动画开关") { onPage(SettingsPage.Perf) }
+                    SettingRow("运行日志", "最近 400 行运行记录") { onPage(SettingsPage.Logs) }
                     SettingRow("关于", "版本 " + BuildConfig.VERSION_NAME) { onPage(SettingsPage.About) }
                 }
                 SettingsPage.Model -> {
@@ -650,6 +654,23 @@ private fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPage
                 }
                 SettingsPage.Tools -> {
                     ToolListPage(prefs)
+                }
+                SettingsPage.Logs -> {
+                    var logTick by remember { mutableStateOf(0) }
+                    val txt = remember(logTick) { Logx.read() }
+                    val clipNow = LocalClipboardManager.current
+                    val ctxNow = LocalContext.current
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = {
+                            clipNow.setText(AnnotatedString(txt.ifBlank { "（空）" }))
+                            Toast.makeText(ctxNow, "已复制日志", Toast.LENGTH_SHORT).show()
+                        }) { Text("复制", fontSize = 12.sp, color = Blue) }
+                        TextButton(onClick = { Logx.clear(); logTick++; Toast.makeText(ctxNow, "已清空", Toast.LENGTH_SHORT).show() }) {
+                            Text("清空", fontSize = 12.sp, color = Dim)
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(txt.ifBlank { "暂无日志" }, fontSize = 10.sp, color = Dim, lineHeight = 15.sp)
                 }
                 SettingsPage.Perf -> {
                     Text("流式刷新间隔 " + prefs.streamIntervalMs + " ms", fontSize = 12.sp, color = Dim)
@@ -733,18 +754,15 @@ private fun ChatScreen(
     var showModelSheet by remember { mutableStateOf(false) }
     var requestId by remember { mutableIntStateOf(0) }
     var menuIndex by remember { mutableIntStateOf(-1) }
-    var scrollTick by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
-    var follow by remember { mutableStateOf(true) }
-    val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = (Store.scrollIndex[session.id] ?: (messages.size - 1)).coerceAtLeast(0),
-    )
-    androidx.compose.runtime.LaunchedEffect(listState) {
-        androidx.compose.runtime.snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
-            if (scrolling) follow = false
-            else if (!listState.canScrollForward) follow = true
-        }
+    val savedIndex = Store.scrollIndex[session.id]
+    var autoFollow by remember { mutableStateOf(savedIndex == null || savedIndex < 0) }
+    val restoreIdx = if (savedIndex == null || savedIndex < 0) {
+        (messages.size - 1).coerceAtLeast(0)
+    } else {
+        savedIndex.coerceIn(0, (messages.size - 1).coerceAtLeast(0))
     }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = restoreIdx)
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val ctx = LocalContext.current
@@ -780,7 +798,9 @@ private fun ChatScreen(
 
     DisposableEffect(session) {
         onDispose {
-            runCatching { Store.scrollIndex[session.id] = listState.firstVisibleItemIndex }
+            runCatching {
+                Store.scrollIndex[session.id] = if (listState.canScrollForward) listState.firstVisibleItemIndex else -1
+            }
             stopped = true
             ChatApi.cancel()
             AnthropicApi.cancel()
@@ -819,8 +839,7 @@ private fun ChatScreen(
             messages.add(Msg("user", text))
             if (session.title == "新对话") session.title = text.take(12)
         }
-        follow = true
-        scrollTick += 1
+        autoFollow = true
         input = ""
         streaming = ""
         reasoning = ""
@@ -828,6 +847,7 @@ private fun ChatScreen(
         interrupted = false
         busy = true
         persist()
+        Logx.log("send", "model=" + prefs.effectiveModel() + " provider=" + prefs.provider + " think=" + prefs.thinkLevel + " tools=" + prefs.localTools)
         val useModel = prefs.effectiveModel()
         if (useModel.isBlank()) {
             Toast.makeText(ctx, "先在设置里选一个模型", Toast.LENGTH_SHORT).show()
@@ -920,6 +940,7 @@ private fun ChatScreen(
                     wire.add(Msg("assistant", roundText.toString(), toolCallsJson = arr.toString()))
                     calls.forEach { c ->
                         val result = com.dshlite.net.LocalTools.execute(c)
+                        Logx.log("tool", c.name + " -> " + result.take(80))
                         wire.add(Msg("tool", result, toolCallId = c.id))
                         main.post { reasoning = (reasoning + "\n调用工具：" + c.name).trim() }
                     }
@@ -928,7 +949,9 @@ private fun ChatScreen(
             } catch (e: Exception) {
                 main.post {
                     if (requestId == myRequest && !stopped) {
-                        messages.add(Msg("assistant", "出错了：" + (e.message ?: "未知错误")))
+                        val err = "出错了：" + (e.message ?: "未知错误")
+                        Logx.log("error", err)
+                        messages.add(Msg("assistant", err))
                     }
                 }
             } finally {
@@ -943,29 +966,45 @@ private fun ChatScreen(
                     reasoning = ""
                     busy = false
                     if (!stopped) persist()
+                    Logx.log("done", "chars=" + snap.length + " reason=" + rbuf.length)
                 }
             }
         }
     }
 
-    suspend fun doStick() {
-        if (!follow || listState.isScrollInProgress) return
-        val li = listState.layoutInfo
-        val total = li.totalItemsCount
-        if (total == 0) return
-        val lastVisible = li.visibleItemsInfo.lastOrNull() ?: return
-        val overflow = lastVisible.offset + lastVisible.size - li.viewportEndOffset
-        runCatching {
-            if (lastVisible.index == total - 1 && overflow > 0) {
-                listState.scrollBy(overflow.toFloat())
-            } else {
-                listState.scrollToItem(total - 1)
+    val atBottom by remember {
+        androidx.compose.runtime.derivedStateOf {
+            val li = listState.layoutInfo
+            val last = li.visibleItemsInfo.lastOrNull()
+            li.totalItemsCount > 0 && last != null &&
+                last.index >= li.totalItemsCount - 1 && last.offset + last.size <= li.viewportEndOffset + 2
+        }
+    }
+
+    // 用户停止滑动后，根据是否还能往下滚来更新自动跟随
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+            if (!scrolling) autoFollow = !listState.canScrollForward
+        }
+    }
+
+    // 单一贴底协程：仅由布局变化驱动
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.snapshotFlow {
+            val li = listState.layoutInfo
+            val last = li.visibleItemsInfo.lastOrNull()
+            Triple(li.totalItemsCount, last?.index ?: -1, last?.let { it.offset + it.size - li.viewportEndOffset } ?: 0)
+        }.collect { (total, lastIndex, overflow) ->
+            if (!autoFollow || listState.isScrollInProgress || total == 0) return@collect
+            runCatching {
+                if (lastIndex < total - 1) {
+                    listState.animateScrollToItem(total - 1)
+                } else if (overflow > 1) {
+                    listState.scrollBy(overflow.toFloat())
+                }
             }
         }
     }
-    LaunchedEffect(scrollTick) { follow = true; doStick() }
-    LaunchedEffect(messages.size, streaming.length) { doStick() }
-
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = constraints.maxWidth.toFloat()
         Column(Modifier.fillMaxSize()) {
@@ -992,7 +1031,7 @@ private fun ChatScreen(
                         }
                     }
                 }
-                itemsIndexed(messages, key = { i, m -> i.toString() + "-" + m.role }) { i, m ->
+                itemsIndexed(messages, key = { _, m -> m.id }) { i, m ->
                     Bubble(
                         m,
                         onSpeak = { speak(m.content) },
@@ -1035,85 +1074,7 @@ private fun ChatScreen(
                 onVoice = { startVoice { v -> send(v) } })
         }
 
-        // 左边缘右滑 → 功能面板
-        val density = LocalDensity.current
-        val span = maxWidth * 0.78f
-        val spanPx = with(density) { span.toPx() }
-        val anim by animateFloatAsState(targetValue = drawer, animationSpec = springSpec)
-        Box(
-            Modifier.fillMaxHeight().width(30.dp).pointerInput(Unit) {
-                detectHorizontalDragGestures(
-                    onDragEnd = { drawer = if (drawer > 0.4f) 1f else 0f },
-                ) { change, drag ->
-                    change.consume()
-                    drawer = (drawer + drag / spanPx).coerceIn(0f, 1f)
-                }
-            },
-        )
-        if (anim > 0.01f) {
-            Box(
-                Modifier.fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.6f * anim))
-                    .pointerInput(Unit) { detectTapGestures { drawer = 0f } },
-            )
-        }
-        Column(
-                Modifier
-                    .graphicsLayer { translationX = spanPx * (anim - 1f) }
-                    .width(span)
-                    .fillMaxHeight()
-                    .background(Color(0xFF0B0C0E), RoundedCornerShape(topEnd = 26.dp, bottomEnd = 26.dp))
-                    .padding(14.dp),
-            ) {
-                Text("功能", fontSize = 13.sp, color = Dim)
-                Spacer(Modifier.height(10.dp))
-                if (anim > 0.01f) AccountCard(prefs) { drawer = 0f; onAccount() } else AccountCardPlaceholder()
-                Spacer(Modifier.height(8.dp))
-                DrawerCard("模型", prefs.effectiveModel()) { drawer = 0f; onModel() }
-                Spacer(Modifier.height(8.dp))
-                DrawerCard("会话", "切换 / 新建 / 删除") { drawer = 0f; onSessions() }
-                Spacer(Modifier.height(8.dp))
-                DrawerCard("设置", "对话 · 语音 · 关于") { drawer = 0f; onSettings() }
-            }
-        if (menuIndex >= 0 && menuIndex < messages.size) {
-            val m = messages[menuIndex]
-            androidx.compose.material3.AlertDialog(
-                onDismissRequest = { menuIndex = -1 },
-                title = { Text("这条消息", fontSize = 15.sp, color = Ink) },
-                text = { Text(if (m.role == "user") "你发送的内容" else "模型回答", fontSize = 12.sp, color = Dim) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        clipMgr.setText(AnnotatedString(m.content))
-                        menuIndex = -1
-                        Toast.makeText(ctx, "已复制", Toast.LENGTH_SHORT).show()
-                    }) { Text("复制", color = Blue) }
-                },
-                dismissButton = {
-                    Row {
-                        TextButton(onClick = {
-                            if (m.role == "assistant" && !busy) {
-                                while (messages.size > menuIndex) messages.removeAt(messages.size - 1)
-                                persist()
-                                messages.lastOrNull { it.role == "user" }?.let { u ->
-                                    messages.removeAt(messages.size - 1)
-                                    persist()
-                                    send(u.content)
-                                }
-                            }
-                            menuIndex = -1
-                        }) { Text("重新生成", color = Dim, fontSize = 12.sp) }
-                        TextButton(onClick = {
-                            if (menuIndex in messages.indices) {
-                                messages.removeAt(menuIndex)
-                                persist()
-                            }
-                            menuIndex = -1
-                        }) { Text("删除", color = Color(0xFFFF8B93), fontSize = 12.sp) }
-                    }
-                },
-                containerColor = Color(0xFF16181B),
-            )
-        }
+        // 抽屉只通过顶栏 ≡ 打开（避免边缘手势吞掉列表滑动）
         if (showModelSheet) {
             ModelSheet(prefs = prefs, onClose = { showModelSheet = false }, onManage = {
                 showModelSheet = false
