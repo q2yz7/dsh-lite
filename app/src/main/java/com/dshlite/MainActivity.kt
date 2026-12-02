@@ -92,6 +92,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.AnnotatedString
@@ -127,7 +128,7 @@ private val springSpec = spring<Float>(dampingRatio = 0.8f, stiffness = Spring.S
 
 private enum class Screen { Welcome, Sessions, Chat, Settings, Account }
 private enum class SettingsPage { Home, Model, ChatOpt, Voice, Account, Tools, Perf, Logs, About }
-private data class Env(val isRound: Boolean, val widthDp: Int, val fontScale: Float)
+private data class Env(val isRound: Boolean, val widthDp: Int, val heightDp: Int, val fontScale: Float, val compact: Boolean)
 
 private fun detectEnv(a: Activity): Env {
     val dm = a.resources.displayMetrics
@@ -137,12 +138,13 @@ private fun detectEnv(a: Activity): Env {
         val m = android.content.res.Configuration::class.java.getMethod("isScreenRound")
         m.invoke(a.resources.configuration) as Boolean
     } catch (_: Throwable) { kotlin.math.abs(w - h) <= 2 }
+    val compact = w < 220 || h < 270
     val scale = when {
-        w < 200 -> 0.84f
-        w < 235 -> 0.92f
+        h < 250 || w < 200 -> 0.70f
+        w < 235 -> 0.85f
         else -> 1f
     }
-    return Env(round, w, scale)
+    return Env(round, w, h, scale, compact)
 }
 
 class MainActivity : ComponentActivity() {
@@ -766,6 +768,7 @@ private fun ChatScreen(
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     val ctx = LocalContext.current
+    val compactScreen = LocalConfiguration.current.screenHeightDp < 270 || LocalConfiguration.current.screenWidthDp < 220
     val clipMgr = LocalClipboardManager.current
     val tts = remember { arrayOfNulls<TextToSpeech>(1) }
     LaunchedEffect(prefs.lang) {
@@ -1008,7 +1011,7 @@ private fun ChatScreen(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = constraints.maxWidth.toFloat()
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = if (compactScreen) 2.dp else 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(7.dp).background(Blue, CircleShape))
                 Spacer(Modifier.size(7.dp))
                 Text("DSH", fontSize = 11.sp, color = Dim)
@@ -1074,7 +1077,90 @@ private fun ChatScreen(
                 onVoice = { startVoice { v -> send(v) } })
         }
 
-        // 抽屉只通过顶栏 ≡ 打开（避免边缘手势吞掉列表滑动）
+        // ↓ 回到底部（浮层）
+        if (!atBottom) {
+            Box(Modifier.fillMaxSize().padding(bottom = if (compactScreen) 64.dp else 86.dp), contentAlignment = Alignment.BottomCenter) {
+                Row(
+                    Modifier.background(BlueDim, RoundedCornerShape(18.dp))
+                        .pointerInput(Unit) { detectTapGestures {
+                            autoFollow = true
+                            scope.launch { runCatching { listState.animateScrollToItem((listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) } }
+                        } }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) { Text("↓ 底部", fontSize = 10.sp, color = Color.White) }
+            }
+        }
+
+        // 功能抽屉（≡ 打开）
+        val anim by animateFloatAsState(targetValue = drawer, animationSpec = springSpec)
+        val span = maxWidth * (if (compactScreen) 0.94f else 0.82f)
+        val spanPx = with(LocalDensity.current) { span.toPx() }
+        if (anim > 0.01f) {
+            Box(
+                Modifier.fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.6f * anim))
+                    .pointerInput(Unit) { detectTapGestures { drawer = 0f } },
+            )
+        }
+        Column(
+            Modifier
+                .align(Alignment.CenterStart)
+                .graphicsLayer { translationX = spanPx * (anim - 1f) }
+                .width(span)
+                .fillMaxHeight()
+                .background(Color(0xFF0B0C0E), RoundedCornerShape(topEnd = 20.dp, bottomEnd = 20.dp))
+                .padding(if (compactScreen) 10.dp else 14.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            Text("功能", fontSize = 11.sp, color = Dim)
+            Spacer(Modifier.height(8.dp))
+            AccountCard(prefs) { drawer = 0f; onAccount() }
+            Spacer(Modifier.height(6.dp))
+            DrawerCard("模型", prefs.effectiveModel()) { drawer = 0f; onModel() }
+            Spacer(Modifier.height(6.dp))
+            DrawerCard("会话", "切换 / 新建 / 删除") { drawer = 0f; onSessions() }
+            Spacer(Modifier.height(6.dp))
+            DrawerCard("设置", "对话 · 语音 · 日志") { drawer = 0f; onSettings() }
+        }
+
+        // 长按消息菜单
+        if (menuIndex >= 0 && menuIndex < messages.size) {
+            val m = messages[menuIndex]
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { menuIndex = -1 },
+                title = { Text("这条消息", fontSize = 14.sp, color = Ink) },
+                text = { Text(if (m.role == "user") "你发送的内容" else "模型回答", fontSize = 11.sp, color = Dim) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        clipMgr.setText(AnnotatedString(m.content))
+                        menuIndex = -1
+                        Toast.makeText(ctx, "已复制", Toast.LENGTH_SHORT).show()
+                    }) { Text("复制", color = Blue) }
+                },
+                dismissButton = {
+                    Row {
+                        TextButton(onClick = {
+                            if (m.role == "assistant" && !busy && menuIndex < messages.size) {
+                                while (messages.size > menuIndex) messages.removeAt(messages.size - 1)
+                                persist()
+                                messages.lastOrNull { it.role == "user" }?.let { u ->
+                                    messages.removeAt(messages.size - 1)
+                                    persist()
+                                    send(u.content)
+                                }
+                            }
+                            menuIndex = -1
+                        }) { Text("重发", color = Dim, fontSize = 11.sp) }
+                        TextButton(onClick = {
+                            if (menuIndex in messages.indices) { messages.removeAt(menuIndex); persist() }
+                            menuIndex = -1
+                        }) { Text("删除", color = Color(0xFFFF8B93), fontSize = 11.sp) }
+                    }
+                },
+                containerColor = Color(0xFF16181B),
+            )
+        }
+
         if (showModelSheet) {
             ModelSheet(prefs = prefs, onClose = { showModelSheet = false }, onManage = {
                 showModelSheet = false
@@ -1197,8 +1283,9 @@ private fun InputBar(
     keyboard: androidx.compose.ui.platform.SoftwareKeyboardController?,
     busy: Boolean, onSend: () -> Unit, onStop: () -> Unit, onVoice: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val compact = LocalConfiguration.current.screenHeightDp < 270
+    Row(Modifier.fillMaxWidth().padding(horizontal = if (compact) 8.dp else 12.dp, vertical = if (compact) 4.dp else 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         TextField(
             value = input, onValueChange = onChange,
             placeholder = { Text("点一下打字，麦克风说话", fontSize = 13.sp, color = Dim) },
@@ -1216,7 +1303,7 @@ private fun InputBar(
         Button(
             onClick = if (busy) onStop else onSend,
             enabled = busy || input.isNotBlank(),
-            shape = CircleShape, modifier = Modifier.size(50.dp), contentPadding = PaddingValues(0.dp),
+            shape = CircleShape, modifier = Modifier.size(if (compact) 42.dp else 50.dp), contentPadding = PaddingValues(0.dp),
             colors = ButtonDefaults.buttonColors(containerColor = if (busy) CardHi else Blue,
                 contentColor = if (busy) Ink else Color.White,
                 disabledContainerColor = Card, disabledContentColor = Dim),
@@ -1226,8 +1313,9 @@ private fun InputBar(
 
 @Composable
 private fun MicButton(onClick: () -> Unit) {
+    val compact = LocalConfiguration.current.screenHeightDp < 270
     Box(
-        Modifier.size(46.dp)
+        Modifier.size(if (compact) 38.dp else 46.dp)
             .background(Card, CircleShape)
             .pointerInput(Unit) { detectTapGestures { onClick() } },
         contentAlignment = Alignment.Center,
