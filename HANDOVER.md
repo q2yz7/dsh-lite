@@ -120,3 +120,10 @@ cd /root/dsh-watch-lite
 | 失败复盘（上一个同类项目） | https://github.com/q2yz7/ai-personal-profile/blob/main/docs/复盘-dsh-lite.md |
 | 合作规则 | https://github.com/q2yz7/ai-personal-profile/blob/main/README.md |
 | 上游参考实现（GPL-3.0） | https://github.com/dsdzm/DSH-Watch |
+
+## 十、v2.1.0 补充（2026-12-04 晚，WorkBuddy 在云端从源码构建）
+
+- 改动只在界面层：`MainActivity.kt`、`Prefs.kt`（新增 `fontScale` 设置）、版本号 2.1.0（24）、CHANGELOG。网络 / 存储 / 工具逻辑没动。
+- 提交：分支 `watch-layout`，commit `ee44153`；回退用 `git checkout master -- app/src/main/java/com/dshlite/`。
+- 这次 APK 的签名是**云端构建机的 debug keystore**（`CN=Android Debug`），和手机上 `/root/.android/debug.keystore` 不是同一把——要覆盖安装就把交付包里的 `debug.keystore` 拷到手机同路径（先备份旧的）。
+- 仍未真机验证。下一步：装到表上截图（主界面 / 抽屉 / 设置页 / 模型面板），按截图再调。
