@@ -123,6 +123,14 @@ class Prefs(ctx: Context) {
         get() { read(); return sp.getBoolean("localTools", false) }
         set(v) { sp.edit().putBoolean("localTools", v).apply(); bump() }
 
+    /** 字号：0 自动（小屏缩小）/ 1 小 / 2 大 */
+    var fontScale: Int
+        get() { read(); return sp.getInt("fontScale", 0) }
+        set(v) { sp.edit().putInt("fontScale", v.coerceIn(0, 2)).apply(); bump() }
+
+    /** 用户选的字号倍率，乘在小屏自动倍率上 */
+    fun fontFactor(): Float = when (fontScale) { 1 -> 0.85f; 2 -> 1.2f; else -> 1f }
+
     val ready: Boolean
         get() { read(); return apiKey.isNotBlank() && baseUrl.isNotBlank() && model.isNotBlank() }
 }
