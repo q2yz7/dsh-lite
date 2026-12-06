@@ -485,9 +485,9 @@ private fun ModelFields(prefs: Prefs, onSaved: () -> Unit) {
                 Text("当前模型", fontSize = 10.sp, color = Color(0xFFB9C4FF))
                 Spacer(Modifier.height(4.dp))
                 Text(prefs.effectiveModel(), fontSize = 16.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
-                if (prefs.model.isBlank()) {
+                if (prefs.model.isBlank() || prefs.effectiveModel() != prefs.model.trim()) {
                     Spacer(Modifier.height(3.dp))
-                    Text("未手动填写，使用默认", fontSize = 9.sp, color = Color(0xFF9AA6E8))
+                    Text(if (prefs.model.isBlank()) "未手动填写，使用默认" else "填的是已下线的旧模型名，已自动换成默认", fontSize = 9.sp, color = Color(0xFF9AA6E8))
                 }
             }
             TextButton(onClick = { model = ""; prefs.model = "" }) { Text("恢复默认", fontSize = 10.sp, color = Color(0xFFB9C4FF)) }
@@ -512,8 +512,9 @@ private fun ModelFields(prefs: Prefs, onSaved: () -> Unit) {
             }
         }
         Spacer(Modifier.height(10.dp))
-        if (accountMode) {
-            Text("账号模型", fontSize = 12.sp, color = Dim)
+        if (isDeepSeek) {
+            // 官方现行模型：API Key 和账号登录都能调用，所以两种通道都给快捷选择
+            Text("官方模型", fontSize = 12.sp, color = Dim)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("deepseek-flash" to "Flash · 快", "deepseek-v4-pro" to "Pro · 强").forEach { (id, label) ->
@@ -527,11 +528,11 @@ private fun ModelFields(prefs: Prefs, onSaved: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(4.dp))
-            Text("账号通道仅此两个模型", fontSize = 9.sp, color = Dim)
-        } else {
-            OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text("模型名", fontSize = 12.sp) },
-                singleLine = true, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
+            Text("API Key 和账号登录都能用；也可以在下面填别的模型名", fontSize = 9.sp, color = Dim)
+            Spacer(Modifier.height(4.dp))
         }
+        OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text("模型名", fontSize = 12.sp) },
+            singleLine = true, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth())
         if (!accountMode) {
             TextButton(onClick = {
                 val t = clip.getText()?.text
@@ -540,7 +541,7 @@ private fun ModelFields(prefs: Prefs, onSaved: () -> Unit) {
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (accountMode) {
-                Text("已用账号登录：模型名用 deepseek-flash / deepseek-v4-pro", fontSize = 10.sp, color = Dim)
+                Text("已用账号登录，不需要 API Key", fontSize = 10.sp, color = Dim)
             } else Button(onClick = {
                 if (!isDeepSeek && key.isBlank()) { msg = "先填 API Key"; return@Button }
                 if (isDeepSeek && key.isBlank() && prefs.dsToken.isBlank()) { msg = "先登录账号或填 Key"; return@Button }
@@ -1015,7 +1016,9 @@ private fun ChatScreen(
                 }
             }
             try {
-                val useThinking = (prefs.thinkLevel > 0 || prefs.webSearch) && prefs.provider == "deepseek"
+                // DeepSeek 联网搜索走 Anthropic 兼容端点（服务端 web_search 工具）；
+                // 其余走标准接口：思考强度和本地工具可以同时用
+                val useAnthropic = prefs.webSearch && prefs.provider == "deepseek"
                 val effort = listOf("off", "low", "high", "max")[prefs.thinkLevel.coerceIn(0, 3)]
                 val wire = ArrayList<Msg>()
                 wire.addAll(history)
@@ -1025,7 +1028,8 @@ private fun ChatScreen(
                     if (requestId != myRequest || stopped) break
                     var pending: List<com.dshlite.net.ToolCall>? = null
                     val roundText = StringBuilder()
-                    if (useThinking) {
+                    val roundReasonStart = rbuf.length
+                    if (useAnthropic) {
                         AnthropicApi.stream(
                             AnthropicApi.DEFAULT_BASE, prefs.apiKey, prefs.dsToken, useModel, effort,
                             prefs.temperature.toDouble(), prefs.topP.toDouble(), prefs.maxTokens, prefs.webSearch, wire,
@@ -1036,7 +1040,7 @@ private fun ChatScreen(
                         ChatApi.stream(
                             prefs.baseUrl, prefs.apiKey, prefs.dsToken, prefs.provider, useModel,
                             prefs.temperature.toDouble(), prefs.topP.toDouble(), prefs.maxTokens,
-                            prefs.thinkLevel > 0, false, wire,
+                            prefs.thinkLevel, false, wire,
                             onDelta = { d -> roundText.append(d); onDelta(d) },
                             onReason = { r -> onReason(r) },
                             tools = if (useTools) com.dshlite.net.LocalTools.specsOpenAi() else null,
@@ -1056,7 +1060,7 @@ private fun ChatScreen(
                             })
                         })
                     }
-                    wire.add(Msg("assistant", roundText.toString(), toolCallsJson = arr.toString()))
+                    wire.add(Msg("assistant", roundText.toString(), reasoning = rbuf.substring(roundReasonStart), toolCallsJson = arr.toString()))
                     calls.forEach { c ->
                         val result = com.dshlite.net.LocalTools.execute(c)
                         Logx.log("tool", c.name + " -> " + result.take(80))
@@ -1543,10 +1547,7 @@ private fun BoxScope.ModelSheet(prefs: Prefs, onClose: () -> Unit, onManage: () 
             MiniAction("关闭", Dim, onClick = onClose)
         }
         if (prefs.provider == "deepseek") {
-            val presets = if (prefs.dsToken.isNotBlank())
-                listOf("deepseek-flash" to "账号 · 快", "deepseek-v4-pro" to "账号 · 强")
-            else
-                listOf("deepseek-chat" to "对话", "deepseek-reasoner" to "推理")
+            val presets = listOf("deepseek-flash" to "快 · 省", "deepseek-v4-pro" to "强")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 presets.forEach { (id, sub) ->
                     ModelCard(id, sub, prefs.effectiveModel() == id, Modifier.weight(1f), compact) { prefs.model = id }
@@ -1578,8 +1579,8 @@ private fun BoxScope.ModelSheet(prefs: Prefs, onClose: () -> Unit, onManage: () 
         }
         Spacer(Modifier.height(8.dp))
         Text(
-            if (prefs.thinkLevel > 0) "会走 Anthropic 兼容端点，思考内容显示在气泡里"
-            else "不思考：走普通 /v1 接口；选「低/高/最高」才启用思考",
+            if (prefs.thinkLevel > 0) "思考内容显示在气泡里，可以和本地工具一起用"
+            else "不思考：回答更快、更省，适合简单问题",
             fontSize = 10.sp, color = Dim,
         )
         Spacer(Modifier.height(10.dp))
@@ -1739,7 +1740,11 @@ private fun ToolListPage(prefs: Prefs) {
         Spacer(Modifier.height(8.dp))
         Text("开启后模型可调用本地工具，不需要额外权限", fontSize = 9.sp, color = Dim)
         Spacer(Modifier.height(10.dp))
-        ToolRow("思考过程", if (prefs.thinkLevel > 0 || prefs.webSearch) "已开启（Anthropic 兼容端点）" else "未开启")
+        ToolRow("思考过程", when {
+            prefs.thinkLevel > 0 -> "已开启 · " + listOf("低", "高", "最高")[prefs.thinkLevel.coerceIn(1, 3) - 1]
+            prefs.webSearch -> "已开启（联网搜索自带）"
+            else -> "未开启"
+        })
         ToolRow("联网搜索", if (prefs.webSearch) "已开启 · web_search 工具" else "未开启")
         ToolRow("Markdown 渲染", "已开启")
         ToolRow("朗读 / 复制 / 分享", "已开启")

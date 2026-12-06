@@ -127,3 +127,16 @@ cd /root/dsh-watch-lite
 - 提交：分支 `watch-layout`，commit `ee44153`；回退用 `git checkout master -- app/src/main/java/com/dshlite/`。
 - 这次 APK 的签名是**云端构建机的 debug keystore**（`CN=Android Debug`），和手机上 `/root/.android/debug.keystore` 不是同一把——要覆盖安装就把交付包里的 `debug.keystore` 拷到手机同路径（先备份旧的）。
 - 仍未真机验证。下一步：装到表上截图（主界面 / 抽屉 / 设置页 / 模型面板），按截图再调。
+
+## 十一、v2.1.1 补充（2026-12-06，WorkBuddy 云端构建）
+
+- 起因：Key 用户选不到 `deepseek-flash` / `deepseek-v4-pro`。根因是 `Prefs.effectiveModel()` 把这两个名字当成"账号专用"，未登录就强制换回 `deepseek-chat`；而官方已在 2026-07-24 停用 chat / reasoner。
+- 改动（3 个文件）：`Prefs.kt`（统一模型名 + 旧名迁移）、`net/ChatApi.kt`（按官方格式发 `thinking` / `reasoning_effort`，带工具时回传 `reasoning_content`）、`MainActivity.kt`（预设不分通道；只有联网搜索走 Anthropic 端点）。
+- 官方依据：https://api-docs.deepseek.com/zh-cn/quick_start/pricing 与 /zh-cn/guides/thinking_mode/
+- **未验证**：构建时 DeepSeek 账号没额度，请求格式只对照文档、没跑通真实对话。充值后按下面顺序验证：
+  1. 设置 → 模型：点「读模型列表」，应读到 deepseek-flash、deepseek-v4-pro
+  2. 不思考：发一句简单问题，应没有思考内容、秒回
+  3. 最高 + 本地工具：问「现在几点」，应先思考再调用工具，不出 400
+  4. 联网搜索：仍走 Anthropic 端点，确认没被这次改动影响
+  5. 账号登录通道：退出登录再登录，确认没坏（这次没改它，但模型名逻辑合并了）
+- 回退：`git checkout 2adc9cf -- app/src/main/java/com/dshlite/ app/build.gradle.kts`。

@@ -22,7 +22,7 @@ class Prefs(ctx: Context) {
         set(v) { sp.edit().putString("apiKey", v.trim()).apply(); bump() }
 
     var model: String
-        get() { read(); return sp.getString("model", "deepseek-chat") ?: "deepseek-chat" }
+        get() { read(); return sp.getString("model", "deepseek-flash") ?: "deepseek-flash" }
         set(v) { sp.edit().putString("model", v.trim()).apply(); bump() }
 
     var onboarded: Boolean
@@ -74,23 +74,21 @@ class Prefs(ctx: Context) {
         get() { read(); return sp.getBoolean("thinkExpanded", false) }
         set(v) { sp.edit().putBoolean("thinkExpanded", v).apply(); bump() }
 
-    /** 已登录账号时的默认模型；官方账号通道用 flash/v4-pro 这一套名字 */
+    /** DeepSeek 官方现行模型名：API Key 和账号登录用的是同一套 */
     fun defaultModelForAccount(): String = "deepseek-flash"
 
-    fun defaultModelForKey(): String = if (provider == "deepseek") "deepseek-chat" else ""
+    fun defaultModelForKey(): String = if (provider == "deepseek") "deepseek-flash" else ""
 
-    /** 全 App 统一取「当前生效模型」：空值自动回落到默认值 */
-    private val accountModels = setOf("deepseek-flash", "deepseek-v4-pro")
+    /** 已下线的旧模型名（官方 2026-07-24 停用 deepseek-chat / deepseek-reasoner） */
+    private val retiredModels = setOf("deepseek-chat", "deepseek-reasoner", "deepseek-v3", "deepseek-v4-flash")
 
+    /**
+     * 全 App 统一取「当前生效模型」。
+     * Key 和账号不再区别对待；旧模型名自动换成 deepseek-flash，避免把已下线的名字发出去。
+     */
     fun effectiveModel(): String {
-        val loggedIn = dsToken.isNotBlank()
         val m = model.trim()
-        if (loggedIn) {
-            if (m in accountModels) return m
-            if (m.isEmpty() || m == "deepseek-chat" || m == "deepseek-reasoner") return defaultModelForAccount()
-            return m
-        }
-        if (m.isEmpty() || m in accountModels) return defaultModelForKey()
+        if (provider == "deepseek" && (m.isEmpty() || m in retiredModels)) return defaultModelForAccount()
         return m
     }
 

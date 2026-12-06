@@ -31,7 +31,7 @@ object ChatApi {
         temperature: Double = 0.7,
         topP: Double = 1.0,
         maxTokens: Int = 4096,
-        think: Boolean = false,
+        thinkLevel: Int = 0,     // 0=不思考，1/2/3=思考（low / high / max）
         webSearch: Boolean = false,
         history: List<Msg>,
         onDelta: (String) -> Unit,
@@ -39,9 +39,13 @@ object ChatApi {
         tools: JSONArray? = null,
         onToolCalls: ((List<ToolCall>) -> Unit)? = null,
     ) {
+        val isDeepSeek = provider == "deepseek" || baseUrl.contains("deepseek.com", ignoreCase = true)
+        val hasTools = tools != null && tools.length() > 0
         val msgs = JSONArray()
         for (m in history) {
             msgs.put(JSONObject().apply {
+                // 官方要求：DeepSeek 带 tools 的请求必须回传历史 reasoning_content，否则返回 400
+                val withReason = isDeepSeek && hasTools && m.reasoning.isNotBlank()
                 when {
                     m.role == "tool" -> {
                         put("role", "tool")
@@ -52,26 +56,31 @@ object ChatApi {
                         put("role", "assistant")
                         put("content", if (m.content.isBlank()) JSONObject.NULL else m.content)
                         put("tool_calls", JSONArray(m.toolCallsJson))
+                        if (withReason) put("reasoning_content", m.reasoning)
                     }
                     else -> {
                         put("role", m.role)
                         put("content", m.content)
+                        if (withReason && m.role == "assistant") put("reasoning_content", m.reasoning)
                     }
                 }
             })
         }
-        val isDeepSeek = provider == "deepseek" || baseUrl.contains("deepseek.com", ignoreCase = true)
-        val effectiveModel = if (isDeepSeek && think && (model == "deepseek-chat" || model == "deepseek-v3")) "deepseek-reasoner" else model
-        // thinkLevel: 0=不思考，1/2/3=思考（DeepSeek 官方只有开/关，等级用作未来兼容）
         val body = JSONObject().apply {
-            put("model", effectiveModel)
+            put("model", model)
             put("stream", true)
-            put("temperature", temperature)
-            put("top_p", topP)
             put("max_tokens", maxTokens)
             put("messages", msgs)
-            // DeepSeek 官方接口不接受 tools / reasoning_effort，直接不发，避免 422
-            if (tools != null && tools.length() > 0 && !effectiveModel.contains("reasoner")) {
+            if (isDeepSeek) {
+                // 官方：思考默认开启（effort=high）。显式声明，选「不思考」才真的不想；思考模式下 temperature / top_p 不生效
+                val thinking = thinkLevel > 0
+                put("thinking", JSONObject().apply { put("type", if (thinking) "enabled" else "disabled") })
+                if (thinking) put("reasoning_effort", listOf("low", "high", "max")[(thinkLevel - 1).coerceIn(0, 2)])
+            } else {
+                put("temperature", temperature)
+                put("top_p", topP)
+            }
+            if (hasTools) {
                 put("tools", tools)
                 put("tool_choice", "auto")
             }
