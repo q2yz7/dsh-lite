@@ -13,6 +13,10 @@ data class Msg(
     val toolCallsJson: String = "",
     val toolCallId: String = "",
     val id: String = java.util.UUID.randomUUID().toString(),
+    val time: Long = 0L,
+    val attachments: List<com.dshlite.Attachment> = emptyList(),
+    /** 仅本轮请求内使用：Anthropic 端点返回的原始内容块（含 thinking 签名）。不持久化。 */
+    val providerData: String = "",
 )
 
 object ChatApi {
@@ -39,70 +43,9 @@ object ChatApi {
         tools: JSONArray? = null,
         onToolCalls: ((List<ToolCall>) -> Unit)? = null,
     ) {
-        val isDeepSeek = provider == "deepseek" || baseUrl.contains("deepseek.com", ignoreCase = true)
-        val hasTools = tools != null && tools.length() > 0
-        val msgs = JSONArray()
-        for (m in history) {
-            msgs.put(JSONObject().apply {
-                // 官方要求：DeepSeek 带 tools 的请求必须回传历史 reasoning_content，否则返回 400
-                val withReason = isDeepSeek && hasTools && m.reasoning.isNotBlank()
-                when {
-                    m.role == "tool" -> {
-                        put("role", "tool")
-                        put("tool_call_id", m.toolCallId)
-                        put("content", m.content)
-                    }
-                    m.role == "assistant" && m.toolCallsJson.isNotBlank() -> {
-                        put("role", "assistant")
-                        put("content", if (m.content.isBlank()) JSONObject.NULL else m.content)
-                        put("tool_calls", JSONArray(m.toolCallsJson))
-                        if (withReason) put("reasoning_content", m.reasoning)
-                    }
-                    else -> {
-                        put("role", m.role)
-                        put("content", m.content)
-                        if (withReason && m.role == "assistant") put("reasoning_content", m.reasoning)
-                    }
-                }
-            })
-        }
-        val body = JSONObject().apply {
-            put("model", model)
-            put("stream", true)
-            put("max_tokens", maxTokens)
-            put("messages", msgs)
-            if (isDeepSeek) {
-                // 官方：思考默认开启（effort=high）。显式声明，选「不思考」才真的不想；思考模式下 temperature / top_p 不生效
-                val thinking = thinkLevel > 0
-                put("thinking", JSONObject().apply { put("type", if (thinking) "enabled" else "disabled") })
-                if (thinking) put("reasoning_effort", listOf("low", "high", "max")[(thinkLevel - 1).coerceIn(0, 2)])
-            } else {
-                put("temperature", temperature)
-                put("top_p", topP)
-            }
-            if (hasTools) {
-                put("tools", tools)
-                put("tool_choice", "auto")
-            }
-            if (!isDeepSeek && webSearch) {
-                put("tools", JSONArray().apply {
-                    put(JSONObject().apply {
-                        put("type", "function")
-                        put("function", JSONObject().apply {
-                            put("name", "web_search")
-                            put("description", "Search the web")
-                            put("parameters", JSONObject().apply {
-                                put("type", "object")
-                                put("properties", JSONObject().apply {
-                                    put("query", JSONObject().apply { put("type", "string") })
-                                })
-                                put("required", JSONArray().apply { put("query") })
-                            })
-                        })
-                    })
-                })
-            }
-        }.toString()
+        val body = buildChatBody(baseUrl, provider, model, temperature, topP, maxTokens, thinkLevel, history, tools).toString()
+        com.dshlite.Logx.log("api", "chat provider=" + provider + " model=" + model +
+            " tools=" + (tools?.length() ?: 0) + " msgs=" + history.size)
 
         val url = URL(baseUrl.trimEnd('/') + "/chat/completions")
         val conn = url.openConnection() as HttpURLConnection
@@ -120,6 +63,7 @@ object ChatApi {
             }
             conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
+            com.dshlite.Logx.log("api", "chat http=" + code + " model=" + model)
             if (code !in 200..299) {
                 val err = conn.errorStream?.bufferedReader(Charsets.UTF_8)?.readText().orEmpty()
                 throw IllegalStateException("HTTP " + code + " " + err.take(300))
@@ -175,5 +119,89 @@ object ChatApi {
             if (current === conn) current = null
             conn.disconnect()
         }
+    }
+
+    /** 请求体构造独立出来，方便单测确认工具（tools）不会被联网搜索等内容覆盖。 */
+    internal fun buildChatBody(
+        baseUrl: String,
+        provider: String,
+        model: String,
+        temperature: Double = 0.7,
+        topP: Double = 1.0,
+        maxTokens: Int = 4096,
+        thinkLevel: Int = 0,
+        history: List<Msg>,
+        tools: JSONArray? = null,
+    ): JSONObject {
+        val isDeepSeek = provider == "deepseek" || baseUrl.contains("deepseek.com", ignoreCase = true)
+        val hasTools = tools != null && tools.length() > 0
+        val msgs = JSONArray()
+        for (m in history) {
+            msgs.put(JSONObject().apply {
+                // 官方要求：DeepSeek 带 tools 的请求必须回传历史 reasoning_content，否则返回 400
+                val withReason = isDeepSeek && hasTools && m.reasoning.isNotBlank()
+                when {
+                    m.role == "tool" -> {
+                        put("role", "tool")
+                        put("tool_call_id", m.toolCallId)
+                        put("content", m.content)
+                    }
+                    m.role == "assistant" && m.toolCallsJson.isNotBlank() -> {
+                        put("role", "assistant")
+                        put("content", if (m.content.isBlank()) JSONObject.NULL else m.content)
+                        put("tool_calls", JSONArray(m.toolCallsJson))
+                        if (withReason) put("reasoning_content", m.reasoning)
+                    }
+                    else -> {
+                        put("role", m.role)
+                        put("content", contentValue(m))
+                        if (withReason && m.role == "assistant") put("reasoning_content", m.reasoning)
+                    }
+                }
+            })
+        }
+        return JSONObject().apply {
+            put("model", model)
+            put("stream", true)
+            put("max_tokens", maxTokens)
+            put("messages", msgs)
+            if (isDeepSeek) {
+                // 官方：思考默认开启（effort=high）。显式声明，选「不思考」才真的不想；思考模式下 temperature / top_p 不生效
+                val thinking = thinkLevel > 0
+                put("thinking", JSONObject().apply { put("type", if (thinking) "enabled" else "disabled") })
+                if (thinking) put("reasoning_effort", listOf("low", "high", "max")[(thinkLevel - 1).coerceIn(0, 2)])
+            } else {
+                put("temperature", temperature)
+                put("top_p", topP)
+            }
+            if (hasTools) {
+                put("tools", tools)
+                put("tool_choice", "auto")
+            }
+        }
+    }
+
+    /** 带附件时使用 OpenAI 兼容的多模态 content 数组；纯文本保持原来的字符串。 */
+    private fun contentValue(m: Msg): Any {
+        if (m.attachments.isEmpty()) return m.content
+        val parts = JSONArray()
+        if (m.content.isNotBlank()) parts.put(JSONObject().put("type", "text").put("text", m.content))
+        m.attachments.forEach { a ->
+            if (a.isImage) {
+                val b64 = com.dshlite.AttachmentStore.base64(a)
+                if (b64 != null) {
+                    parts.put(JSONObject().apply {
+                        put("type", "image_url")
+                        put("image_url", JSONObject().put("url", "data:" + a.mime + ";base64," + b64))
+                    })
+                } else {
+                    parts.put(JSONObject().put("type", "text").put("text", "（附件已失效：" + a.name + "）"))
+                }
+            } else {
+                parts.put(JSONObject().put("type", "text")
+                    .put("text", "文件 " + a.name + "：\n" + com.dshlite.AttachmentStore.readText(a)))
+            }
+        }
+        return if (parts.length() == 0) m.content else parts
     }
 }

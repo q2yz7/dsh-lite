@@ -1,6 +1,10 @@
 package com.dshlite
 
+import android.content.ContentValues
 import android.content.Context
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -44,6 +48,61 @@ object Logx {
 
     @Synchronized
     fun read(): String = lines.joinToString("\n")
+
+    /**
+     * 导出成文件：优先 Download/DSH-Lite/logs（API<29 需调用方先拿到存储权限），
+     * 失败退回应用外部目录。返回实际路径。
+     */
+    fun export(ctx: Context): String = writeTo(ctx, exportName(), exportHead(ctx) + read())
+
+    /** 导出文件名：dsh-lite-yyyyMMdd-HHmm.log（纯函数，方便单测）。 */
+    fun exportName(now: Long = System.currentTimeMillis()): String =
+        "dsh-lite-" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date(now)) + ".log"
+
+    /** 文件头部：版本 / 设备 / 系统 / 屏幕 / 导出时间（纯函数，方便单测）。 */
+    fun exportHead(ctx: Context, now: Long = System.currentTimeMillis()): String {
+        val dm = ctx.resources.displayMetrics
+        return buildString {
+            appendLine("# DSH Lite 运行日志")
+            appendLine("# 导出：" + SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(Date(now)))
+            appendLine("# 版本：" + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")")
+            appendLine("# 设备：" + Build.MANUFACTURER + " " + Build.MODEL)
+            appendLine("# 系统：Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")")
+            appendLine("# 屏幕：" + (dm.widthPixels / dm.density).toInt() + "x" + (dm.heightPixels / dm.density).toInt() + "dp")
+            appendLine()
+        }
+    }
+
+    /** 真正落盘：优先 Download/DSH-Lite/logs，失败退回应用外部目录；返回实际路径。 */
+    fun writeTo(ctx: Context, name: String, body: String): String {
+        if (Build.VERSION.SDK_INT >= 29) {
+            runCatching {
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/DSH-Lite/logs")
+                }
+                val uri = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                if (uri != null) {
+                    ctx.contentResolver.openOutputStream(uri)?.use { it.write(body.toByteArray()) }
+                    return "Download/DSH-Lite/logs/" + name
+                }
+            }
+        } else {
+            runCatching {
+                val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "DSH-Lite/logs")
+                if (dir.exists() || dir.mkdirs()) {
+                    val f = File(dir, name)
+                    f.writeText(body)
+                    return f.absolutePath
+                }
+            }
+        }
+        val fallback = File(ctx.getExternalFilesDir("logs") ?: ctx.filesDir, name)
+        fallback.parentFile?.mkdirs()
+        fallback.writeText(body)
+        return fallback.absolutePath
+    }
 
     @Synchronized
     fun clear() {

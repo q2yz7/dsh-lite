@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DSH Lite</string>
+    <string name="accessibility_desc">让模型读取屏幕文字并执行点击、滑动与 shell 命令；只在设置里开启后生效。</string>
+</resources>

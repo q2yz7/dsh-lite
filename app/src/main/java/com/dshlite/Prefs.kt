@@ -69,6 +69,18 @@ class Prefs(ctx: Context) {
         get() { read(); return sp.getBoolean("showThinking", true) }
         set(v) { sp.edit().putBoolean("showThinking", v).apply(); bump() }
 
+    /** 助手消息底部是否显示时间；用户消息始终不显示时间。 */
+    var showAssistantTime: Boolean
+        get() { read(); return sp.getBoolean("showAssistantTime", true) }
+        set(v) { sp.edit().putBoolean("showAssistantTime", v).apply(); bump() }
+
+    /** 消息密度：compact / standard。 */
+    var density: String
+        get() { read(); return sp.getString("density", "standard") ?: "standard" }
+        set(v) { sp.edit().putString("density", if (v == "compact") "compact" else "standard").apply(); bump() }
+
+    fun compactMessages(): Boolean = density == "compact"
+
     /** 思考过程默认展开（false = 默认收起） */
     var thinkExpanded: Boolean
         get() { read(); return sp.getBoolean("thinkExpanded", false) }
@@ -116,6 +128,57 @@ class Prefs(ctx: Context) {
     var animations: Boolean
         get() { read(); return sp.getBoolean("animations", true) }
         set(v) { sp.edit().putBoolean("animations", v).apply(); bump() }
+
+    /** 工具分组开关，逗号分隔：info,net,read,write,device,exec */
+    var toolGroups: String
+        get() { read(); return sp.getString("toolGroups", "info,net,read") ?: "info,net,read" }
+        set(v) { sp.edit().putString("toolGroups", v).apply(); bump() }
+
+    fun groupOn(g: String): Boolean = toolGroups.split(',').any { it.trim() == g }
+
+    fun setGroup(g: String, on: Boolean) {
+        val set = toolGroups.split(',').map { it.trim() }.filter { it.isNotBlank() }.toMutableSet()
+        if (on) set.add(g) else set.remove(g)
+        toolGroups = set.joinToString(",")
+    }
+
+    /** 全局策略：ask（逐次确认）/ auto（全自动）/ deny（全禁） */
+    var toolPolicyGlobal: String
+        get() { read(); return sp.getString("toolPolicyGlobal", "ask") ?: "ask" }
+        set(v) { sp.edit().putString("toolPolicyGlobal", v).apply(); bump() }
+
+    /** 单轮最多几轮工具调用 */
+    var toolMaxSteps: Int
+        get() { read(); return sp.getInt("toolMaxSteps", 5) }
+        set(v) { sp.edit().putInt("toolMaxSteps", v.coerceIn(1, 10)).apply(); bump() }
+
+    /** 工具权限：allow / ask / deny，存成 "名字=策略;名字=策略"。 */
+    var toolPolicies: String
+        get() { read(); return sp.getString("toolPolicies", "") ?: "" }
+        set(v) { sp.edit().putString("toolPolicies", v).apply(); bump() }
+
+    fun policyOf(tool: String): String {
+        toolPolicies.split(';').forEach { part ->
+            val i = part.indexOf('=')
+            if (i > 0 && part.substring(0, i) == tool) return part.substring(i + 1)
+        }
+        return com.dshlite.net.LocalTools.defaultPolicy(tool)
+    }
+
+    fun setToolPolicy(tool: String, policy: String) {
+        val map = LinkedHashMap<String, String>()
+        toolPolicies.split(';').forEach { part ->
+            val i = part.indexOf('=')
+            if (i > 0) map[part.substring(0, i)] = part.substring(i + 1)
+        }
+        map[tool] = policy
+        toolPolicies = map.entries.joinToString(";") { it.key + "=" + it.value }
+    }
+
+    /** 允许模型通过无障碍读屏/点击 + Android shell 操作手机（默认关）。 */
+    var androidOps: Boolean
+        get() { read(); return sp.getBoolean("androidOps", false) }
+        set(v) { sp.edit().putBoolean("androidOps", v).apply(); bump() }
 
     var localTools: Boolean
         get() { read(); return sp.getBoolean("localTools", false) }
