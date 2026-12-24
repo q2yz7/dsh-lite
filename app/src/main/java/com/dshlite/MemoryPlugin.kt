@@ -1,0 +1,67 @@
+package com.dshlite
+
+import android.content.Context
+import java.io.File
+
+/** 内置记忆插件：自动记住用户明确说“记住”的内容，并在之后对话自动带入，不暴露成工具。 */
+object MemoryPlugin {
+    private fun file(ctx: Context): File {
+        val dir = File(ctx.filesDir, "memory"); dir.mkdirs()
+        return File(dir, "facts.txt")
+    }
+
+    fun all(ctx: Context): List<String> {
+        val f = file(ctx)
+        if (!f.isFile) return emptyList()
+        return runCatching {
+            f.readLines().mapNotNull { line ->
+                val i = line.indexOf('|'); if (i < 0) null else line.substring(i + 1).trim().takeIf { it.isNotEmpty() }
+            }.takeLast(50)
+        }.getOrDefault(emptyList())
+    }
+
+    fun add(ctx: Context, text: String): Boolean {
+        val t = text.trim().take(500)
+        if (t.length < 2) return false
+        val f = file(ctx)
+        synchronized(this) {
+            val lines = if (f.isFile) f.readLines() else emptyList()
+            if (lines.any { it.substringAfter('|', "").trim() == t }) return false
+            f.appendText(System.currentTimeMillis().toString() + "|" + t.replace("\n", " ") + "\n")
+        }
+        return true
+    }
+
+    fun remove(ctx: Context, index: Int) {
+        val f = file(ctx)
+        if (!f.isFile) return
+        synchronized(this) {
+            val lines = f.readLines().toMutableList()
+            if (index in lines.indices) {
+                lines.removeAt(index)
+                f.writeText(lines.joinToString("\n") + if (lines.isEmpty()) "" else "\n")
+            }
+        }
+    }
+
+    fun clear(ctx: Context) { runCatching { file(ctx).delete() } }
+
+    /** 用户消息里明确说“记住/记一下/请记住”时自动保存。 */
+    fun capture(ctx: Context, userText: String) {
+        val t = userText.trim()
+        val triggers = listOf("请记住", "帮我记住", "记住", "记一下", "不要忘了")
+        val trigger = triggers.firstOrNull { t.startsWith(it) || t.contains("，" + it) || t.contains("," + it) } ?: return
+        val rest = t.substringAfter(trigger, "").trim().trimStart('：', ':', '，', ',', ' ')
+        if (rest.length >= 2) add(ctx, rest)
+    }
+
+    /** 自动带入对话的记忆；当前提问命中关键词时优先给出，否则给最近几条。 */
+    fun promptBlock(ctx: Context, query: String): String {
+        val items = all(ctx)
+        if (items.isEmpty()) return ""
+        val words = query.lowercase().split(' ', '，', ',', '。', '？', '?').filter { it.length >= 2 }
+        val matched = if (words.isEmpty()) emptyList() else items.filter { s -> words.any { s.lowercase().contains(it) } }.takeLast(5)
+        val chosen = if (matched.isNotEmpty()) matched else items.takeLast(5)
+        return "【记忆插件】用户以前让你记住的事（自然使用，不必复述）：\n" + chosen.joinToString("\n") { "- " + it }
+    }
+}

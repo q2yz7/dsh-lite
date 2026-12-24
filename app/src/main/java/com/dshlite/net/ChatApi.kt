@@ -17,6 +17,9 @@ data class Msg(
     val attachments: List<com.dshlite.Attachment> = emptyList(),
     /** 仅本轮请求内使用：Anthropic 端点返回的原始内容块（含 thinking 签名）。不持久化。 */
     val providerData: String = "",
+    val toolCalls: List<com.dshlite.runtime.ToolCallRecord> = emptyList(),
+    val usage: com.dshlite.runtime.TokenUsage? = null,
+    val model: String = "",
 )
 
 object ChatApi {
@@ -42,6 +45,7 @@ object ChatApi {
         onReason: ((String) -> Unit)? = null,
         tools: JSONArray? = null,
         onToolCalls: ((List<ToolCall>) -> Unit)? = null,
+        onUsage: ((com.dshlite.runtime.TokenUsage) -> Unit)? = null,
     ) {
         val body = buildChatBody(baseUrl, provider, model, temperature, topP, maxTokens, thinkLevel, history, tools).toString()
         com.dshlite.Logx.log("api", "chat provider=" + provider + " model=" + model +
@@ -78,7 +82,17 @@ object ChatApi {
                         val data = line.removePrefix("data:").trim()
                         if (data == "[DONE]") break
                         runCatching {
-                            val choice = JSONObject(data).optJSONArray("choices")?.optJSONObject(0)
+                            val obj = JSONObject(data)
+                            obj.optJSONObject("usage")?.let { u ->
+                                val usage = com.dshlite.runtime.TokenUsage(
+                                    input = u.optInt("prompt_tokens", u.optInt("input_tokens", 0)),
+                                    output = u.optInt("completion_tokens", u.optInt("output_tokens", 0)),
+                                    cacheRead = u.optInt("prompt_cache_hit_tokens", u.optInt("cache_read_input_tokens", 0)),
+                                    cacheWrite = u.optInt("prompt_cache_miss_tokens", u.optInt("cache_creation_input_tokens", 0)),
+                                )
+                                if (usage.total > 0) onUsage?.invoke(usage)
+                            }
+                            val choice = obj.optJSONArray("choices")?.optJSONObject(0)
                             val delta = choice?.optJSONObject("delta") ?: return@runCatching
                             val tcs = delta.optJSONArray("tool_calls")
                             if (tcs != null) {

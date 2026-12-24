@@ -88,6 +88,63 @@ fun mdAnnotated(src: String, baseSize: Float): AnnotatedString = buildAnnotatedS
 sealed class MdBlock {
     data class TextBlock(val text: AnnotatedString) : MdBlock()
     data class CodeBlock(val body: String) : MdBlock()
+    data class TableBlock(val headers: List<String>, val rows: List<List<String>>) : MdBlock()
+}
+
+private fun isTableLine(line: String): Boolean {
+    val t = line.trim()
+    if (t.length < 3) return false
+    if (t.startsWith("|") && t.endsWith("|")) return true
+    return t.count { it == '|' } >= 2
+}
+
+private fun tableCells(line: String): List<String> {
+    var t = line.trim()
+    if (t.startsWith("|")) t = t.substring(1)
+    if (t.endsWith("|")) t = t.dropLast(1)
+    return t.split('|').map { it.trim() }
+}
+
+private fun isTableSeparator(cells: List<String>): Boolean =
+    cells.isNotEmpty() && cells.all { it.matches(Regex("^:?-{1,}:?$")) }
+
+private fun parseMarkdownSegment(seg: String, fontSize: Float): List<MdBlock> {
+    val out = ArrayList<MdBlock>()
+    val lines = seg.split("\n")
+    val textBuf = StringBuilder()
+    fun flushText() {
+        val t = textBuf.toString().trim()
+        if (t.isNotEmpty()) out.add(MdBlock.TextBlock(mdAnnotated(t, fontSize)))
+        textBuf.clear()
+    }
+    var i = 0
+    while (i < lines.size) {
+        if (isTableLine(lines[i])) {
+            val start = i
+            val raw = ArrayList<String>()
+            while (i < lines.size && isTableLine(lines[i])) {
+                raw.add(lines[i]); i++
+            }
+            val allCells = raw.map { tableCells(it) }.filter { it.any { c -> c.isNotBlank() } }
+            val hasSep = allCells.any { isTableSeparator(it) }
+            val data = allCells.filterNot { isTableSeparator(it) }
+            if (hasSep && data.size >= 2) {
+                flushText()
+                out.add(MdBlock.TableBlock(data.first(), data.drop(1)))
+                continue
+            } else if (!hasSep && data.size >= 2) {
+                flushText()
+                out.add(MdBlock.TableBlock(emptyList(), data))
+                continue
+            }
+            textBuf.append(lines.subList(start, i).joinToString("\n")).append("\n")
+        } else {
+            textBuf.append(lines[i]).append("\n")
+            i++
+        }
+    }
+    flushText()
+    return out
 }
 
 fun parseMdBlocks(text: String, fontSize: Float = 14f): List<MdBlock> {
@@ -99,10 +156,33 @@ fun parseMdBlocks(text: String, fontSize: Float = 14f): List<MdBlock> {
             val body = seg.removePrefix("kotlin").removePrefix("java").removePrefix("python").removePrefix("sh").trim('\n')
             blocks.add(MdBlock.CodeBlock(body))
         } else if (seg.isNotBlank()) {
-            blocks.add(MdBlock.TextBlock(mdAnnotated(seg, fontSize)))
+            blocks.addAll(parseMarkdownSegment(seg, fontSize))
         }
     }
     return blocks
+}
+
+@Composable
+private fun RenderTable(block: MdBlock.TableBlock, fontSize: Float) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        block.rows.forEach { row ->
+            if (row.isEmpty()) return@forEach
+            Column(
+                Modifier.fillMaxWidth().background(Card, R)
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+            ) {
+                Text(row[0], color = Ink, fontSize = (fontSize - 1).sp, lineHeight = (fontSize + 5).sp,
+                    fontWeight = FontWeight.Medium)
+                for (j in 1 until row.size) {
+                    val value = row[j].trim()
+                    if (value.isBlank()) continue
+                    val header = block.headers.getOrNull(j)?.trim().orEmpty()
+                    val prefix = if (block.headers.size > 2 && header.isNotBlank()) header + "：" else ""
+                    Text(prefix + value, color = Dim, fontSize = (fontSize - 2).sp, lineHeight = (fontSize + 3).sp)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -112,13 +192,13 @@ private fun RenderBlocks(blocks: List<MdBlock>, fontSize: Float, lineHeight: Flo
             when (block) {
                 is MdBlock.CodeBlock -> Text(
                     block.body,
-                    color = Color(0xFFD7E2DA),
+                    color = Ink,
                     fontSize = (fontSize - 2).sp,
                     lineHeight = (fontSize + 4).sp,
                     fontFamily = FontFamily.Monospace,
                     modifier = Modifier.fillMaxWidth()
                         .padding(vertical = 2.dp)
-                        .background(CodeBg, RoundedCornerShape(12.dp))
+                        .background(CodeBg, R)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                 )
                 is MdBlock.TextBlock -> Text(
@@ -127,6 +207,7 @@ private fun RenderBlocks(blocks: List<MdBlock>, fontSize: Float, lineHeight: Flo
                     fontSize = fontSize.sp,
                     lineHeight = lineHeight.sp,
                 )
+                is MdBlock.TableBlock -> RenderTable(block, fontSize)
             }
         }
     }

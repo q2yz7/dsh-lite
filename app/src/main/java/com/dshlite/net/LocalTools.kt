@@ -1,6 +1,7 @@
 package com.dshlite.net
 
 import android.content.Context
+import com.dshlite.ProjectStore
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -32,6 +33,10 @@ object LocalTools {
         "android_screen" to "device", "android_tap_text" to "device", "android_tap" to "device",
         "android_swipe" to "device", "android_key" to "device",
         "android_shell" to "exec",
+        "wifi_status" to "diag", "network_probe" to "diag", "device_status" to "diag",
+        "vibrate" to "watch", "copy" to "watch", "share_text" to "watch", "open_url" to "watch",
+        "project_list" to "project", "project_read" to "project", "project_write" to "project",
+        "project_patch" to "project", "project_delete" to "project",
     )
 
     val ALL: List<String> get() = GROUP_OF.keys.toList()
@@ -39,10 +44,11 @@ object LocalTools {
     val GROUP_LABELS = linkedMapOf(
         "info" to "信息与计算", "net" to "联网", "read" to "文件读取",
         "write" to "文件写入", "device" to "屏幕操控", "exec" to "执行 shell",
+        "diag" to "网络与设备", "watch" to "手表交互", "project" to "项目工作区",
     )
 
     fun defaultPolicy(name: String): String = when (GROUP_OF[name]) {
-        "write", "device", "exec" -> "ask"
+        "write", "device", "exec", "watch" -> "ask"
         else -> "allow"
     }
 
@@ -82,6 +88,18 @@ object LocalTools {
         addIf("android_swipe", "按坐标滑动", numProps("x1", "y1", "x2", "y2"))
         addIf("android_key", "系统键：back/home/recents/notifications", props("name"))
         addIf("android_shell", "在 Android 上执行 shell 命令", props("cmd"))
+        addIf("wifi_status", "读取当前 WiFi 状态、IP、网关、DNS、信号", emptyProps())
+        addIf("network_probe", "对主机做 ping、DNS 和 HTTP 探测", props("host"))
+        addIf("device_status", "电量、存储、内存、运行时间、屏幕尺寸", emptyProps())
+        addIf("vibrate", "让手表震动一次（毫秒数可选，默认 300）", numProps("ms"))
+        addIf("copy", "把文字复制到剪贴板", props("text"))
+        addIf("share_text", "打开系统分享面板分享文字", props("text"))
+        addIf("open_url", "用系统浏览器或应用打开链接", props("url"))
+        addIf("project_list", "列出当前 Vibe Coding 项目的文件", emptyProps())
+        addIf("project_read", "读取当前项目文件（最多 6KB）", props("path"))
+        addIf("project_write", "写入/新建当前项目文件（会覆盖，自动快照）", twoProps("path", "content"))
+        addIf("project_patch", "把当前项目文件里的 old 替换成 new（自动快照）", threeProps("path", "old", "new"))
+        addIf("project_delete", "删除当前项目文件（自动快照）", props("path"))
     }
 
     /** 同一份工具定义转成 Anthropic 兼容端点的格式（name / description / input_schema）。 */
@@ -256,9 +274,218 @@ object LocalTools {
             }
             "android_key" -> androidOp("按键") { it.key(a.optString("name")) }
             "android_shell" -> androidOp("shell") { it.shell(a.optString("cmd")) }
+            "wifi_status" -> wifiStatus()
+            "network_probe" -> networkProbe(a.optString("host"))
+            "device_status" -> deviceStatus()
+            "vibrate" -> vibrate(a.optLong("ms", 300L))
+            "copy" -> copyText(a.optString("text"))
+            "share_text" -> shareText(a.optString("text"))
+            "open_url" -> openUrl(a.optString("url"))
+            "project_list" -> projectList()
+            "project_read" -> projectRead(a.optString("path"))
+            "project_write" -> projectWrite(a.optString("path"), a.optString("content"))
+            "project_patch" -> projectPatch(a.optString("path"), a.optString("old"), a.optString("new"))
+            "project_delete" -> projectDelete(a.optString("path"))
             else -> "未知工具：" + call.name
         }
     }.getOrElse { "工具执行失败：" + (it.message ?: "未知错误") }.take(4000).ifBlank { "（空结果）" }
+
+    private fun projectCtx(): Pair<Context, String>? {
+        val ctx = appContext ?: return null
+        val id = ProjectStore.activeId ?: return null
+        ProjectStore.ensure(ctx)
+        return if (ProjectStore.get(ctx, id) == null) null else ctx to id
+    }
+
+    private fun projectList(): String {
+        val (ctx, id) = projectCtx() ?: return "当前不在 Vibe Coding 项目里"
+        val root = ProjectStore.projectDir(ctx, id)
+        val files = root.walkTopDown().maxDepth(3)
+            .filter { it.isFile && !it.path.contains("/.history/") }
+            .take(30).map { it.relativeTo(root).path + " (" + it.length() + "B)" }.toList()
+        return files.joinToString("\n").ifBlank { "项目是空的" }
+    }
+
+    private fun projectRead(path: String): String {
+        val (ctx, id) = projectCtx() ?: return "当前不在 Vibe Coding 项目里"
+        val f = ProjectStore.resolve(ctx, id, path) ?: return "路径不合法"
+        if (!f.isFile) return "文件不存在"
+        if (f.length() > 256 * 1024) return "文件太大（" + f.length() / 1024 + " KB）"
+        return f.readText().take(6000)
+    }
+
+    private fun projectWrite(path: String, content: String): String {
+        val (ctx, id) = projectCtx() ?: return "当前不在 Vibe Coding 项目里"
+        val f = ProjectStore.resolve(ctx, id, path) ?: return "路径不合法"
+        if (f.isDirectory) return "目标是目录"
+        if (content.length > 60_000) return "内容太长，请分块写入或精简"
+        if (f.isFile) ProjectStore.snapshot(ctx, id, path, f)
+        f.parentFile?.mkdirs()
+        f.writeText(content)
+        ProjectStore.get(ctx, id)?.let { ProjectStore.touch(ctx, it) }
+        return "已写入 " + path + "（" + content.length + " 字符），记得预览检查"
+    }
+
+    private fun projectPatch(path: String, old: String, new: String): String {
+        val (ctx, id) = projectCtx() ?: return "当前不在 Vibe Coding 项目里"
+        val f = ProjectStore.resolve(ctx, id, path) ?: return "路径不合法"
+        if (!f.isFile) return "文件不存在"
+        if (old.isBlank()) return "old 不能为空"
+        val text = f.readText()
+        if (!text.contains(old)) return "没找到要替换的内容，请先 project_read 确认"
+        if (new.length > 60_000) return "内容太长"
+        ProjectStore.snapshot(ctx, id, path, f)
+        f.writeText(text.replace(old, new))
+        ProjectStore.get(ctx, id)?.let { ProjectStore.touch(ctx, it) }
+        return "已替换 " + path + "，记得预览检查"
+    }
+
+    private fun projectDelete(path: String): String {
+        val (ctx, id) = projectCtx() ?: return "当前不在 Vibe Coding 项目里"
+        val f = ProjectStore.resolve(ctx, id, path) ?: return "路径不合法"
+        if (!f.exists()) return "文件不存在"
+        if (f.isFile) ProjectStore.snapshot(ctx, id, path, f)
+        return if (f.deleteRecursively()) "已删除 " + path else "删除失败"
+    }
+
+    private fun memoryFile(): File? {
+        val ctx = appContext ?: return null
+        val dir = File(ctx.filesDir, "memory"); dir.mkdirs()
+        return File(dir, "facts.txt")
+    }
+
+    private fun remember(text: String): String {
+        if (text.isBlank()) return "内容为空"
+        val f = memoryFile() ?: return "无上下文"
+        val line = System.currentTimeMillis().toString() + "|" + text.replace("\n", " ").take(500)
+        synchronized(this) { f.appendText(line + "\n") }
+        return "已记住：" + text.take(80)
+    }
+
+    private fun recall(query: String): String {
+        val f = memoryFile() ?: return "无上下文"
+        if (!f.isFile) return "还没有记忆"
+        val words = query.lowercase().split(' ', '，', ',', '。').filter { it.isNotBlank() }
+        val hits = synchronized(this) {
+            f.readLines().mapNotNull { line ->
+                val i = line.indexOf('|'); if (i < 0) null else line.substring(i + 1)
+            }.filter { text -> words.isEmpty() || words.any { text.lowercase().contains(it) } }.takeLast(8)
+        }
+        return hits.joinToString("\n").ifBlank { "没有找到相关记忆" }
+    }
+
+    private fun forget(query: String): String {
+        val f = memoryFile() ?: return "无上下文"
+        if (!f.isFile) return "还没有记忆"
+        val q = query.lowercase().trim()
+        if (q.isEmpty()) { f.delete(); return "已清空全部记忆" }
+        val lines = synchronized(this) { f.readLines() }
+        val keep = lines.filterNot { it.lowercase().contains(q) }
+        f.writeText(keep.joinToString("\n") + if (keep.isEmpty()) "" else "\n")
+        return "已删除 " + (lines.size - keep.size) + " 条相关记忆"
+    }
+
+    private fun vibrate(ms: Long): String {
+        val ctx = appContext ?: return "无上下文"
+        val v = ctx.getSystemService(Context.VIBRATOR_SERVICE) as android.os.Vibrator
+        return runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= 26) v.vibrate(android.os.VibrationEffect.createOneShot(ms.coerceIn(50L, 1500L), android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+            else @Suppress("DEPRECATION") v.vibrate(ms.coerceIn(50L, 1500L))
+            "已震动"
+        }.getOrElse { "震动失败：" + it.message }
+    }
+
+    private fun copyText(text: String): String {
+        val ctx = appContext ?: return "无上下文"
+        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("dsh", text))
+        return "已复制 " + text.length + " 字"
+    }
+
+    private fun shareText(text: String): String {
+        val ctx = appContext ?: return "无上下文"
+        return runCatching {
+            val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(android.content.Intent.EXTRA_TEXT, text)
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(android.content.Intent.createChooser(i, "分享"))
+            "已打开分享面板"
+        }.getOrElse { "分享失败：" + it.message }
+    }
+
+    private fun openUrl(url: String): String {
+        val ctx = appContext ?: return "无上下文"
+        if (!url.startsWith("http://") && !url.startsWith("https://")) return "只支持 http/https 链接"
+        return runCatching {
+            val i = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(i)
+            "已打开链接"
+        }.getOrElse { "打开失败：" + it.message }
+    }
+
+    private fun wifiStatus(): String {
+        val ctx = appContext ?: return "无上下文"
+        val wm = ctx.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager
+        val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val sb = StringBuilder("WiFi ").append(if (wm.isWifiEnabled) "已开启" else "已关闭")
+        val info = runCatching { wm.connectionInfo }.getOrNull()
+        if (info != null) {
+            val ssid = info.ssid?.replace("\"", "").orEmpty()
+            if (ssid.isNotBlank() && ssid != "<unknown ssid>") sb.append("；SSID ").append(ssid.take(40))
+            else sb.append("；SSID 不可用（需要定位权限）")
+            val ip = android.text.format.Formatter.formatIpAddress(info.ipAddress)
+            if (ip.isNotBlank() && ip != "0.0.0.0") sb.append("；IP ").append(ip)
+            sb.append("；RSSI ").append(info.rssi).append(" dBm；速度 ").append(info.linkSpeed).append(" Mbps")
+        }
+        val lp = runCatching { cm.getLinkProperties(cm.activeNetwork) }.getOrNull()
+        if (lp != null) {
+            lp.routes?.firstOrNull { it.gateway != null }?.gateway?.let { sb.append("；网关 ").append(it.hostAddress) }
+            val dns = lp.dnsServers.mapNotNull { it.hostAddress }.take(3)
+            if (dns.isNotEmpty()) sb.append("；DNS ").append(dns.joinToString(","))
+        }
+        return sb.toString().take(1200)
+    }
+
+    private fun networkProbe(hostArg: String): String {
+        val raw = hostArg.trim()
+        if (raw.isBlank()) return "缺少 host"
+        val host = raw.removePrefix("http://").removePrefix("https://").substringBefore("/").substringBefore(":")
+        val sb = StringBuilder()
+        runCatching {
+            val addr = java.net.InetAddress.getByName(host)
+            sb.append("DNS ").append(addr.hostAddress)
+            val p = ProcessBuilder("/system/bin/ping", "-c", "2", "-W", "2", host).redirectErrorStream(true).start()
+            val out = p.inputStream.bufferedReader().use { it.readText() }.take(800)
+            p.waitFor()
+            sb.append("；ping ").append(out.lines().lastOrNull { it.contains("rtt") || it.contains("avg") }?.trim() ?: "无响应")
+        }.onFailure { sb.append("；DNS/ping 失败：").append(it.message ?: "未知错误") }
+        runCatching {
+            val url = URL(if (raw.startsWith("http")) raw else "https://$host")
+            val c = url.openConnection() as HttpURLConnection
+            c.connectTimeout = 3000; c.readTimeout = 3000; c.requestMethod = "HEAD"
+            sb.append("；HTTP ").append(c.responseCode)
+            c.disconnect()
+        }.onFailure { sb.append("；HTTP 失败：").append(it.message ?: "未知错误") }
+        return sb.toString().take(1000)
+    }
+
+    private fun deviceStatus(): String {
+        val ctx = appContext ?: return "无上下文"
+        val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as android.os.BatteryManager
+        val batt = ctx.registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+        val temp = batt?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0)?.div(10f)
+        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val mi = android.app.ActivityManager.MemoryInfo(); am.getMemoryInfo(mi)
+        val stat = android.os.StatFs(ctx.filesDir.path)
+        val dm = android.content.res.Resources.getSystem().displayMetrics
+        return "电量 " + bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY) + "%" +
+            (if (temp != null && temp > 0) "，温度 " + temp + "℃" else "") +
+            "；存储可用 " + (stat.availableBytes / 1024 / 1024) + " MB / 共 " + (stat.totalBytes / 1024 / 1024) + " MB" +
+            "；内存可用 " + (mi.availMem / 1024 / 1024) + " MB / 共 " + (mi.totalMem / 1024 / 1024) + " MB" +
+            "；运行 " + (android.os.SystemClock.elapsedRealtime() / 60000) + " 分钟" +
+            "；屏幕 " + dm.widthPixels + "×" + dm.heightPixels
+    }
 
     private fun unitConvert(value: Double, from: String, to: String): String {
         val f = from.lowercase(); val t = to.lowercase()
@@ -283,8 +510,16 @@ object LocalTools {
         c.connectTimeout = 8000; c.readTimeout = 10000
         c.setRequestProperty("User-Agent", "DSH-Lite")
         return try {
-            val text = c.inputStream.bufferedReader().readText()
-            text.take(2000)
+            val sb = StringBuilder()
+            c.inputStream.bufferedReader(Charsets.UTF_8).use { r ->
+                val buf = CharArray(1024)
+                while (sb.length < 2000) {
+                    val n = r.read(buf)
+                    if (n < 0) break
+                    sb.append(buf, 0, n.coerceAtMost(2000 - sb.length))
+                }
+            }
+            sb.toString()
         } finally { c.disconnect() }
     }
 

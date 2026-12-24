@@ -91,9 +91,32 @@ class OpsService : AccessibilityService() {
         if (cmd.isBlank()) return "命令为空"
         return runCatching {
             val p = ProcessBuilder("/system/bin/sh", "-c", cmd).redirectErrorStream(true).start()
-            val out = p.inputStream.bufferedReader().readText()
-            p.waitFor()
-            out.take(1500).ifBlank { "（无输出）" }
+            val out = StringBuilder()
+            val reader = Thread {
+                runCatching {
+                    p.inputStream.bufferedReader().use { r ->
+                        val buf = CharArray(1024)
+                        while (out.length < 1600) {
+                            val n = r.read(buf)
+                            if (n < 0) break
+                            out.append(buf, 0, n)
+                        }
+                    }
+                }
+            }
+            reader.isDaemon = true
+            reader.start()
+            val finished = p.waitFor(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+            if (!finished) {
+                p.destroy()
+                runCatching { p.waitFor(300, java.util.concurrent.TimeUnit.MILLISECONDS) }
+                if (p.isAlive) runCatching { p.destroyForcibly() }
+                reader.join(200)
+                val partial = synchronized(out) { out.toString() }
+                return@runCatching "命令超时（" + timeoutMs + "ms），已终止" + if (partial.isNotBlank()) "：\n" + partial.take(800) else ""
+            }
+            reader.join(300)
+            synchronized(out) { out.toString() }.take(1500).ifBlank { "（无输出）" }
         }.getOrElse { "执行失败：" + (it.message ?: it.javaClass.simpleName) }
     }
 

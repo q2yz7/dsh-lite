@@ -12,8 +12,9 @@ object ToolAccess {
 
     fun effectiveGroups(prefs: Prefs): Set<String> {
         if (!prefs.localTools) return emptySet()
-        val selected = prefs.toolGroups.split(',').map { it.trim() }
-            .filter { it.isNotBlank() && LocalTools.GROUP_LABELS.containsKey(it) }
+        // 项目会话自动挂上 project 工具组，普通聊天不会看到这些 schema。
+        var selected = prefs.toolGroups.split(',').map { it.trim() }
+            .filter { it.isNotBlank() && LocalTools.GROUP_LABELS.containsKey(it) && it != "project" }
             .toSet()
         if (!prefs.androidOps) return selected - phoneGroups
         return selected
@@ -49,7 +50,7 @@ object ToolAccess {
         val global = prefs.toolPolicyGlobal
         return when {
             global == "deny" -> "deny"
-            global == "auto" && group !in setOf("write", "device", "exec") -> "allow"
+            global == "auto" && group !in setOf("write", "device", "exec", "watch") -> "allow"
             else -> prefs.policyOf(tool)
         }
     }
@@ -59,6 +60,16 @@ object ToolAccess {
         val groups = effectiveGroups(prefs)
         val n = mountedTools(prefs).size
         if (groups.isEmpty()) return "没有可用分组：至少打开一个工具分组"
-        return "本次将发送 $n 个工具（" + groups.joinToString(" / ") + "）"
+        val labels = groups.mapNotNull { LocalTools.GROUP_LABELS[it] }
+        return "本次将发送 $n 个工具（" + labels.joinToString(" / ") + "）"
+    }
+
+    /** approval 卡片上显示的风险等级。 */
+    fun riskOf(tool: String): String = when (LocalTools.GROUP_OF[tool]) {
+        "exec" -> "shell"
+        "device" -> "phone"
+        "watch" -> "phone"
+        "write" -> "write"
+        else -> "read"
     }
 }

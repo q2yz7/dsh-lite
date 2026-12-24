@@ -25,6 +25,9 @@ class Session(val id: String, title: String, msgs: List<Msg>, pinned: Boolean = 
                     put("reasoning", m.reasoning)
                     put("time", m.time)
                     put("attachments", JSONArray().apply { m.attachments.forEach { put(it.toJson()) } })
+                    put("model", m.model)
+                    m.usage?.let { put("usage", it.toJson()) }
+                    put("toolCalls", JSONArray().apply { m.toolCalls.forEach { put(it.toJson()) } })
                 })
             }
         })
@@ -41,8 +44,15 @@ class Session(val id: String, title: String, msgs: List<Msg>, pinned: Boolean = 
                 if (aa != null) for (j in 0 until aa.length()) {
                     aa.optJSONObject(j)?.let { atts.add(Attachment.fromJson(it)) }
                 }
+                val tools = ArrayList<com.dshlite.runtime.ToolCallRecord>()
+                val ta = m.optJSONArray("toolCalls")
+                if (ta != null) for (j in 0 until ta.length()) {
+                    ta.optJSONObject(j)?.let { tools.add(com.dshlite.runtime.ToolCallRecord.fromJson(it)) }
+                }
+                val usage = m.optJSONObject("usage")?.let { com.dshlite.runtime.TokenUsage.fromJson(it) }
                 list.add(Msg(m.optString("role"), m.optString("content"), m.optString("reasoning"),
-                    time = m.optLong("time", 0L), attachments = atts))
+                    time = m.optLong("time", 0L), attachments = atts,
+                    model = m.optString("model"), toolCalls = tools, usage = usage))
             }
             return Session(o.optString("id"), o.optString("title"), list, o.optBoolean("pinned", false))
         }
@@ -55,6 +65,7 @@ object Store {
 
     private lateinit var sp: android.content.SharedPreferences
     private lateinit var appCtx: android.content.Context
+    private var db: com.dshlite.data.SessionDb? = null
     val sessions = mutableStateListOf<Session>()
     var currentId by mutableStateOf("")
     /** 任何写入 +1，用于让列表页订阅到变化。 */
@@ -65,11 +76,25 @@ object Store {
 
     fun init(ctx: Context) {
         appCtx = ctx.applicationContext
+        runCatching { db?.close() }
+        db = com.dshlite.data.SessionDb(ctx)
         sp = ctx.getSharedPreferences("dshlite", Context.MODE_PRIVATE)
         sessions.clear()
-        runCatching {
-            val arr = JSONArray(sp.getString("sessions", "[]") ?: "[]")
-            for (i in 0 until arr.length()) sessions.add(Session.fromJson(arr.optJSONObject(i) ?: continue))
+        val stored = runCatching { db?.loadAllJson().orEmpty() }.getOrDefault(emptyList())
+        if (stored.isNotEmpty()) {
+            stored.forEach { json ->
+                runCatching { sessions.add(Session.fromJson(JSONObject(json))) }
+            }
+        } else {
+            // 一次性从旧版 SharedPreferences 的 sessions 大 JSON 迁移。
+            runCatching {
+                val arr = JSONArray(sp.getString("sessions", "[]") ?: "[]")
+                for (i in 0 until arr.length()) sessions.add(Session.fromJson(arr.optJSONObject(i) ?: continue))
+            }
+            if (sessions.isNotEmpty()) {
+                save()
+                sp.edit().remove("sessions").apply()
+            }
         }
         currentId = sp.getString("currentId", "") ?: ""
         if (sessions.isEmpty()) {
@@ -81,16 +106,28 @@ object Store {
     }
 
     fun save() {
-        val arr = JSONArray()
-        sessions.forEach { arr.put(it.toJson()) }
-        sp.edit().putString("sessions", arr.toString()).putString("currentId", currentId).apply()
+        val rows = sessions.map { it.id to it.toJson().toString() }
+        runCatching { db?.replaceAll(rows) }
+        sp.edit().putString("currentId", currentId).remove("sessions").apply()
         revision++
     }
 
     fun current(): Session = sessions.firstOrNull { it.id == currentId } ?: sessions.first()
 
     /** 当前是否就是一条空的“新对话”。 */
-    fun isCurrentBlank(): Boolean = sessions.firstOrNull { it.id == currentId }?.messages?.isEmpty() == true
+    fun isCurrentBlank(): Boolean = sessions.firstOrNull { it.id == currentId }?.let { it.title == "新对话" && it.messages.isEmpty() } == true
+
+    /** 切换会话；离开空白“新对话”时丢弃它，避免列表留下占位。 */
+    fun openSession(id: String) {
+        if (id == currentId) return
+        val cur = sessions.firstOrNull { it.id == currentId }
+        if (cur != null && cur.title == "新对话" && cur.messages.isEmpty() && sessions.size > 1) {
+            sessions.removeAll { it.id == cur.id }
+        }
+        if (sessions.none { it.id == id }) return
+        currentId = id
+        save()
+    }
 
     /** 统一的新建入口：已在空白新对话里时不再创建，调用方提示“已经在新对话中”。 */
     fun newSession(source: String = "internal"): NewSessionResult {
@@ -98,8 +135,28 @@ object Store {
             Logx.log("session", "new skipped (already blank) source=" + source)
             return NewSessionResult.AlreadyBlank
         }
+        // 不在空白对话里时，优先复用已有的空白对话（兼容旧数据），并把多余的空白占位清掉。
+        val blanks = sessions.filter { it.id != currentId && it.messages.isEmpty() && it.title == "新对话" }
+        if (blanks.isNotEmpty()) {
+            val keep = blanks.first()
+            if (blanks.size > 1) { sessions.removeAll { blanks.drop(1).any { b -> b.id == it.id } } }
+            currentId = keep.id
+            save()
+            Logx.log("session", "new reused existing blank source=" + source)
+            return NewSessionResult.Created
+        }
         createSession(source)
         return NewSessionResult.Created
+    }
+
+    /** 给 Vibe Coding 项目建一个独立会话（不会被普通“新对话”复用）。 */
+    fun createNamedSession(title: String): String {
+        val s = Session(java.util.UUID.randomUUID().toString(), title, emptyList())
+        sessions.add(0, s)
+        currentId = s.id
+        save()
+        Logx.log("session", "created named session for project")
+        return s.id
     }
 
     private fun createSession(source: String): Session {

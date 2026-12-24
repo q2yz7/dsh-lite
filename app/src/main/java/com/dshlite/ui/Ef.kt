@@ -1,0 +1,386 @@
+@file:Suppress("DEPRECATION", "DEPRECATION_ERROR")
+package com.dshlite.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import kotlin.random.Random
+import kotlin.math.abs
+import kotlinx.coroutines.delay
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.IndicationInstance
+import androidx.compose.foundation.Indication
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.RippleConfiguration
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.dshlite.R as AppR
+
+@Immutable
+data class EfColors(
+    val paper: Color, val panel: Color, val ink: Color, val ink2: Color,
+    val rule: Color, val chip: Color, val signal: Color, val onSignal: Color,
+    val trace: Color, val tagBg: Color, val tagFg: Color, val danger: Color, val scrim: Color,
+)
+
+val EfLight = EfColors(
+    paper = Color(0xFFF4F4F2), panel = Color(0xFFFFFFFF), ink = Color(0xFF161616), ink2 = Color(0xFF5C5C5C),
+    rule = Color(0xFFD9D9D6), chip = Color(0xFFE4E4E0), signal = Color(0xFFFFFA00), onSignal = Color(0xFF161616),
+    trace = Color(0xFF161616), tagBg = Color(0xFF161616), tagFg = Color(0xFFFFFFFF),
+    danger = Color(0xFFB3261E), scrim = Color(0x99161616),
+)
+val EfDark = EfColors(
+    paper = Color(0xFF191919), panel = Color(0xFF222222), ink = Color(0xFFEDEDED), ink2 = Color(0xFFA3A3A3),
+    rule = Color(0xFF353535), chip = Color(0xFF2E2E2E), signal = Color(0xFFFFFA00), onSignal = Color(0xFF161616),
+    trace = Color(0xFFFFFA00), tagBg = Color(0xFF3A3A3A), tagFg = Color(0xFFEDEDED),
+    danger = Color(0xFFFF8A7A), scrim = Color(0xA0000000),
+)
+
+val Signal = Color(0xFFFFFA00)
+val OnSignal = Color(0xFF161616)
+val CommandBar = Color(0xFF161616)
+val CommandBarText = Color(0xFFEDEDED)
+val CommandBarRaised = Color(0xFF242424)
+val TriA = Color(0xFFFF00F0)
+val TriB = Color(0xFFFFFA00)
+val TriC = Color(0xFF00FFA2)
+
+object EfRuntime {
+    var colors by mutableStateOf(EfLight)
+    var dark by mutableStateOf(false)
+}
+
+val LocalEf = staticCompositionLocalOf { EfLight }
+
+val SnapEasing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+val MechEasing = CubicBezierEasing(0.7f, 0f, 0.2f, 1f)
+val EaseEasing = CubicBezierEasing(0.2f, 0.7f, 0.1f, 1f)
+
+private val efFontCache = HashMap<Pair<Int, Float>, FontFamily>()
+
+@OptIn(ExperimentalTextApi::class)
+fun saira(weight: Int, width: Float = 100f): FontFamily {
+    val key = weight to width
+    return efFontCache.getOrPut(key) {
+        FontFamily(
+            Font(
+                AppR.font.saira,
+                weight = FontWeight(weight),
+                variationSettings = FontVariation.Settings(FontVariation.weight(weight), FontVariation.width(width)),
+            ),
+        )
+    }
+}
+
+val EfUiFont = saira(600, 112f)
+val EfLabelFont = saira(600, 125f)
+val EfBodyFont = FontFamily.Default
+
+private fun efText(size: Int, line: Int, weight: FontWeight = FontWeight.Normal, font: FontFamily = EfBodyFont, color: Color? = null, spacing: Float = 0f) = TextStyle(
+    fontFamily = font,
+    fontWeight = weight,
+    fontSize = size.sp,
+    lineHeight = line.sp,
+    letterSpacing = spacing.sp,
+    color = color ?: Color.Unspecified,
+)
+
+val EfTypography = Typography(
+    displayLarge = efText(34, 40, FontWeight.Bold, saira(800, 112f)),
+    displayMedium = efText(28, 34, FontWeight.Bold, saira(800, 112f)),
+    displaySmall = efText(24, 30, FontWeight.Bold, saira(700, 112f)),
+    headlineLarge = efText(26, 32, FontWeight.Bold),
+    headlineMedium = efText(22, 28, FontWeight.Bold),
+    headlineSmall = efText(19, 25, FontWeight.Bold),
+    titleLarge = efText(20, 27, FontWeight.Bold),
+    titleMedium = efText(16, 22, FontWeight.SemiBold),
+    titleSmall = efText(14, 20, FontWeight.SemiBold),
+    bodyLarge = TextStyle(fontFamily = EfBodyFont, fontSize = 16.sp, lineHeight = 27.sp),
+    bodyMedium = TextStyle(fontFamily = EfBodyFont, fontSize = 14.sp, lineHeight = 23.sp),
+    bodySmall = TextStyle(fontFamily = EfBodyFont, fontSize = 12.sp, lineHeight = 18.sp),
+    labelLarge = efText(14, 20, FontWeight.Bold),
+    labelMedium = efText(12, 16, FontWeight.SemiBold),
+    labelSmall = efText(11, 15, FontWeight.Medium),
+)
+
+private val EfShapes = Shapes(
+    extraSmall = RoundedCornerShape(0.dp), small = RoundedCornerShape(0.dp), medium = RoundedCornerShape(0.dp),
+    large = RoundedCornerShape(0.dp), extraLarge = RoundedCornerShape(0.dp),
+)
+
+/** 全局按压反馈：不用 Material 涟漪，按下时黄色从左擦入，抬起退回。 */
+@Suppress("DEPRECATION")
+private object EfPressIndication : Indication {
+    @Composable
+    override fun rememberUpdatedInstance(interactionSource: InteractionSource): IndicationInstance {
+        val pressed by interactionSource.collectIsPressedAsState()
+        val motion = LocalMotion.current
+        val wipe by animateFloatAsState(
+            if (pressed) 1f else 0f,
+            tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
+            label = "efIndicationWipe",
+        )
+        return remember(wipe) {
+            object : IndicationInstance {
+                override fun ContentDrawScope.drawIndication() {
+                    drawContent()
+                    if (wipe > 0f) drawRect(Signal.copy(alpha = 0.38f), size = androidx.compose.ui.geometry.Size(size.width * wipe, size.height))
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EfTheme(dark: Boolean, content: @Composable () -> Unit) {
+    val c = if (dark) EfDark else EfLight
+    EfRuntime.colors = c
+    EfRuntime.dark = dark
+    val scheme = if (dark) darkColorScheme(
+        primary = c.ink, onPrimary = c.paper, primaryContainer = c.chip, onPrimaryContainer = c.ink,
+        secondary = Signal, onSecondary = OnSignal, background = c.paper, onBackground = c.ink,
+        surface = c.panel, onSurface = c.ink, surfaceVariant = c.chip, onSurfaceVariant = c.ink2,
+        outline = c.rule, outlineVariant = c.rule, error = c.danger, onError = c.panel,
+    ) else lightColorScheme(
+        primary = c.ink, onPrimary = c.paper, primaryContainer = c.chip, onPrimaryContainer = c.ink,
+        secondary = Signal, onSecondary = OnSignal, background = c.paper, onBackground = c.ink,
+        surface = c.panel, onSurface = c.ink, surfaceVariant = c.chip, onSurfaceVariant = c.ink2,
+        outline = c.rule, outlineVariant = c.rule, error = c.danger, onError = c.panel,
+    )
+    CompositionLocalProvider(
+            LocalEf provides c,
+            LocalIndication provides EfPressIndication,
+            LocalRippleConfiguration provides null,
+            LocalTextStyle provides TextStyle(
+                fontFamily = saira(500, 100f),
+                color = c.ink,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
+                fontFeatureSettings = "tnum",
+            ),
+        ) {
+        MaterialTheme(colorScheme = scheme, typography = EfTypography, shapes = EfShapes, content = content)
+    }
+}
+
+@Composable
+fun EfSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, enabled: Boolean = true, modifier: Modifier = Modifier) {
+    val motion = LocalMotion.current
+    val bg by animateColorAsState(if (checked) Signal else EfRuntime.colors.chip, tween(if (motion.enabled) 280 else 0, easing = MechEasing), label = "efSwitchBg")
+    val offset by animateDpAsState(if (checked) 22.dp else 4.dp, tween(if (motion.enabled) 280 else 0, easing = MechEasing), label = "efSwitchThumb")
+    Box(
+        modifier.size(width = 52.dp, height = 48.dp).clickable(enabled = enabled, role = Role.Switch) { onCheckedChange(!checked) },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.width(42.dp).height(22.dp).clip(CutSmall).background(bg)) {
+            Box(Modifier.padding(start = offset).align(Alignment.CenterStart).size(14.dp).background(if (checked) OnSignal else EfRuntime.colors.ink))
+        }
+    }
+}
+
+@Composable
+fun EfButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, primary: Boolean = false, danger: Boolean = false, enabled: Boolean = true) {
+    val c = LocalEf.current
+    val motion = LocalMotion.current
+    val view = LocalView.current
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val wipe by animateFloatAsState(if (pressed) 1f else 0f, tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing), label = "efWipe")
+    val rest = when { primary -> Signal; danger -> c.panel; else -> c.chip }
+    val fill = when { danger -> c.danger; primary -> c.ink.copy(alpha = 0.12f); else -> Signal }
+    val fg = when { pressed && danger -> c.panel; pressed || primary -> OnSignal; danger -> c.danger; else -> c.ink }
+    Box(
+        modifier.heightIn(min = 48.dp).clip(CutButton)
+            .graphicsLayer { translationY = if (pressed) 1.dp.toPx() else 0f }
+            .drawBehind { drawRect(rest); drawRect(fill, size = size.copy(width = size.width * wipe)) }
+            .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = {
+                runCatching { view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP) }
+                onClick()
+            })
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        androidx.compose.material3.Text(label, style = TextStyle(fontSize = 13.sp, color = fg, fontWeight = FontWeight.Bold))
+    }
+}
+
+@Composable
+fun EfTag(text: String, current: Boolean = false, modifier: Modifier = Modifier) {
+    val c = LocalEf.current
+    androidx.compose.material3.Text(
+        text,
+        style = TextStyle(fontSize = 12.sp, color = if (current) OnSignal else c.tagFg, fontWeight = FontWeight.SemiBold),
+        modifier = modifier.clip(CutSmall).background(if (current) Signal else c.tagBg, CutSmall).padding(start = 7.dp, end = 10.dp, top = 3.dp, bottom = 3.dp),
+    )
+}
+
+@Composable
+fun EfTriStrip(modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth().height(3.dp)) {
+        Box(Modifier.weight(1f).fillMaxHeight().background(TriA))
+        Box(Modifier.weight(1f).fillMaxHeight().background(TriB))
+        Box(Modifier.weight(1f).fillMaxHeight().background(TriC))
+    }
+}
+
+fun Modifier.efHatch(color: Color, step: androidx.compose.ui.unit.Dp = 9.2.dp) = drawBehind {
+    val s = step.toPx()
+    var x = -size.height
+    while (x < size.width) {
+        drawLine(color, androidx.compose.ui.geometry.Offset(x, size.height), androidx.compose.ui.geometry.Offset(x + size.height, 0f), 1.5.dp.toPx())
+        x += s
+    }
+}
+
+
+/** 45° 斜线纹理之后的等高线角饰：只用在空状态/展示页，墨色 9%。 */
+fun Modifier.efContour(color: Color) = drawBehind {
+    val st = 1.dp.toPx()
+    val w = size.width
+    val h = size.height
+    for (i in 0..2) {
+        val path = Path()
+        val off = i * 16.dp.toPx()
+        path.moveTo(-w * 0.04f + off, h * 0.96f)
+        path.cubicTo(w * 0.12f + off, h * 0.62f, w * 0.26f + off, h * 0.44f, w * 0.44f + off, h * 0.38f)
+        drawPath(path, color.copy(alpha = 0.09f), style = Stroke(st))
+    }
+}
+
+/** 新页面用斜切快门从右推入（360ms，mech）；减少动效时直接显示。 */
+@Composable
+fun Modifier.efShutterIn(enabled: Boolean): Modifier {
+    val motion = LocalMotion.current
+    val progress = remember { Animatable(if (enabled && motion.enabled) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        if (enabled && motion.enabled) {
+            progress.animateTo(1f, tween(360, easing = MechEasing))
+        }
+    }
+    return drawWithContent {
+        if (progress.value >= 0.999f) {
+            drawContent()
+        } else {
+            val w = size.width
+            val h = size.height
+            val left = w * (1f - progress.value)
+            val skew = h * 0.45f
+            val path = Path().apply {
+                moveTo(w, 0f)
+                lineTo(left - skew, 0f)
+                lineTo(left, h)
+                lineTo(w, h)
+                close()
+            }
+            clipPath(path) { this@drawWithContent.drawContent() }
+        }
+    }
+}
+
+
+/** LazyColumn item 内无法解析到 ColumnScope 的 AnimatedVisibility，用普通 top-level 入口。 */
+@Composable
+fun EfAppear(visible: Boolean, enter: androidx.compose.animation.EnterTransition, exit: androidx.compose.animation.ExitTransition = androidx.compose.animation.fadeOut(), content: @Composable androidx.compose.animation.AnimatedVisibilityScope.() -> Unit) {
+    androidx.compose.animation.AnimatedVisibility(visible = visible, enter = enter, exit = exit, content = content)
+}
+
+/** 列表行一次入场：逐行右移并亮起，最多 6 行后不再拉长。 */
+@Composable
+fun EfReveal(index: Int, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val motion = LocalMotion.current
+    var shown by remember { mutableStateOf(!motion.enabled) }
+    LaunchedEffect(Unit) {
+        if (motion.enabled) {
+            delay((index.coerceIn(0, 6) * 38).toLong())
+            shown = true
+        }
+    }
+    val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(if (motion.enabled) 260 else 0, easing = SnapEasing), label = "revealAlpha")
+    val shift by animateDpAsState(if (shown) 0.dp else 10.dp, tween(if (motion.enabled) 300 else 0, easing = SnapEasing), label = "revealShift")
+    Box(modifier.graphicsLayer { this.alpha = alpha; translationX = shift.toPx() }) { content() }
+}
+
+/** 大数字落定：首次出现时用随机数字滚动，最终停在真值；只做一次。 */
+@Composable
+fun EfScrambleNumber(value: Long, style: TextStyle, modifier: Modifier = Modifier) {
+    val motion = LocalMotion.current
+    val finalText = value.toString()
+    var text by remember { mutableStateOf(if (motion.enabled) "0".repeat(finalText.length) else finalText) }
+    LaunchedEffect(value) {
+        if (!motion.enabled) { text = finalText; return@LaunchedEffect }
+        var tick = 0
+        val steps = 14
+        while (tick < steps) {
+            val keep = (tick * finalText.length / steps).coerceIn(0, finalText.length)
+            val random = buildString {
+                repeat(finalText.length - keep) { append(if (tick > steps - 4) finalText[keep + it] else Random.nextInt(10)) }
+            }
+            text = finalText.take(keep) + random
+            tick++
+            delay(30)
+        }
+        text = finalText
+    }
+    androidx.compose.material3.Text(text, style = style, modifier = modifier, maxLines = 1)
+}
+
+val CutSmall = CutCornerShape(bottomEnd = 7.dp)
+val CutButton = CutCornerShape(bottomEnd = 8.dp)
+val CutPanel = CutCornerShape(bottomEnd = 26.dp)
+val CutSheet = CutCornerShape(topStart = 26.dp)

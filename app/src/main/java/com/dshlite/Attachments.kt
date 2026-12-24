@@ -90,6 +90,26 @@ object AttachmentStore {
         }
     }
 
+    /** 系统相机返回的预览图直接保存为附件，避免 FileProvider 依赖。 */
+    fun importBitmap(ctx: Context, source: Bitmap, sessionId: String, name: String = "照片.jpg"): Attachment {
+        val maxEdge = MAX_IMAGE_EDGE
+        val longest = maxOf(source.width, source.height)
+        val bmp = if (longest > maxEdge) {
+            val scale = maxEdge.toFloat() / longest
+            Bitmap.createScaledBitmap(source, (source.width * scale).toInt().coerceAtLeast(1),
+                (source.height * scale).toInt().coerceAtLeast(1), true)
+        } else source
+        val bytes = ByteArrayOutputStream().use { out ->
+            if (!bmp.compress(Bitmap.CompressFormat.JPEG, IMAGE_QUALITY, out)) throw IllegalStateException("图片压缩失败")
+            out.toByteArray()
+        }
+        if (bytes.size > MAX_IMAGE_BYTES) throw IllegalStateException("图片压缩后仍超过 3MB")
+        val id = UUID.randomUUID().toString()
+        val f = File(dir(ctx, sessionId), "$id.jpg")
+        f.writeBytes(bytes)
+        return Attachment(id, name, "image/jpeg", f.length(), f.absolutePath)
+    }
+
     fun remove(att: Attachment) {
         runCatching { File(att.path).delete() }
     }

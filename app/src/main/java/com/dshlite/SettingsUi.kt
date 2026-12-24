@@ -1,0 +1,1854 @@
+package com.dshlite
+
+import android.app.Activity
+import android.Manifest
+import android.content.ContentValues
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.MediaStore
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.core.content.ContextCompat
+import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.gestures.detectTapGestures
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.darkColorScheme
+import com.dshlite.net.AccountApi
+import com.dshlite.net.AnthropicApi
+import com.dshlite.BuildConfig
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.dshlite.net.ChatApi
+import com.dshlite.net.ModelsApi
+import com.dshlite.net.Msg
+import com.dshlite.ui.efHatch
+import com.dshlite.ui.Trace
+import com.dshlite.ui.efContour
+import com.dshlite.ui.CommandBarRaised
+import com.dshlite.ui.CommandBarText
+import com.dshlite.ui.CommandBar
+import com.dshlite.ui.NumStyle
+import com.dshlite.ui.EfTag
+import com.dshlite.ui.EfReveal
+import com.dshlite.ui.EaseEasing
+import com.dshlite.ui.EfTriStrip
+import com.dshlite.ui.EfScrambleNumber
+import com.dshlite.ui.CutSheet
+import com.dshlite.ui.Scrim
+import com.dshlite.ui.Panel
+import com.dshlite.ui.Rule
+import com.dshlite.ui.Chip
+import com.dshlite.ui.SnapEasing
+import com.dshlite.ui.MechEasing
+import com.dshlite.ui.Paper
+import com.dshlite.ui.OnSignal
+import com.dshlite.ui.Signal
+import com.dshlite.ui.EyebrowStyle
+import com.dshlite.ui.saira
+import com.dshlite.ui.CutPanel
+import com.dshlite.ui.CutButton
+import com.dshlite.ui.CutSmall
+import com.dshlite.ui.EfButton
+import com.dshlite.ui.EfSwitch
+import com.dshlite.ui.MdText
+import com.dshlite.ui.StreamingMdText
+import com.dshlite.ui.AttachmentStrip
+import com.dshlite.ui.AttachmentList
+import com.dshlite.ui.WarnColor
+import com.dshlite.ui.DisplayStyle
+import com.dshlite.ui.Hairline
+import com.dshlite.ui.StatusTitleStyle
+import com.dshlite.ui.Ink
+import com.dshlite.ui.Dim
+import com.dshlite.ui.Blue
+import com.dshlite.ui.BlueLight
+import com.dshlite.ui.BlueDim
+import com.dshlite.ui.Card
+import com.dshlite.ui.CardHi
+import com.dshlite.ui.DangerColor
+import com.dshlite.ui.OkColor
+import com.dshlite.ui.R
+import com.dshlite.ui.RBig
+import com.dshlite.ui.BodyStyle
+import com.dshlite.ui.SmallStyle
+import com.dshlite.ui.MetaStyle
+import com.dshlite.ui.LabelStyle
+import com.dshlite.ui.TitleStyle
+import com.dshlite.ui.LiteMotion
+import com.dshlite.ui.LocalMotion
+import com.dshlite.runtime.ApprovalDecision
+import com.dshlite.runtime.ChatRuntimeManager
+import com.dshlite.runtime.ToolCallRecord
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.sqrt
+
+@Composable
+internal fun Tip(title: String, sub: String) {
+    val env = LocalEnv.current
+    Row(Modifier.fillMaxWidth().background(Card, R).padding(horizontal = if (env.compact) 14.dp else 18.dp, vertical = if (env.compact) 10.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column {
+            Text(title, fontSize = 14.sp, color = Ink)
+            Spacer(Modifier.height(3.dp))
+            Text(sub, fontSize = 12.sp, color = Dim)
+        }
+    }
+}
+
+@Composable
+internal fun SetupFlow(prefs: Prefs, onDone: () -> Unit) {
+    var page by remember { mutableStateOf(0) }
+    val motion = LocalMotion.current
+    val enter = if (motion.enabled) fadeIn(tween(280, easing = MechEasing)) else fadeIn(tween(0))
+    val enter2 = if (motion.enabled) {
+        fadeIn(tween(280, easing = MechEasing)) + slideInVertically(tween(280, easing = MechEasing)) { it / 3 }
+    } else fadeIn(tween(0))
+    val exit = if (motion.enabled) fadeOut() else fadeOut(tween(80))
+    AnimatedVisibility(visible = page == 0, enter = enter, exit = exit) {
+        WelcomeScreen(onNext = { page = 1 })
+    }
+    AnimatedVisibility(visible = page == 1, enter = enter2, exit = exit) {
+        SetupScreen(prefs = prefs, showSkip = true, onBack = { page = 0 }, onDone = onDone, onSkip = onDone, onReplayGuide = { page = 0 })
+    }
+}
+
+@Composable
+internal fun WelcomeScreen(onNext: () -> Unit) {
+    val env = LocalEnv.current
+    val motion = LocalMotion.current
+    val outline = with(LocalDensity.current) { (if (env.compact) 1.2.dp else 1.8.dp).toPx() }
+    var entered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { entered = true }
+    val enterAlpha by animateFloatAsState(if (entered) 1f else 0f, tween(if (motion.enabled) 360 else 0, easing = SnapEasing), label = "welcomeAlpha")
+    val enterOffset = with(LocalDensity.current) { 12.dp.toPx() }
+    val enterY by animateFloatAsState(if (entered) 0f else enterOffset, tween(if (motion.enabled) 360 else 0, easing = SnapEasing), label = "welcomeY")
+    val triSweep by animateFloatAsState(if (entered) 1f else 0f, tween(if (motion.enabled) 600 else 0, easing = EaseEasing), label = "triSweep")
+    val markerSweep by animateFloatAsState(if (entered) 1f else 0f, tween(if (motion.enabled) 420 else 0, delayMillis = if (motion.enabled) 220 else 0, easing = MechEasing), label = "markerSweep")
+    BoxWithConstraints(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(min = maxHeight)
+                .graphicsLayer { alpha = enterAlpha; translationY = enterY }
+                .padding(horizontal = if (env.compact) 14.dp else 22.dp, vertical = if (env.compact) 12.dp else 16.dp),
+        ) {
+            Box(Modifier.fillMaxWidth().height(3.dp).graphicsLayer {
+                scaleX = triSweep
+                transformOrigin = TransformOrigin(0f, 0.5f)
+            }) { EfTriStrip() }
+            Spacer(Modifier.height(if (env.compact) 12.dp else 18.dp))
+            Text("// WATCH AI", style = EyebrowStyle)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "DSH", fontFamily = saira(800, 125f), color = Ink, fontWeight = FontWeight.Bold,
+                fontSize = if (env.compact) 30.sp else 42.sp, lineHeight = if (env.compact) 32.sp else 46.sp,
+            )
+            Text(
+                "LITE", fontFamily = saira(800, 125f), color = Ink, fontWeight = FontWeight.Bold,
+                fontSize = if (env.compact) 30.sp else 42.sp, lineHeight = if (env.compact) 32.sp else 46.sp,
+                style = TextStyle(
+                    fontFamily = saira(800, 125f), fontSize = if (env.compact) 30.sp else 42.sp,
+                    lineHeight = if (env.compact) 32.sp else 46.sp, fontWeight = FontWeight.Bold,
+                    color = Ink, drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(width = outline),
+                ),
+            )
+            Box(Modifier.width(76.dp).height(10.dp).efHatch(Ink.copy(alpha = 0.3f)))
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier.graphicsLayer {
+                    scaleX = markerSweep
+                    transformOrigin = TransformOrigin(0f, 0.5f)
+                }.background(Signal).padding(horizontal = 5.dp, vertical = 2.dp),
+            ) { Text("手腕上的 AI，一屏一件事", style = BodyStyle.copy(color = OnSignal, fontWeight = FontWeight.SemiBold)) }
+            Spacer(Modifier.height(if (env.compact) 14.dp else 28.dp))
+            Tip("点输入框", "用键盘打字")
+            Spacer(Modifier.height(8.dp))
+            Tip("在右半屏从左往右滑", "或点右上角 ≡ 打开功能面板")
+            Spacer(Modifier.height(if (env.compact) 18.dp else 34.dp))
+            EfButton("开始设置", onClick = onNext, primary = true, modifier = Modifier.fillMaxWidth())
+        }
+    }
+}
+
+@Composable
+internal fun SetupScreen(prefs: Prefs, showSkip: Boolean, onBack: () -> Unit, onDone: () -> Unit, onSkip: () -> Unit, onReplayGuide: () -> Unit) {
+    BackHandler { onBack() }
+    PageScaffold(
+        title = "连接模型",
+        onBack = onBack,
+        actions = {
+            if (showSkip) EfButton("跳过", onClick = onSkip)
+        },
+    ) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+            Text("// CONNECTION", style = EyebrowStyle)
+            Spacer(Modifier.height(10.dp))
+            ModelFields(prefs, onSaved = onDone, showSaveButton = true)
+            Spacer(Modifier.height(12.dp))
+            Text("也可以用 DeepSeek 官方接口，填 Key 即可", style = SmallStyle)
+        }
+    }
+}
+
+/** 供应商预设：横向可滚动的一行胶囊，避免手表上 2×2 占掉半屏。 */
+@Composable
+internal fun ProviderRow(selected: String, onPick: (String) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        listOf(
+            "deepseek" to "DeepSeek",
+            "openai" to "OpenAI",
+            "gemini" to "Gemini",
+            "custom" to "自定义",
+        ).forEach { (id, label) ->
+            val sel = selected == id
+            Box(
+                Modifier.heightIn(min = 48.dp).clip(CutSmall).background(if (sel) Ink else Chip)
+                    .clickable { onPick(id) }
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
+            ) { Text(label, style = TextStyle(fontSize = 12.sp, color = if (sel) Paper else Ink), maxLines = 1) }
+        }
+    }
+}
+
+@Composable
+internal fun ModelFields(prefs: Prefs, onSaved: () -> Unit = {}, showSaveButton: Boolean = false) {
+    val ctx = LocalContext.current
+    var base by remember { mutableStateOf(prefs.baseUrl) }
+    var key by remember { mutableStateOf(prefs.apiKey) }
+    var model by remember { mutableStateOf(prefs.model) }
+    var provider by remember { mutableStateOf(prefs.provider) }
+    var models by remember { mutableStateOf(listOf<String>()) }
+    var loading by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf("") }
+    val scope = rememberCoroutineScope()
+    val clip = LocalClipboardManager.current
+    val isDeepSeek = provider == "deepseek"
+    val accountMode = isDeepSeek && prefs.dsToken.isNotBlank()
+    val retired = setOf("deepseek-chat", "deepseek-reasoner", "deepseek-v3", "deepseek-v4-flash")
+
+    fun switchProvider(id: String) {
+        if (id == provider) return
+        provider = id
+        // 切换供应商必须清空上一个供应商的接口、Key、模型和已读取列表，避免串用。
+        val defaults = providerDefaults(id)
+        base = defaults.baseUrl
+        key = defaults.apiKey
+        model = defaults.model
+        models = emptyList()
+        msg = ""
+    }
+
+    fun commit(): Boolean {
+        val effectiveBase = base.trim().let {
+            if (provider == "deepseek" && it.isEmpty()) "https://api.deepseek.com/v1" else it
+        }
+        if (effectiveBase.isEmpty()) {
+            msg = "先填接口地址"
+            return false
+        }
+        val trimmed = model.trim()
+        val effectiveModel = if (provider == "deepseek" && (trimmed.isEmpty() || trimmed in retired)) "deepseek-flash" else trimmed
+        if (effectiveModel.isEmpty()) {
+            msg = "请填写或选择模型"
+            return false
+        }
+        prefs.provider = provider
+        prefs.baseUrl = effectiveBase
+        prefs.apiKey = key
+        prefs.model = if (provider == "deepseek" && (trimmed.isEmpty() || trimmed in retired)) "" else trimmed
+        Logx.log("model", "provider=" + provider + " model=" + effectiveModel + " base=" + effectiveBase)
+        return true
+    }
+
+    // 返回/离开本页即保存；不再需要底部的“保存”按钮。
+    val latestCommit = rememberUpdatedState(newValue = { commit() })
+    val latestMsg = rememberUpdatedState(newValue = msg)
+    DisposableEffect(Unit) {
+        onDispose {
+            if (!latestCommit.value()) {
+                runCatching { Toast.makeText(ctx, latestMsg.value.ifBlank { "配置未保存" }, Toast.LENGTH_SHORT).show() }
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().background(Chip, R).border(1.dp, Hairline, R).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("// CURRENT", style = EyebrowStyle.copy(fontSize = 9.sp))
+                Spacer(Modifier.height(4.dp))
+                Text(prefs.effectiveModel(), style = TitleStyle.copy(fontSize = 16.sp))
+            }
+            MiniAction("恢复默认", Dim) { model = if (provider == "deepseek") "deepseek-flash" else "" }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("供应商", style = LabelStyle)
+        Spacer(Modifier.height(6.dp))
+        ProviderRow(provider) { id -> switchProvider(id) }
+        Spacer(Modifier.height(12.dp))
+        if (!isDeepSeek) {
+            OutlinedTextField(value = base, onValueChange = { base = it }, label = { Text("接口地址", style = LabelStyle) },
+                singleLine = true, shape = R, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(value = key, onValueChange = { key = it }, label = { Text("接口密钥", style = LabelStyle) },
+                singleLine = true, shape = R, modifier = Modifier.fillMaxWidth())
+        } else if (!accountMode) {
+            OutlinedTextField(value = key, onValueChange = { key = it }, label = { Text("接口密钥", style = LabelStyle) },
+                singleLine = true, shape = R, modifier = Modifier.fillMaxWidth())
+        }
+        if (isDeepSeek) {
+            Spacer(Modifier.height(10.dp))
+            Text("官方模型", style = LabelStyle)
+            Spacer(Modifier.height(6.dp))
+            SegRow(listOf("deepseek-flash" to "Flash", "deepseek-v4-pro" to "Pro"), model) { model = it }
+        }
+        Spacer(Modifier.height(10.dp))
+        OutlinedTextField(value = model, onValueChange = { model = it }, label = { Text("模型名", style = LabelStyle) },
+            singleLine = true, shape = R, modifier = Modifier.fillMaxWidth())
+        if (!accountMode) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MiniAction("粘贴密钥", Blue) {
+                    val t = clip.getText()?.text
+                    if (!t.isNullOrBlank()) { key = t.trim(); msg = "已粘贴密钥" } else msg = "剪贴板是空的"
+                }
+                Button(onClick = {
+                    if (!isDeepSeek && key.isBlank()) { msg = "先填接口密钥"; return@Button }
+                    if (isDeepSeek && key.isBlank() && prefs.dsToken.isBlank()) { msg = "先登录账号或填接口密钥"; return@Button }
+                    loading = true; msg = ""
+                    scope.launch {
+                        val res = runCatching { withContext(Dispatchers.IO) { ModelsApi.list(base, key) } }
+                        loading = false
+                        res.onSuccess { models = it; msg = if (it.isEmpty()) "没有返回模型" else "读到 " + it.size + " 个" }
+                            .onFailure { msg = "读取失败：" + (it.message ?: "") }
+                    }
+                }, enabled = !loading, shape = R,
+                    colors = ButtonDefaults.buttonColors(containerColor = Card, contentColor = Blue)) {
+                    Text(if (loading) "读取中…" else "读取模型列表", fontSize = 12.sp)
+                }
+                if (msg.isNotBlank()) Text(msg, style = MetaStyle)
+            }
+        } else if (msg.isNotBlank()) {
+            Text(msg, style = MetaStyle)
+        }
+        if (models.isNotEmpty()) {
+            Spacer(Modifier.height(4.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                models.forEach { m ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(CutSmall)
+                        .background(if (m == model) Ink else Chip)
+                        .clickable { model = m }
+                        .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(m, style = LabelStyle.copy(color = if (m == model) Paper else Ink),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        if (showSaveButton) {
+            Spacer(Modifier.height(12.dp))
+            EfButton("完成", onClick = { if (commit()) onSaved() }, primary = true,
+                modifier = Modifier.fillMaxWidth().testTag(Tags.SAVE))
+        }
+    }
+}
+
+/** 生成参数放在对话选项里；离开页面自动保存。 */
+@Composable
+private fun GenerationFields(prefs: Prefs) {
+    var temp by remember { mutableStateOf(prefs.temperature) }
+    var topP by remember { mutableStateOf(prefs.topP) }
+    var maxTok by remember { mutableStateOf(prefs.maxTokens) }
+    var think by remember { mutableStateOf(prefs.thinkLevel) }
+    fun commit() {
+        prefs.temperature = temp
+        prefs.topP = topP
+        prefs.maxTokens = maxTok
+        prefs.thinkLevel = think
+        Logx.log("chatopt", "temp=" + temp + " topP=" + topP + " maxTokens=" + maxTok + " think=" + think)
+    }
+    val latestCommit = rememberUpdatedState(newValue = { commit() })
+    DisposableEffect(Unit) { onDispose { latestCommit.value() } }
+    Column(Modifier.fillMaxWidth()) {
+        Spacer(Modifier.height(10.dp))
+        Text("温度 " + String.format(java.util.Locale.US, "%.1f", temp), style = LabelStyle)
+        LiteSlider(temp, 0f..1.5f) { temp = it }
+        Spacer(Modifier.height(6.dp))
+        Text("核采样 " + String.format(java.util.Locale.US, "%.2f", topP), style = LabelStyle)
+        LiteSlider(topP, 0.1f..1f) { topP = it }
+        Spacer(Modifier.height(6.dp))
+        Text("最大回复长度 " + maxTok, style = LabelStyle)
+        LiteSlider(maxTok.toFloat(), 512f..8192f) { maxTok = it.toInt() }
+        Spacer(Modifier.height(6.dp))
+        Text("思考深度 " + listOf("不思考", "低", "高", "最高")[think.coerceIn(0, 3)], style = LabelStyle)
+        SegRow(listOf("0" to "不思考", "1" to "低", "2" to "高", "3" to "最高"), think.coerceIn(0, 3).toString()) { think = it.toInt() }
+    }
+}
+
+@Composable
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () -> Unit, onBack: () -> Unit, onDelete: (Session) -> Unit) {
+    BackHandler { onBack() }
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var q by remember { mutableStateOf("") }
+    var menuFor by remember { mutableStateOf<Session?>(null) }
+    var renameFor by remember { mutableStateOf<Session?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var deleteFor by remember { mutableStateOf<Session?>(null) }
+    var confirmExportFor by remember { mutableStateOf<Session?>(null) }
+    var exportPaths by remember { mutableStateOf<List<String>?>(null) }
+    val clip = LocalClipboardManager.current
+
+    val rev = Store.revision
+    val all = Store.ordered().filterNot { ProjectStore.isProjectSession(ctx, it.id) }
+    val list = if (q.isBlank()) all else all.filter { s ->
+        s.title.contains(q, true) || s.messages.any { it.content.contains(q, true) }
+    }
+
+    menuFor?.let { s ->
+        AppDialog(onDismiss = { menuFor = null }, title = s.title, text = "选择操作") { close, _ ->
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                DialogOption("重命名", Blue) { close { renameFor = s; renameText = s.title; menuFor = null } }
+                DialogOption(if (s.pinned) "取消置顶" else "置顶", Blue) { close { Store.togglePin(s.id); menuFor = null } }
+                DialogOption("导出", Blue) {
+                    close { menuFor = null; confirmExportFor = s }
+                }
+                DialogOption("删除", DangerColor) { close { deleteFor = s; menuFor = null } }
+            }
+        }
+    }
+    renameFor?.let { s ->
+        AppDialog(onDismiss = { renameFor = null }, title = "重命名", text = "") { close, cancel ->
+            Column {
+                OutlinedTextField(value = renameText, onValueChange = { renameText = it.take(20) }, singleLine = true,
+                    shape = R, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MiniAction("取消", Dim) { cancel() }
+                    MiniAction("保存", Blue) { close { Store.rename(s.id, renameText.ifBlank { s.title }); renameFor = null } }
+                }
+            }
+        }
+    }
+    deleteFor?.let { s ->
+        AppDialog(onDismiss = { deleteFor = null }, title = "删除会话？", text = "「" + s.title + "」及其消息会被删除，不能恢复。") { close, cancel ->
+            MiniAction("删除", DangerColor) { close { deleteFor = null; onDelete(s) } }
+            MiniAction("取消", Dim) { cancel() }
+        }
+    }
+    confirmExportFor?.let { s ->
+        AppDialog(
+            onDismiss = { confirmExportFor = null },
+            title = "导出会话？",
+            text = "「" + s.title + "」将导出 Markdown 和排障 JSON 到 Download/DSH-Lite/exports/，不包含 API Key。",
+        ) { close, cancel ->
+            MiniAction("取消", Dim) { cancel() }
+            MiniAction("导出", Blue) {
+                close {
+                    confirmExportFor = null
+                    scope.launch(Dispatchers.IO) {
+                        val paths = runCatching { Exporter.saveAll(ctx, s, prefs.activeModel(), prefs) }.getOrNull() ?: emptyList()
+                        withContext(Dispatchers.Main) { exportPaths = paths }
+                    }
+                }
+            }
+        }
+    }
+    exportPaths?.let { paths ->
+        val ok = paths.isNotEmpty()
+        AppDialog(
+            onDismiss = { exportPaths = null },
+            title = if (ok) "会话已导出" else "导出失败",
+            text = if (ok) paths.joinToString("\n") else "检查存储权限后重试。",
+        ) { close, _ ->
+            if (ok) MiniAction("复制路径", Blue) {
+                clip.setText(androidx.compose.ui.text.AnnotatedString(paths.joinToString("\n")))
+                Toast.makeText(ctx, "路径已复制", Toast.LENGTH_SHORT).show()
+            }
+            MiniAction("好", Blue) { close { exportPaths = null } }
+        }
+    }
+
+    PageScaffold(
+        title = "会话",
+        onBack = onBack,
+        meta = list.size.toString() + " 个",
+        actions = {
+            Box(
+                Modifier.size(48.dp).clip(CutSmall).background(Signal).semantics { contentDescription = "新对话" }
+                    .clickable { onNew() }.testTag(Tags.NEW_SESSION),
+                contentAlignment = Alignment.Center,
+            ) { IconPlus() }
+        },
+    ) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(CutSmall).background(Panel).border(1.dp, Hairline, CutSmall).padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BasicTextField(
+                value = q, onValueChange = { q = it }, singleLine = true,
+                textStyle = TextStyle(color = Ink, fontSize = 13.sp),
+                modifier = Modifier.weight(1f).testTag(Tags.SEARCH),
+                decorationBox = { inner -> if (q.isBlank()) Text("搜索会话", fontSize = 13.sp, color = Dim); inner() },
+            )
+            if (q.isNotBlank()) Text("×", fontSize = 16.sp, color = Dim, modifier = Modifier.clickable { q = "" })
+        }
+        Spacer(Modifier.height(6.dp))
+        LazyColumn(Modifier.fillMaxSize().testTag(Tags.SESSION_LIST), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (list.isEmpty()) {
+                item { Text(if (q.isBlank()) "还没有会话" else "没有匹配的会话", fontSize = 12.sp, color = Dim, modifier = Modifier.padding(12.dp)) }
+            }
+            itemsIndexed(list, key = { _, s -> s.id }) { idx, s ->
+                val selected = s.id == Store.currentId
+                val lastTime = s.messages.lastOrNull { it.time > 0L }?.time ?: 0L
+                val date = if (lastTime > 0L) SimpleDateFormat("yyyy.MM.dd", Locale.US).format(Date(lastTime)) else "—"
+                Row(
+                    Modifier.fillMaxWidth().animateItem().heightIn(min = if (LocalEnv.current.compact) 46.dp else 56.dp).clip(CutSmall)
+                        .background(if (selected) Ink else Chip)
+                        .combinedClickable(onClick = { onOpen(s.id) }, onLongClick = { menuFor = s })
+                        .padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.clip(CutSmall).background(if (selected) Signal else Ink)
+                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            String.format(Locale.US, "No.%02d", idx + 1),
+                            style = NumStyle.copy(color = if (selected) OnSignal else Paper, fontSize = 10.sp),
+                            maxLines = 1,
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (s.pinned) Text("置顶", style = MetaStyle.copy(color = if (selected) Signal else Ink), modifier = Modifier.padding(end = 5.dp))
+                            Text(s.title, style = TextStyle(fontSize = 14.sp, color = if (selected) Paper else Ink, fontWeight = FontWeight.Medium, lineHeight = 18.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Text(date + " ｜ " + s.messages.size + " 条消息", style = MetaStyle.copy(color = if (selected) Paper.copy(alpha = 0.72f) else Dim))
+                    }
+                    if (selected) Text("当前", style = MetaStyle.copy(color = Signal))
+                }
+            }
+        }
+    }
+}
+
+/** 20dp 线性图标：不用字符当图标，换字体也不会歪。 */
+@Composable
+internal fun IconBack() = Canvas(Modifier.size(20.dp)) {
+    val w = size.width; val st = 1.6.dp.toPx()
+    drawLine(Ink, Offset(w * 0.62f, w * 0.22f), Offset(w * 0.36f, w * 0.5f), st, StrokeCap.Round)
+    drawLine(Ink, Offset(w * 0.36f, w * 0.5f), Offset(w * 0.62f, w * 0.78f), st, StrokeCap.Round)
+}
+
+@Composable
+internal fun IconMenu() = Canvas(Modifier.size(20.dp)) {
+    val w = size.width; val st = 1.6.dp.toPx()
+    listOf(0.3f, 0.5f, 0.7f).forEach { y ->
+        drawLine(Ink, Offset(w * 0.18f, w * y), Offset(w * 0.82f, w * y), st, StrokeCap.Round)
+    }
+}
+
+@Composable
+internal fun IconDown() = Canvas(Modifier.size(16.dp)) {
+    val w = size.width; val st = 1.8.dp.toPx()
+    drawLine(Blue, Offset(w * 0.25f, w * 0.38f), Offset(w * 0.5f, w * 0.66f), st, StrokeCap.Round)
+    drawLine(Blue, Offset(w * 0.5f, w * 0.66f), Offset(w * 0.75f, w * 0.38f), st, StrokeCap.Round)
+}
+
+@Composable
+internal fun IconPlus() = Canvas(Modifier.size(18.dp)) {
+    val w = size.width; val st = 1.6.dp.toPx()
+    drawLine(Blue, Offset(w * 0.2f, w * 0.5f), Offset(w * 0.8f, w * 0.5f), st, StrokeCap.Round)
+    drawLine(Blue, Offset(w * 0.5f, w * 0.2f), Offset(w * 0.5f, w * 0.8f), st, StrokeCap.Round)
+}
+
+@Composable
+internal fun PageScaffold(
+    title: String,
+    onBack: () -> Unit,
+    actions: @Composable RowScope.() -> Unit = {},
+    meta: String? = null,
+    body: @Composable ColumnScope.() -> Unit,
+) {
+    val env = LocalEnv.current
+    val inset = roundInset(env, 34f)
+    val eyebrow = when (title) {
+        "设置" -> "SETTINGS"; "模型与接口" -> "MODEL"; "对话选项" -> "CONVERSATION"
+        "语音" -> "VOICE"; "显示" -> "DISPLAY"; "DeepSeek 账号" -> "ACCOUNT"
+        "可用工具" -> "TOOLS"; "高级工具与调试" -> "ADVANCED"; "性能" -> "PERFORMANCE"
+        "用量" -> "USAGE"; "记忆" -> "MEMORY"; "关于" -> "ABOUT"; "会话" -> "SESSIONS"
+        else -> null
+    }
+    Column(Modifier.fillMaxSize().background(Paper)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = if (env.compact) 40.dp else 56.dp).padding(start = 2.dp + inset, end = 4.dp + inset),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                Modifier.size(if (env.compact) 32.dp else 48.dp).clip(CutSmall).clickable { onBack() }.testTag(Tags.BACK),
+                contentAlignment = Alignment.Center,
+            ) { IconBack() }
+            Column(Modifier.weight(1f).padding(start = if (env.compact) 2.dp else 4.dp)) {
+                if (eyebrow != null) Text("// $eyebrow", style = EyebrowStyle.copy(fontSize = 10.sp))
+                Text(
+                    title, style = TitleStyle.copy(fontSize = if (env.compact) 14.sp else 20.sp),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (!meta.isNullOrBlank()) {
+                Text(meta, style = NumStyle.copy(color = Dim), maxLines = 1, modifier = Modifier.padding(end = 6.dp))
+            }
+            actions()
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Rule))
+        Column(Modifier.fillMaxWidth().weight(1f).padding(horizontal = if (env.compact) 8.dp else 14.dp).padding(bottom = if (env.compact) 6.dp else 10.dp)) { body() }
+    }
+}
+
+@Composable
+private fun HomeSection(text: String, count: Int) {
+    val en = when (text) { "对话" -> "CHAT"; "扩展" -> "MORE"; "系统" -> "SYSTEM"; else -> null }
+    Column(Modifier.padding(start = 4.dp, top = 14.dp, bottom = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                if (en != null) Text("// $en", style = EyebrowStyle.copy(fontSize = 10.sp))
+                Text(text, style = TitleStyle.copy(fontSize = 15.sp))
+            }
+            Text(count.toString() + " 项", style = NumStyle.copy(color = Dim))
+        }
+        Spacer(Modifier.height(4.dp))
+        Box(Modifier.fillMaxWidth().height(6.dp).efHatch(Ink.copy(alpha = 0.16f)))
+    }
+}
+
+@Composable
+private fun HomeGlyph(kind: String) {
+    androidx.compose.foundation.Canvas(Modifier.size(16.dp)) {
+        val c = Dim
+        val st = 1.3.dp.toPx()
+        val w = size.width
+        when (kind) {
+            "chat" -> {
+                drawRoundRect(c, androidx.compose.ui.geometry.Offset(w * 0.12f, w * 0.16f), androidx.compose.ui.geometry.Size(w * 0.76f, w * 0.52f), androidx.compose.ui.geometry.CornerRadius(w * 0.16f), style = androidx.compose.ui.graphics.drawscope.Stroke(st))
+                drawLine(c, androidx.compose.ui.geometry.Offset(w * 0.3f, w * 0.68f), androidx.compose.ui.geometry.Offset(w * 0.22f, w * 0.84f), st)
+                drawLine(c, androidx.compose.ui.geometry.Offset(w * 0.22f, w * 0.84f), androidx.compose.ui.geometry.Offset(w * 0.42f, w * 0.68f), st)
+            }
+            "display" -> {
+                drawCircle(c, w * 0.2f, androidx.compose.ui.geometry.Offset(w * 0.5f, w * 0.5f), style = androidx.compose.ui.graphics.drawscope.Stroke(st))
+                for (a in listOf(0f, 90f, 180f, 270f)) {
+                    val rad = Math.toRadians(a.toDouble()); val dx = Math.cos(rad).toFloat(); val dy = Math.sin(rad).toFloat()
+                    drawLine(c, androidx.compose.ui.geometry.Offset(w * (0.5f + dx * 0.32f), w * (0.5f + dy * 0.32f)), androidx.compose.ui.geometry.Offset(w * (0.5f + dx * 0.42f), w * (0.5f + dy * 0.42f)), st)
+                }
+            }
+            "voice" -> {
+                drawRoundRect(c, androidx.compose.ui.geometry.Offset(w * 0.37f, w * 0.1f), androidx.compose.ui.geometry.Size(w * 0.26f, w * 0.44f), androidx.compose.ui.geometry.CornerRadius(w * 0.13f), style = androidx.compose.ui.graphics.drawscope.Stroke(st))
+                drawArc(c, 0f, 180f, false, androidx.compose.ui.geometry.Offset(w * 0.23f, w * 0.28f), androidx.compose.ui.geometry.Size(w * 0.54f, w * 0.42f), style = androidx.compose.ui.graphics.drawscope.Stroke(st))
+                drawLine(c, androidx.compose.ui.geometry.Offset(w * 0.5f, w * 0.72f), androidx.compose.ui.geometry.Offset(w * 0.5f, w * 0.88f), st)
+            }
+            "model" -> {
+                drawRect(c, androidx.compose.ui.geometry.Offset(w * 0.18f, w * 0.18f), androidx.compose.ui.geometry.Size(w * 0.64f, w * 0.64f), style = androidx.compose.ui.graphics.drawscope.Stroke(st))
+                drawRect(c, androidx.compose.ui.geometry.Offset(w * 0.36f, w * 0.36f), androidx.compose.ui.geometry.Size(w * 0.28f, w * 0.28f), style = androidx.compose.ui.graphics.drawscope.Stroke(st))
+                for (t in listOf(0.32f, 0.5f, 0.68f)) {
+                    drawLine(c, androidx.compose.ui.geometry.Offset(w * t, w * 0.08f), androidx.compose.ui.geometry.Offset(w * t, w * 0.18f), st)
+                    drawLine(c, androidx.compose.ui.geometry.Offset(w * t, w * 0.82f), androidx.compose.ui.geometry.Offset(w * t, w * 0.92f), st)
+                    drawLine(c, androidx.compose.ui.geometry.Offset(w * 0.08f, w * t), androidx.compose.ui.geometry.Offset(w * 0.18f, w * t), st)
+                    drawLine(c, androidx.compose.ui.geometry.Offset(w * 0.82f, w * t), androidx.compose.ui.geometry.Offset(w * 0.92f, w * t), st)
+                }
+            }
+            "tools" -> {
+                drawLine(c, androidx.compose.ui.geometry.Offset(w * 0.22f, w * 0.78f), androidx.compose.ui.geometry.Offset(w * 0.62f, w * 0.38f), st * 1.6f)
+                drawArc(c, 0f, 270f, false, androidx.compose.ui.geometry.Offset(w * 0.52f, w * 0.12f), androidx.compose.ui.geometry.Size(w * 0.34f, w * 0.34f), style = androidx.compose.ui.graphics.drawscope.Stroke(st))
+            }
+            "memory" -> {
+                drawRoundRect(c, androidx.compose.ui.geometry.Offset(w * 0.16f, w * 0.14f), androidx.compose.ui.geometry.Size(w * 0.68f, w * 0.72f), androidx.compose.ui.geometry.CornerRadius(w * 0.14f), style = androidx.compose.ui.graphics.drawscope.Stroke(st))
+                drawLine(c, androidx.compose.ui.geometry.Offset(w * 0.32f, w * 0.38f), androidx.compose.ui.geometry.Offset(w * 0.68f, w * 0.38f), st)
+                drawLine(c, androidx.compose.ui.geometry.Offset(w * 0.32f, w * 0.56f), androidx.compose.ui.geometry.Offset(w * 0.62f, w * 0.56f), st)
+            }
+            "perf" -> {
+                drawArc(c, 190f, 160f, false, androidx.compose.ui.geometry.Offset(w * 0.15f, w * 0.25f), androidx.compose.ui.geometry.Size(w * 0.7f, w * 0.7f), style = androidx.compose.ui.graphics.drawscope.Stroke(st))
+                drawLine(c, androidx.compose.ui.geometry.Offset(w * 0.5f, w * 0.58f), androidx.compose.ui.geometry.Offset(w * 0.68f, w * 0.34f), st)
+            }
+            "log" -> {
+                drawRoundRect(c, androidx.compose.ui.geometry.Offset(w * 0.2f, w * 0.1f), androidx.compose.ui.geometry.Size(w * 0.6f, w * 0.8f), androidx.compose.ui.geometry.CornerRadius(w * 0.1f), style = androidx.compose.ui.graphics.drawscope.Stroke(st))
+                drawLine(c, androidx.compose.ui.geometry.Offset(w * 0.34f, w * 0.36f), androidx.compose.ui.geometry.Offset(w * 0.66f, w * 0.36f), st)
+                drawLine(c, androidx.compose.ui.geometry.Offset(w * 0.34f, w * 0.52f), androidx.compose.ui.geometry.Offset(w * 0.66f, w * 0.52f), st)
+                drawLine(c, androidx.compose.ui.geometry.Offset(w * 0.34f, w * 0.68f), androidx.compose.ui.geometry.Offset(w * 0.56f, w * 0.68f), st)
+            }
+            else -> {
+                drawCircle(c, w * 0.2f, androidx.compose.ui.geometry.Offset(w * 0.5f, w * 0.5f), style = androidx.compose.ui.graphics.drawscope.Stroke(st))
+                drawLine(c, androidx.compose.ui.geometry.Offset(w * 0.5f, w * 0.42f), androidx.compose.ui.geometry.Offset(w * 0.5f, w * 0.54f), st)
+                drawCircle(c, w * 0.035f, androidx.compose.ui.geometry.Offset(w * 0.5f, w * 0.66f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeRow(title: String, value: String, icon: String, index: String = "", onClick: () -> Unit) {
+    val env = LocalEnv.current
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val bg by animateColorAsState(if (pressed) Chip else Color.Transparent, tween(100, easing = SnapEasing), label = "homeRowBg")
+    val bar by animateFloatAsState(if (pressed) 1f else 0f, tween(200, easing = SnapEasing), label = "homeRowBar")
+    EfReveal(index = index.toIntOrNull() ?: 0, modifier = Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = if (env.compact) 38.dp else 48.dp).testTag(Tags.row(title)).background(bg)
+                .drawBehind { if (bar > 0f) drawRect(Signal, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * bar)) }
+                .graphicsLayer { translationX = if (pressed) 6.dp.toPx() else 0f }
+                .clickable(interactionSource = source, indication = null) { onClick() }
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (index.isNotBlank()) {
+                Text(index, style = NumStyle, modifier = Modifier.width(24.dp))
+            }
+            HomeGlyph(icon)
+            Spacer(Modifier.width(10.dp))
+            Text(title, style = BodyStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (value.isNotBlank()) Text(value, style = MetaStyle, maxLines = 1)
+            Spacer(Modifier.width(6.dp))
+            Text("›", fontSize = 16.sp, color = Dim)
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Rule))
+    }
+    }
+}
+
+/** 设置页的一次通电展开：大屏从上到下 clip + 淡入，手表只做短淡入。无逐行错开、无整页滑动。 */
+@Composable
+private fun SettingsPageEnter(compact: Boolean, content: @Composable () -> Unit) {
+    val motion = LocalMotion.current
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val progress by animateFloatAsState(
+        if (shown) 1f else 0f,
+        tween(if (!motion.enabled) 0 else if (compact) 200 else 420, easing = if (compact) SnapEasing else MechEasing),
+        label = "settingsPageEnter",
+    )
+    val shiftStart = with(LocalDensity.current) { 6.dp.toPx() }
+    val compactShift by animateFloatAsState(
+        if (shown) 0f else shiftStart,
+        tween(if (!motion.enabled) 0 else 220, easing = SnapEasing),
+        label = "settingsPageShift",
+    )
+    Box(
+        Modifier.fillMaxSize()
+            .graphicsLayer {
+                alpha = if (compact) progress else 1f
+                translationY = if (compact) compactShift else 0f
+            }
+            .drawWithContent {
+                if (compact || progress >= 0.999f) {
+                    drawContent()
+                } else {
+                    val edge = size.height * progress
+                    clipRect(right = size.width, bottom = edge) { this@drawWithContent.drawContent() }
+                    // 通电展开的“运行边线”：浅色墨线、深色黄线，跟随裁剪边缘下落。
+                    if (progress > 0.02f) {
+                        drawRect(
+                            color = Trace,
+                            topLeft = androidx.compose.ui.geometry.Offset(0f, (edge - 3.dp.toPx()).coerceAtLeast(0f)),
+                            size = androidx.compose.ui.geometry.Size(size.width, 3.dp.toPx()),
+                        )
+                    }
+                }
+            },
+    ) { content() }
+}
+
+@Composable
+internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPage) -> Unit, onBack: () -> Unit, onReplayGuide: () -> Unit) {
+    val env = LocalEnv.current
+    val sctx = LocalContext.current
+    var exportState by remember { mutableStateOf("未导出") }
+    var confirmExport by remember { mutableStateOf(false) }
+    var exportedPath by remember { mutableStateOf<String?>(null) }
+    val exportScope = rememberCoroutineScope()
+    val clip = LocalClipboardManager.current
+    val needPerm = Build.VERSION.SDK_INT < 29 &&
+        ContextCompat.checkSelfPermission(sctx, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+    val doExport: () -> Unit = {
+        exportScope.launch(Dispatchers.IO) {
+            val path = runCatching { Logx.export(sctx) }.getOrNull()
+            withContext(Dispatchers.Main) {
+                exportState = path?.substringAfterLast('/')?.take(18) ?: "失败"
+                Logx.log("export", "path=" + (path ?: "FAILED"))
+                exportedPath = path ?: ""
+                Toast.makeText(sctx, path?.let { "已导出：" + it } ?: "导出失败", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) doExport() else Toast.makeText(sctx, "未授权，导出到应用目录", Toast.LENGTH_SHORT).show()
+    }
+    val onExport: () -> Unit = { confirmExport = true }
+    exportedPath?.let { path ->
+        AppDialog(
+            onDismiss = { exportedPath = null },
+            title = if (path.isNotBlank()) "日志已导出" else "导出失败",
+            text = if (path.isNotBlank()) path else "没有生成日志文件",
+        ) { close, cancel ->
+            if (path.isNotBlank()) MiniAction("复制路径", Blue) {
+                close {
+                    clip.setText(AnnotatedString(path))
+                    Toast.makeText(sctx, "已复制路径", Toast.LENGTH_SHORT).show()
+                    exportedPath = null
+                }
+            }
+            MiniAction("关闭", Dim) { cancel() }
+        }
+    }
+    if (confirmExport) {
+        AppDialog(
+            onDismiss = { confirmExport = false },
+            title = "导出日志？",
+            text = "会写一个 .log 文件到 Download/DSH-Lite/logs/，里面含版本与设备信息。",
+        ) { close, cancel ->
+            MiniAction("导出", Blue) {
+                close {
+                    confirmExport = false
+                    if (needPerm) permLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE) else doExport()
+                }
+            }
+            MiniAction("取消", Dim) { cancel() }
+        }
+    }
+    BackHandler { onBack() }
+    val motion = LocalMotion.current
+    // 每个设置页独立保存自己的滚动位置：进子页从顶部开始，返回首页恢复原位置。
+    val scrollStates = remember { mutableMapOf<SettingsPage, ScrollState>() }
+    PageScaffold(
+        title = when (page) {
+            SettingsPage.Home -> "设置"
+            SettingsPage.Model -> "模型与接口"
+            SettingsPage.ChatOpt -> "对话选项"
+            SettingsPage.Voice -> "语音"
+            SettingsPage.Display -> "显示"
+            SettingsPage.Account -> "DeepSeek 账号"
+            SettingsPage.Tools -> "可用工具"
+            SettingsPage.Advanced -> "高级工具与调试"
+            SettingsPage.Perf -> "性能"
+            SettingsPage.Usage -> "用量"
+            SettingsPage.Memory -> "记忆"
+            SettingsPage.About -> "关于"
+        },
+        onBack = onBack,
+        meta = "v" + BuildConfig.VERSION_NAME,
+    ) {
+        AnimatedContent(
+            targetState = page,
+            transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
+            label = "settingsPage",
+            modifier = Modifier.fillMaxSize().testTag(Tags.SETTINGS_ROOT),
+        ) { curPage ->
+            val scroll = scrollStates.getOrPut(curPage) { ScrollState(0) }
+            SettingsPageEnter(compact = env.compact) {
+            Column(Modifier.fillMaxSize().background(Paper).verticalScroll(scroll)) {
+            when (curPage) {
+                SettingsPage.Home -> {
+                    HomeSection("对话", 4)
+                    HomeRow("模型", prefs.effectiveModel(), "model", "01") { onPage(SettingsPage.Model) }
+                    HomeRow("对话选项", "", "chat", "02") { onPage(SettingsPage.ChatOpt) }
+                    HomeRow("显示", listOf("标准", "小", "大", "特大")[prefs.fontScale.coerceIn(0, 3)], "display", "03") { onPage(SettingsPage.Display) }
+                    HomeRow("语音", if (prefs.readAloud) "开" else "关", "voice", "04") { onPage(SettingsPage.Voice) }
+                    HomeSection("扩展", 3)
+                    HomeRow("可用工具", if (prefs.localTools) "开" else "关", "tools", "05") { onPage(SettingsPage.Tools) }
+                    HomeRow("记忆", if (prefs.memoryPlugin) "开" else "关", "memory", "06") { onPage(SettingsPage.Memory) }
+                    HomeRow("性能", "", "perf", "07") { onPage(SettingsPage.Perf) }
+                    HomeSection("系统", 2)
+                    HomeRow("导出日志", "", "log", "08") { onExport() }
+                    HomeRow("关于", BuildConfig.VERSION_NAME, "info", "09") { onPage(SettingsPage.About) }
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("工具 " + ToolAccess.mountedTools(prefs).size, style = MetaStyle)
+                        Text(" ｜ ", style = MetaStyle)
+                        Text("会话 " + Store.sessions.size, style = MetaStyle)
+                        Spacer(Modifier.weight(1f))
+                        Text("v" + BuildConfig.VERSION_NAME, style = NumStyle.copy(color = Dim))
+                    }
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(6.dp).efHatch(Ink.copy(alpha = 0.16f)))
+                }
+                SettingsPage.Model -> {
+                    // 保存后留在本页并提示，不再直接弹回对话页
+                    ModelFields(prefs)
+                }
+                SettingsPage.ChatOpt -> {
+                    var prompt by remember { mutableStateOf(prefs.systemPrompt) }
+                    OutlinedTextField(value = prompt, onValueChange = { prompt = it; prefs.systemPrompt = it },
+                        label = { Text("系统提示词", style = LabelStyle) }, maxLines = 3,
+                        shape = R, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(10.dp))
+                    Text("思考过程", style = LabelStyle)
+                    Spacer(Modifier.height(6.dp))
+                    SegRow(listOf("false" to "默认收起", "true" to "默认展开"), prefs.thinkExpanded.toString()) { prefs.thinkExpanded = it.toBoolean() }
+                    Spacer(Modifier.height(8.dp))
+                    if (prefs.provider == "deepseek") {
+                        ToggleRow("联网搜索", prefs.webSearch) { prefs.webSearch = it }
+                    } else {
+                        Text("联网搜索仅 DeepSeek 支持", style = SmallStyle)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text("回答语言", style = LabelStyle)
+                    Spacer(Modifier.height(6.dp))
+                    SegRow(listOf("auto" to "跟随系统", "zh" to "中文", "en" to "English"), prefs.lang) { prefs.lang = it }
+                    GenerationFields(prefs)
+                }
+                SettingsPage.Display -> {
+                    Column(Modifier.fillMaxWidth().clip(R).background(Card).border(1.dp, Hairline, R).padding(10.dp)) {
+                        Text("// PREVIEW", style = EyebrowStyle.copy(fontSize = 9.sp))
+                        Spacer(Modifier.height(3.dp))
+                        Text("示例消息：看看字号和行距是否舒服。", style = BodyStyle, lineHeight = 19.sp)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text("主题", style = LabelStyle)
+                    Spacer(Modifier.height(6.dp))
+                    SegRow(listOf("auto" to "跟随系统", "light" to "浅色", "dark" to "深色"), prefs.theme) { prefs.theme = it }
+                    Spacer(Modifier.height(10.dp))
+                    Text("字号", style = LabelStyle)
+                    Spacer(Modifier.height(6.dp))
+                    SegRow(listOf("1" to "小", "0" to "标准", "2" to "大", "3" to "特大"), prefs.fontScale.coerceIn(0, 3).toString()) { prefs.fontScale = it.toInt() }
+                    Spacer(Modifier.height(10.dp))
+                    Text("消息密度", style = LabelStyle)
+                    Spacer(Modifier.height(6.dp))
+                    SegRow(listOf("comfortable" to "宽松", "standard" to "标准", "compact" to "紧凑"), prefs.density) { prefs.density = it }
+                    Spacer(Modifier.height(8.dp))
+                    ToggleRow("显示回答时间", prefs.showAssistantTime) { prefs.showAssistantTime = it }
+                    ToggleRow("精简动效", !prefs.animations) { prefs.animations = !it }
+                    ToggleRow("聊天时保持常亮", prefs.keepScreenOn) { prefs.keepScreenOn = it }
+                }
+                SettingsPage.Account -> {
+                    AccountPage(prefs)
+                }
+                SettingsPage.Tools -> {
+                    ToolSection(prefs) { onPage(SettingsPage.Advanced) }
+                }
+                SettingsPage.Advanced -> {
+                    AdvancedToolsSection(prefs)
+                }
+                SettingsPage.Memory -> {
+                    MemoryPluginSection(prefs)
+                }
+                SettingsPage.Perf -> {
+                    Text("流式刷新间隔 " + prefs.streamIntervalMs + " ms", style = LabelStyle)
+                    LiteSlider(prefs.streamIntervalMs.toFloat(), 32f..200f) { prefs.streamIntervalMs = it.toInt() }
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("上下文上限", style = LabelStyle)
+                            Text("直接交给 API，不再拆成 16k / 32k / 64k", style = MetaStyle)
+                        }
+                        Text("1M", style = NumStyle.copy(color = Ink, fontSize = 16.sp))
+                    }
+
+                }
+                SettingsPage.Voice -> {
+                    ToggleRow("回答后自动朗读", prefs.readAloud) { prefs.readAloud = it }
+                    Spacer(Modifier.height(10.dp))
+                    Text("语速 " + String.format(java.util.Locale.US, "%.1f", prefs.ttsRate), style = LabelStyle)
+                    LiteSlider(prefs.ttsRate, 0.5f..2f) { prefs.ttsRate = it }
+                    Text("音调 " + String.format(java.util.Locale.US, "%.1f", prefs.ttsPitch), style = LabelStyle)
+                    LiteSlider(prefs.ttsPitch, 0.5f..2f) { prefs.ttsPitch = it }
+                }
+                SettingsPage.Usage -> {
+                    UsageSection(prefs)
+                }
+                SettingsPage.About -> {
+                    Text("// DSH LITE", style = EyebrowStyle.copy(fontSize = 10.sp))
+                    Spacer(Modifier.height(2.dp))
+                    Text("DSH LITE " + BuildConfig.VERSION_NAME, style = DisplayStyle.copy(fontSize = 26.sp))
+                    Spacer(Modifier.height(12.dp))
+                    Text("更新说明", style = LabelStyle)
+                    Spacer(Modifier.height(4.dp))
+                    Text("3.7.0\n· 上下文固定 1M，移除 16k/32k/64k 选项\n· 非聊天页继续补：设置行逐行亮起恢复；会话页头眉标；上下文 24 段真实使用条\n· 欢迎页高亮条擦入、三色条扫过；对话框通电裁剪；主要按钮轻触感；按压擦入更明显\n\n3.6.0\n· 导出前二次确认（抽屉/会话列表/快捷命令）；导出结果可复制路径\n· 聊天输入区重做：MESSAGE 标识、实时字数、黄色状态块、细线；统一对话框斜线纹头、标题细线和右对齐操作\n· 设置进场通电展开加跟进运行线；欢迎页三色条扫过；按压擦入增强；行黄条 4dp\n\n3.5.0\n· 会话导出：抽屉新增“导出”入口；同时生成完整 Markdown 与排障 JSON（时间、模型、思考、工具参数/结果、用量、附件名），写入 Download/DSH-Lite/exports/，可复制路径\n· 设置页进场：整页无滑动、无逐行，只做一次内容通电展开（大屏）；手表短淡入；根页面切换直接切换\n· 非聊天页补工业元素：设置页头显示真实版本字段，分组标题带条目数与斜线纹带，会话行改为 No./日期/消息数记录行；会话页头显示会话总数\n\n3.4.0\n· 手表：整机 dp/字号整体收紧，隐藏系统状态/导航栏；聊天顶栏、输入栏、设置栏、抽屉、置底按钮按手表重排\n· 抽屉去上下留白与头尾占位，内容贴满高度；设置首页逐行动画只在非手表使用\n· 换页：手表直接切换，大屏只在短距离滑动；删除整屏斜切快门和双重运动\n· 统一拉丁/数字字体为 Saira，中文回退系统字体；收紧行高；按压出现黄色擦入与行左侧色条\n· 首屏入场、忙碌扫描、数字落定保留于大屏，手表减少重动效\n\n3.3.0\n· 宣传片动效：按压黄色擦入、单层斜切快门换页、首屏入场、处理中扫描条、置底按钮进退、设置逐行亮起、用量数字落定\n· 流式期间联网搜索以工具卡实时出现；历史消息时间由系统提示提供\n· 仍修复置底/跟随、READY 区域清理、会话空白占位、工具卡点击范围\n\n3.2.2\n· 流式输出时逐字强制贴底；移除 READY 左侧等高线装饰\n\n3.2.1\n· 修复置底/自动跟随：流式输出与忙碌条高度变化时持续贴底，移除消息入场动画；置底按钮立即到底\n· 思考链/工具卡只有标题栏可展开，点内容不再误折叠；联网搜索以工具卡展示（服务端工具记录）\n· 空白新对话切走即删、发首条消息才保留；删除 READY 上方斜线图案；输入栏按钮缩小并补按压反馈\n· 系统提示告知模型联网搜索服务端工具；不要猜测历史消息时间；移除页面双重转场\n\n3.2.0\n· 侧边栏打开改为右半屏从左往右滑，去掉边缘滑动和右往左关闭；抽屉改深色编号导航，当前项黄块\n· 联网搜索改用官方 deepseek_web_search；开启搜索时实际请求使用 deepseek-flash\n· 聊天顶栏当前区黄块、空状态斜线纹/等高线、欢迎页实心+空心字标、设置记录行编号；Flash/Pro 文案去快强和点\n· 新消息、忙碌条、发送/停止按钮、输入框聚焦、按钮/记录行按压反馈、页面斜切快门、空状态入场等动效补齐\n\n3.1.0\n· 移除顶部三色条；收窄模型名点击区域；中文统一系统字体，Saira 只留给英文眉标/模型名/数字\n· 思考、工具和可用工具「详情」改为机械展开收起；消息 ⋯ 菜单改为贴在按钮旁的锚点弹出；模型选择去掉勾\n· 显示页新增主题（跟随系统/浅色/深色）、字号（小/标准/大/特大）、消息密度（宽松/标准/紧凑）\n\n3.0.0\n· 终末地风格 UI：纸/墨底、单一荧光黄、切角与直角、Saira 字体、机械动效、自动明暗\n· 聊天 / 抽屉 / 设置全部页面改版；移除旧项目入口；对话框加入退场动画\n\n2.9.1\n· 网络首包失败自动重试一次；语音滑条改为固定尺寸 thumb，按住不再变扁\n\n2.9.0\n· 单一蓝色强调、设置页图标分组、显示页预览；补上若干选中 / 弹窗 / 折叠动画", style = MetaStyle, lineHeight = 15.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Text("界面字体 Saira 由 SIL Open Font License 1.1 授权，许可证已包含在应用内。", style = SmallStyle)
+                    Spacer(Modifier.height(8.dp))
+                    MiniAction("重看欢迎引导", Dim) { onReplayGuide() }
+                }
+            }
+            }
+            }
+        }
+    }
+}
+
+/** 内置记忆插件：不是工具，不需要模型调用。 */
+@Composable
+internal fun MemoryPluginSection(prefs: Prefs) {
+    val ctx = LocalContext.current
+    var rev by remember { mutableIntStateOf(0) }
+    val facts = remember(rev) { MemoryPlugin.all(ctx) }
+    ToggleRow("启用记忆插件", prefs.memoryPlugin) { prefs.memoryPlugin = it }
+    Text("说“记住……”会自动保存；之后对话自动带入，不需要模型调用工具。", style = SmallStyle,
+        modifier = Modifier.padding(vertical = 6.dp))
+    if (facts.isEmpty()) {
+        Text("还没有记忆", style = MetaStyle)
+    } else {
+        facts.forEachIndexed { index, fact ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(R).background(Card)
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text(fact, fontSize = 12.sp, color = Ink, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f))
+                Text("删除", fontSize = 11.sp, color = DangerColor,
+                    modifier = Modifier.clickable { MemoryPlugin.remove(ctx, index); rev++ }.padding(6.dp))
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        MiniAction("清空全部记忆", DangerColor) { MemoryPlugin.clear(ctx); rev++ }
+    }
+}
+
+/** 用量按会话区分：默认当前会话，可点选其它会话；全部会话合计单独标注。 */
+@Composable
+internal fun UsageSection(prefs: Prefs) {
+    Store.revision
+    var selectedId by remember { mutableStateOf(Store.currentId) }
+    val selected = Store.sessions.firstOrNull { it.id == selectedId } ?: Store.current()
+    var picker by remember { mutableStateOf(false) }
+    if (picker) {
+        AppDialog(onDismiss = { picker = false }, title = "选择会话", text = "") { close, _ ->
+            Column(Modifier.fillMaxWidth().heightIn(max = 170.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Store.ordered().forEach { s ->
+                    DialogOption(s.title, if (s.id == selected.id) Blue else Ink) {
+                        close {
+                            selectedId = s.id
+                            picker = false
+                        }
+                    }
+                }
+            }
+        }
+    }
+    SettingRow("当前会话", selected.title) { picker = true }
+    Spacer(Modifier.height(6.dp))
+    val st = Usage.stats(selected)
+    val contextTokens = com.dshlite.runtime.ContextManager.estimateTokens(selected.messages)
+    val contextRatio = (contextTokens.toFloat() / prefs.contextLimit.coerceAtLeast(1)).coerceIn(0f, 1f)
+    val contextBlocks = if (contextTokens > 0) maxOf(1, kotlin.math.round(contextRatio * 24f).toInt()) else 0
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(if (st.hasRealUsage) "真实用量" else "估算用量", style = LabelStyle)
+            Spacer(Modifier.height(2.dp))
+            if (LocalEnv.current.compact) Text(st.estTokens.toString(), style = DisplayStyle)
+            else EfScrambleNumber(st.estTokens.toLong(), style = DisplayStyle)
+            Text("tokens", style = MetaStyle)
+        }
+        Column(horizontalAlignment = Alignment.End) {
+            Text(if (st.hasRealUsage) "真实费用" else "估算费用", style = LabelStyle)
+            Spacer(Modifier.height(2.dp))
+            Text(String.format(Locale.US, "¥%.4f", st.estCostYuan), style = DisplayStyle.copy(fontSize = 22.sp))
+        }
+    }
+    Text("上下文使用", style = LabelStyle, modifier = Modifier.padding(horizontal = 4.dp))
+    Spacer(Modifier.height(4.dp))
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        repeat(24) { i ->
+            Box(Modifier.weight(1f).height(8.dp).background(if (i < contextBlocks) Signal else Chip))
+        }
+    }
+    Text(
+        com.dshlite.runtime.ContextManager.estimateTokens(selected.messages).toString() + " / " + prefs.contextLimit,
+        style = MetaStyle,
+        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+    )
+    StatRow("数据来源", if (st.hasRealUsage) "接口真实用量" else "本地估算")
+    if (st.hasRealUsage) StatRow("输入 / 输出", st.inputTokens.toString() + " / " + st.outputTokens.toString())
+    StatRow("token", st.estTokens.toString())
+    StatRow("费用", String.format(Locale.US, "¥%.4f", st.estCostYuan))
+    StatRow("上下文", com.dshlite.runtime.ContextManager.estimateTokens(selected.messages).toString() + " / " + prefs.contextLimit)
+    Spacer(Modifier.height(8.dp))
+    Text("全部会话合计", style = LabelStyle)
+    val all = Usage.stats(Store.sessions)
+    StatRow("会话 / 消息", all.sessions.toString() + " / " + all.messages.toString())
+    StatRow(if (all.hasRealUsage) "token" else "估算 token", all.estTokens.toString())
+    StatRow("费用", String.format(Locale.US, "¥%.4f", all.estCostYuan))
+    val cal = java.util.Calendar.getInstance()
+    cal.set(java.util.Calendar.HOUR_OF_DAY, 0); cal.set(java.util.Calendar.MINUTE, 0)
+    cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0)
+    val dayStart = cal.timeInMillis
+    cal.set(java.util.Calendar.DAY_OF_MONTH, 1)
+    val monthStart = cal.timeInMillis
+    val daily = Usage.costSince(Store.sessions, dayStart)
+    val monthly = Usage.costSince(Store.sessions, monthStart)
+    StatRow("今日费用", String.format(Locale.US, "¥%.4f", daily))
+    StatRow("本月费用", String.format(Locale.US, "¥%.4f", monthly))
+    Spacer(Modifier.height(6.dp))
+    Text("每日预算", style = LabelStyle)
+    val presets = listOf(0f to "不限", 5f to "¥5", 10f to "¥10", 20f to "¥20")
+    val dailySel = presets.minByOrNull { kotlin.math.abs(it.first - prefs.dailyBudgetYuan) }?.first ?: 0f
+    SegRow(presets.map { it.first.toString() to it.second }, dailySel.toString()) {
+        prefs.dailyBudgetYuan = it.toFloat()
+    }
+    Spacer(Modifier.height(4.dp))
+    Text("每月预算", style = LabelStyle)
+    val monthlySel = presets.minByOrNull { kotlin.math.abs(it.first - prefs.monthlyBudgetYuan) }?.first ?: 0f
+    SegRow(presets.map { it.first.toString() to it.second }, monthlySel.toString()) {
+        prefs.monthlyBudgetYuan = it.toFloat()
+    }
+    if (prefs.dailyBudgetYuan > 0f && daily > prefs.dailyBudgetYuan) {
+        Text("今日已超过预算", style = SmallStyle.copy(color = DangerColor))
+    }
+    if (prefs.monthlyBudgetYuan > 0f && monthly > prefs.monthlyBudgetYuan) {
+        Text("本月已超过预算", style = SmallStyle.copy(color = DangerColor))
+    }
+}
+
+@Composable
+internal fun SettingRow(title: String, value: String, onClick: () -> Unit) {
+    val env = LocalEnv.current
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val bg by animateColorAsState(if (pressed) Chip else Color.Transparent, tween(100, easing = SnapEasing), label = "settingRowBg")
+    val bar by animateFloatAsState(if (pressed) 1f else 0f, tween(200, easing = SnapEasing), label = "settingRowBar")
+    Column(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = if (env.compact) 38.dp else 48.dp).testTag(Tags.row(title)).background(bg)
+                .drawBehind { if (bar > 0f) drawRect(Signal, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * bar)) }
+                .graphicsLayer { translationX = if (pressed) 6.dp.toPx() else 0f }
+                .clickable(interactionSource = source, indication = null) { onClick() }.padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, style = BodyStyle.copy(lineHeight = if (env.compact) 18.sp else 27.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (value.isNotBlank()) {
+                Text(value, style = MetaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 6.dp))
+            }
+            Text("›", fontSize = 15.sp, color = Dim)
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Rule))
+    }
+}
+
+@Composable
+internal fun SectionHeader(text: String) {
+    Text(text, style = TitleStyle.copy(fontSize = 16.sp),
+        modifier = Modifier.testTag(Tags.header(text)).padding(start = 4.dp, top = 18.dp, bottom = 6.dp))
+}
+
+/** 统一的分段选择：三列内一行，超过三项用两列大按钮，避免扁。 */
+
+@Composable
+private fun LiteSlider(value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
+    var widthPx by remember { mutableStateOf(1f) }
+    fun update(x: Float) {
+        val f = (x / widthPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
+        onChange(range.start + f * (range.endInclusive - range.start))
+    }
+    Box(
+        Modifier.fillMaxWidth().height(48.dp)
+            .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
+            .pointerInput(range) { detectTapGestures { update(it.x) } }
+            .pointerInput(range) { detectHorizontalDragGestures { change, _ -> change.consume(); update(change.position.x) } },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(24.dp)) {
+            val frac = ((value - range.start) / (range.endInclusive - range.start)).coerceIn(0f, 1f)
+            val cy = size.height / 2f
+            drawRect(Chip, androidx.compose.ui.geometry.Offset(0f, cy - 2.dp.toPx()), androidx.compose.ui.geometry.Size(size.width, 4.dp.toPx()))
+            drawRect(Signal, androidx.compose.ui.geometry.Offset(0f, cy - 2.dp.toPx()), androidx.compose.ui.geometry.Size(size.width * frac, 4.dp.toPx()))
+            val tw = 6.dp.toPx(); val th = 20.dp.toPx()
+            val left = (size.width * frac - tw / 2f).coerceIn(0f, size.width - tw)
+            drawRect(Ink, androidx.compose.ui.geometry.Offset(left, cy - th / 2f), androidx.compose.ui.geometry.Size(tw, th))
+        }
+    }
+}
+
+@Composable
+internal fun SegRow(options: List<Pair<String, String>>, selected: String, onPick: (String) -> Unit) {
+    val env = LocalEnv.current
+    @Composable
+    fun chip(id: String, label: String, modifier: Modifier) {
+        val sel = id == selected
+        val bg by animateColorAsState(if (sel) Ink else Chip, tween(280, easing = MechEasing), label = "segBg")
+        val fg by animateColorAsState(if (sel) Paper else Ink, tween(280, easing = MechEasing), label = "segFg")
+        Box(
+            modifier.heightIn(min = 48.dp).clip(CutSmall).background(bg)
+                .clickable { onPick(id) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(label, style = TextStyle(fontSize = if (env.compact) 12.sp else 13.sp, color = fg, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal),
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 8.dp))
+        }
+    }
+    if (options.size > 3) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            options.chunked(2).forEach { pair ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    pair.forEach { (id, label) -> chip(id, label, Modifier.weight(1f)) }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                }
+            }
+        }
+    } else {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            options.forEach { (id, label) -> chip(id, label, Modifier.weight(1f)) }
+        }
+    }
+}
+
+@Composable
+internal fun ToggleRow(title: String, value: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    val env = LocalEnv.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = BodyStyle.copy(fontSize = if (env.compact) 14.sp else 16.sp, color = if (enabled) Ink else Dim), modifier = Modifier.weight(1f))
+        EfSwitch(checked = value, onCheckedChange = onChange, enabled = enabled)
+    }
+}
+
+@Composable
+internal fun StatRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 38.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 13.sp, color = Dim, modifier = Modifier.weight(1f))
+        Text(value, fontSize = 13.sp, color = Ink)
+    }
+}
+
+/** 工具分组行：点标题展开单工具权限，右侧 Switch 控制整组是否发给模型。 */
+@Composable
+internal fun ToolGroupRow(prefs: Prefs, id: String, title: String, enabled: Boolean, onToggle: (Boolean) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val motion = LocalMotion.current
+    val tools = com.dshlite.net.LocalTools.GROUP_OF.filterValues { it == id }.keys.toList()
+    val risky = id in setOf("write", "device", "exec", "watch")
+    Column(Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(R).background(Card, R).border(1.dp, Hairline, R)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 38.dp)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title + " · " + tools.size + "个" + if (risky) " · 高风险" else "",
+                fontSize = 13.sp, color = if (enabled) (if (risky) WarnColor else Ink) else Dim,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            MiniAction(if (expanded) "收起" else "详情", Dim, small = true) { expanded = !expanded }
+            EfSwitch(checked = prefs.groupOn(id), onCheckedChange = onToggle, enabled = enabled)
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(tween(if (motion.enabled) 180 else 0, easing = MechEasing)) +
+                fadeIn(tween(if (motion.enabled) 120 else 0, easing = MechEasing)),
+            exit = shrinkVertically(tween(if (motion.enabled) 140 else 0, easing = MechEasing)) +
+                fadeOut(tween(if (motion.enabled) 100 else 0, easing = MechEasing)),
+        ) {
+            Column {
+            tools.forEach { tool ->
+                val policy = prefs.policyOf(tool)
+                val label = when (policy) {
+                    "allow" -> "允许"
+                    "ask" -> "询问"
+                    else -> "禁止"
+                }
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 34.dp)
+                        .padding(start = 20.dp, end = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(tool, fontSize = 11.sp, color = Dim, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    Box(
+                        Modifier.clip(R).background(CardHi)
+                            .clickable {
+                                val next = when (policy) {
+                                    "allow" -> "ask"
+                                    "ask" -> "deny"
+                                    else -> "allow"
+                                }
+                                prefs.setToolPolicy(tool, next)
+                                Logx.log("tools", "policy " + tool + "=" + next)
+                            }
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(label + " ▾", fontSize = 11.sp, color = Blue) }
+                }
+            }
+            }
+        }
+    }
+}
+
+/** 可用工具页：只保留发送哪些工具、分组与调用策略；实验功能移到独立子页。 */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun ToolSection(prefs: Prefs, onAdvanced: () -> Unit) {
+    val ctx = LocalContext.current
+    ToggleRow("启用本地工具", prefs.localTools) {
+        prefs.localTools = it
+        Logx.log("tools", "localTools=" + prefs.localTools)
+    }
+    Spacer(Modifier.height(2.dp))
+    ToggleRow("允许操作手机（读屏 / 点击 / shell）", prefs.androidOps) { on ->
+        if (on) ToolAccess.enablePhone(prefs) else ToolAccess.disablePhone(prefs)
+        Logx.log("tools", "androidOps=" + prefs.androidOps + " groups=" + prefs.toolGroups)
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            if (OpsService.ready) "无障碍已连接" else "无障碍未授权",
+            style = SmallStyle.copy(color = if (OpsService.ready) OkColor else Dim),
+            modifier = Modifier.weight(1f),
+        )
+        MiniAction(if (OpsService.ready) "已授权" else "去授权", Blue) {
+            runCatching {
+                ctx.startActivity(
+                    android.content.Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }.onFailure { Toast.makeText(ctx, "打不开无障碍设置", Toast.LENGTH_SHORT).show() }
+        }
+    }
+    Spacer(Modifier.height(4.dp))
+    Text(
+        ToolAccess.summary(prefs),
+        style = SmallStyle.copy(color = if (ToolAccess.useTools(prefs)) Blue else Dim),
+    )
+    val mounted = ToolAccess.mountedTools(prefs)
+    val shownGroups = ToolAccess.effectiveGroups(prefs)
+    val groupNames = com.dshlite.net.LocalTools.GROUP_LABELS.filterKeys { it in shownGroups }.values.joinToString("、")
+    Text(
+        if (mounted.isEmpty()) "会发给模型：无"
+        else "会发给模型：${mounted.size} 个工具" + if (groupNames.isNotBlank()) "（" + groupNames + "）" else "",
+        style = MetaStyle, maxLines = 2, overflow = TextOverflow.Ellipsis,
+    )
+
+    SectionHeader("工具分组")
+    val writePerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val locPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    if ("diag" in prefs.toolGroups) {
+        val locOk = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (locOk) "定位已授权：WiFi SSID 可读" else "WiFi SSID 需要定位权限",
+                style = SmallStyle.copy(color = if (locOk) OkColor else Dim), modifier = Modifier.weight(1f))
+            if (!locOk) MiniAction("授权", Blue) { locPerm.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }
+        }
+    }
+    com.dshlite.net.LocalTools.GROUP_LABELS.forEach { (id, label) ->
+        if (id == "project") return@forEach
+        val usable = prefs.localTools && (id !in setOf("device", "exec") || prefs.androidOps)
+        ToolGroupRow(prefs, id, label, usable) { on ->
+            if (on && id == "write" && Build.VERSION.SDK_INT < 29 &&
+                ContextCompat.checkSelfPermission(ctx, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+            ) {
+                writePerm.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            }
+            prefs.setGroup(id, on)
+            Logx.log("tools", "group " + id + "=" + on)
+        }
+    }
+
+    Text("项目工作区工具只在项目会话里自动发送，普通聊天不会带上。", style = MetaStyle, maxLines = 2)
+    SectionHeader("调用策略")
+    SegRow(
+        listOf("ask" to "逐次确认", "auto" to "全自动", "deny" to "全部禁止"),
+        prefs.toolPolicyGlobal,
+    ) { prefs.toolPolicyGlobal = it; Logx.log("tools", "policy=" + it) }
+    if (prefs.toolPolicyGlobal == "auto") {
+        Text("全自动会跳过确认：写文件、屏幕操控、shell 会直接执行。", style = SmallStyle.copy(color = WarnColor),
+            modifier = Modifier.padding(top = 4.dp))
+    }
+    Spacer(Modifier.height(4.dp))
+    Text("最多调用轮数", style = LabelStyle)
+    Spacer(Modifier.height(4.dp))
+    SegRow(listOf("3" to "3", "5" to "5", "10" to "10"), prefs.toolMaxSteps.toString()) { prefs.toolMaxSteps = it.toInt() }
+    Spacer(Modifier.height(6.dp))
+    SettingRow("高级工具与调试", "进入") { onAdvanced() }
+    Spacer(Modifier.height(10.dp))
+}
+
+/** 历史调试功能单独成页，不再混在可用工具页里。 */
+@Composable
+private fun AdvancedGroup(title: String, content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    Text(title, style = LabelStyle)
+    Spacer(Modifier.height(4.dp))
+    Column(Modifier.fillMaxWidth().clip(R).background(Card).padding(10.dp), content = content)
+    Spacer(Modifier.height(10.dp))
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+internal fun AdvancedToolsSection(prefs: Prefs) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var preview by remember { mutableStateOf<String?>(null) }
+    var cmdOut by remember { mutableStateOf("") }
+    var pairStatus by remember { mutableStateOf(if (Pairing.running) "配对进行中" else "未启动") }
+    var buildStatus by remember { mutableStateOf("未触发") }
+    var owner by remember { mutableStateOf("") }
+    var repo by remember { mutableStateOf("") }
+    var token by remember { mutableStateOf("") }
+    val files = remember(Store.revision) { ToolKit.listFiles(ctx, 5) }
+
+    preview?.let { path ->
+        AppDialog(onDismiss = { preview = null }, title = java.io.File(path).name, text = "只读预览") { _, cancel ->
+            Column(Modifier.fillMaxWidth().heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
+                Text(ToolKit.preview(path), fontSize = 10.sp, color = Ink, lineHeight = 15.sp)
+            }
+            MiniAction("关闭", Blue) { cancel() }
+        }
+    }
+
+
+    var cloudOpen by remember { mutableStateOf(false) }
+
+    AdvancedGroup("本地文件 · 只读") {
+        if (files.isEmpty()) {
+            Text("Download/DSH-Lite 里还没有文件", style = MetaStyle)
+        }
+        files.forEachIndexed { i, f ->
+            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 36.dp).clickable { preview = f.path },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(f.name, fontSize = 12.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text((f.size / 1024).toString() + " KB", style = MetaStyle)
+            }
+        }
+    }
+
+    AdvancedGroup("只读命令") {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            ToolKit.COMMANDS.keys.forEach { label ->
+                MiniAction(label, Blue) { cmdOut = ToolKit.run(label) }
+            }
+        }
+        if (cmdOut.isNotBlank()) {
+            Text(cmdOut.take(600), fontSize = 10.sp, color = Ink, lineHeight = 15.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+    }
+
+    AdvancedGroup("局域网配对导入 Key") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MiniAction(if (Pairing.running) "停止配对" else "开始配对", Blue) {
+                if (Pairing.running) { Pairing.stop(); pairStatus = "已停止" }
+                else Pairing.start(
+                    onKey = { key -> android.os.Handler(android.os.Looper.getMainLooper()).post { prefs.apiKey = key; Logx.log("pair", "key 已从局域网导入") } },
+                    onStatus = { st -> android.os.Handler(android.os.Looper.getMainLooper()).post { pairStatus = st } },
+                )
+            }
+            Spacer(Modifier.size(8.dp))
+            Text(pairStatus, style = MetaStyle, maxLines = 2, modifier = Modifier.weight(1f))
+        }
+    }
+
+    Text("云端构建 · GitHub Actions", style = LabelStyle)
+    Spacer(Modifier.height(4.dp))
+    Column(Modifier.fillMaxWidth().clip(R).background(Card).animateContentSize(tween(240, easing = MechEasing)).padding(10.dp)) {
+        Row(
+            Modifier.fillMaxWidth().clickable { cloudOpen = !cloudOpen }.padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(if (cloudOpen) "收起" else "展开配置", fontSize = 12.sp, color = Ink, modifier = Modifier.weight(1f))
+            Text(if (cloudOpen) "▾" else "▸", fontSize = 12.sp, color = Dim)
+        }
+        if (cloudOpen) {
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(value = owner, onValueChange = { owner = it.trim() }, label = { Text("owner", style = MetaStyle) }, singleLine = true,
+                shape = R, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(value = repo, onValueChange = { repo = it.trim() }, label = { Text("repo", style = MetaStyle) }, singleLine = true,
+                shape = R, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(value = token, onValueChange = { token = it.trim() }, label = { Text("GitHub token", style = MetaStyle) }, singleLine = true,
+                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                shape = R, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MiniAction("触发构建", Blue) {
+                    buildStatus = "提交中…"
+                    scope.launch(Dispatchers.IO) {
+                        val r = CloudBuild.dispatch(owner, repo, token)
+                        withContext(Dispatchers.Main) { buildStatus = r }
+                    }
+                }
+                MiniAction("查询状态", Dim) {
+                    buildStatus = "查询中…"
+                    scope.launch(Dispatchers.IO) {
+                        val r = CloudBuild.status(owner, repo, token)
+                        withContext(Dispatchers.Main) { buildStatus = r }
+                    }
+                }
+            }
+            Text(buildStatus, style = MetaStyle, lineHeight = 14.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+    }
+    Spacer(Modifier.height(14.dp))
+}
+
+/** 贴底面板：由调用方画在当前页面的 Box 里，最外层要能 Align（BoxScope）。 */
+@Composable
+internal fun BoxScope.ModelSheet(prefs: Prefs, onClose: () -> Unit, onManage: () -> Unit) {
+    val env = LocalEnv.current
+    val compact = env.compact
+    Column(
+        Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            .clip(CutSheet).background(Panel).border(1.dp, Hairline, CutSheet)
+            .padding(horizontal = if (compact) 14.dp else 20.dp)
+            .padding(top = if (compact) 10.dp else 12.dp, bottom = (if (compact) 10.dp else 26.dp) + roundInset(env, 60f))
+            .verticalScroll(rememberScrollState()),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(bottom = if (compact) 6.dp else 14.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("// MODEL", style = EyebrowStyle.copy(fontSize = 10.sp))
+                Spacer(Modifier.height(2.dp))
+                Text("选择模型", style = TitleStyle.copy(fontSize = if (compact) 17.sp else 20.sp))
+                Spacer(Modifier.height(2.dp))
+                Text("当前：" + prefs.activeModel(), style = MetaStyle.copy(color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (prefs.provider == "deepseek" && prefs.webSearch) {
+                    Spacer(Modifier.height(2.dp))
+                    Text("联网搜索开启时实际使用 deepseek-flash", style = SmallStyle)
+                }
+            }
+            MiniAction("关闭", Dim, onClick = onClose)
+        }
+        if (prefs.provider == "deepseek") {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                listOf("deepseek-flash" to "", "deepseek-v4-pro" to "").forEach { (id, hint) ->
+                    ModelRow(id, hint, prefs.effectiveModel() == id) { prefs.model = id }
+                }
+            }
+        } else {
+            Row(Modifier.fillMaxWidth().background(Card, R).padding(if (compact) 12.dp else 16.dp)) {
+                Column {
+                    Text("自定义供应商", fontSize = 13.sp, color = Ink)
+                    Spacer(Modifier.height(4.dp))
+                    Text("当前模型：" + prefs.model, fontSize = 11.sp, color = Dim)
+                }
+            }
+        }
+        Spacer(Modifier.height(if (compact) 10.dp else 18.dp))
+        Text("思考深度", fontSize = 12.sp, color = Dim)
+        Spacer(Modifier.height(8.dp))
+        SegRow(listOf("0" to "不思考", "1" to "低", "2" to "高", "3" to "最高"), prefs.thinkLevel.coerceIn(0, 3).toString()) { prefs.thinkLevel = it.toInt() }
+        Spacer(Modifier.height(10.dp))
+        MiniAction("管理模型 ›", Blue, onClick = onManage)
+    }
+}
+
+@Composable
+internal fun ModelRow(name: String, hint: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(Tags.modelRow(name)).clip(CutSmall)
+            .background(if (selected) Ink else Chip)
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(name, style = TextStyle(fontFamily = saira(600, 112f), fontSize = 13.sp, color = if (selected) Paper else Ink), maxLines = 1,
+            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(hint, style = MetaStyle.copy(color = if (selected) Paper else Dim))
+    }
+}
+
+@Composable
+internal fun ModelCard(title: String, sub: String, selected: Boolean, modifier: Modifier, compact: Boolean = false, onClick: () -> Unit) {
+    Column(
+        modifier
+            .background(if (selected) Chip else Card, R).border(1.dp, if (selected) Ink else Hairline, R)
+            .padding(1.dp)
+            .background(if (selected) Chip else Card, R)
+            .pointerInput(title) { detectTapGestures { onClick() } }
+            .padding(horizontal = if (compact) 10.dp else 14.dp, vertical = if (compact) 10.dp else 14.dp),
+    ) {
+        Text(title, fontSize = if (compact) 12.sp else 14.sp, color = Ink, fontWeight = FontWeight.Medium, maxLines = 2)
+        Spacer(Modifier.height(4.dp))
+        Text(sub, fontSize = 10.sp, color = Dim)
+    }
+}
+
+@Composable
+internal fun AccountPage(prefs: Prefs) {
+    val ctx = LocalContext.current
+    var tick by remember { mutableStateOf(0) }
+    val token = remember(tick) { prefs.dsToken }
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) { tick++ }
+    LaunchedEffect(token, tick) { if (token.isNotBlank()) AccountCache.ensure(token, force = tick > 0) }
+
+    fun open(url: String) {
+        runCatching {
+            ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+        }.onFailure { Toast.makeText(ctx, "这台设备没有浏览器", Toast.LENGTH_SHORT).show() }
+    }
+
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().clip(CutSmall).background(Card).border(1.dp, Hairline, CutSmall).padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(52.dp).clip(CutSmall).background(if (token.isNotBlank()) Signal else CardHi), contentAlignment = Alignment.Center) {
+                val av = AccountCache.avatar
+                if (av != null && token.isNotBlank()) {
+                    androidx.compose.foundation.Image(
+                        bitmap = av, contentDescription = "头像",
+                        modifier = Modifier.size(52.dp).clip(CutSmall),
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    )
+                } else {
+                    Text(if (token.isNotBlank()) (AccountCache.name ?: "D").take(1) else "?", fontSize = 20.sp, color = if (token.isNotBlank()) OnSignal else Ink, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            Spacer(Modifier.size(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(AccountCache.name ?: if (token.isNotBlank()) "DeepSeek 用户" else "未登录", style = BodyStyle)
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    if (token.isNotBlank()) AccountCache.masked.ifBlank { "账号已连接" }
+                    else "登录后可用账号额度，不需要 API Key",
+                    fontSize = 10.sp, color = Dim,
+                )
+            }
+        }
+        if (token.isNotBlank()) {
+            Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth().clip(CutSmall).background(Card).border(1.dp, Hairline, CutSmall).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("// BALANCE", style = EyebrowStyle.copy(fontSize = 9.sp))
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        AccountCache.balance?.let {
+                            it + if (AccountCache.currency == "CNY") " 元" else " " + AccountCache.currency
+                        } ?: if (AccountCache.loading) "获取中…" else "—",
+                        fontSize = 20.sp, color = Ink, fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                val scope = rememberCoroutineScope()
+                MiniAction("刷新", Blue) { tick++; scope.launch { AccountCache.ensure(token, force = true) } }
+            }
+            Spacer(Modifier.height(10.dp))
+            SettingRow("API 用量", "打开 DeepSeek 官方用量页") { open("https://platform.deepseek.com/usage") }
+            SettingRow("充值", "打开 DeepSeek 官方充值页") { open("https://platform.deepseek.com/top_up") }
+            SettingRow("账号设置", "打开官方控制台") { open("https://platform.deepseek.com") }
+            if (AccountCache.error.isNotBlank()) Text(AccountCache.error, style = SmallStyle.copy(color = Ink))
+            Spacer(Modifier.height(8.dp))
+            MiniAction("退出登录", Dim) { prefs.dsToken = ""; AccountCache.clear(); tick++ }
+        } else {
+            Spacer(Modifier.height(12.dp))
+            EfButton("用 DeepSeek 账号登录", onClick = { launcher.launch(android.content.Intent(ctx, LoginActivity::class.java)) },
+                primary = true, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            Text("会在应用内打开 platform.deepseek.com 授权页；密码只输入给 DeepSeek 官方页面", fontSize = 10.sp, color = Dim)
+        }
+    }
+}
+
+@Composable
+internal fun AccountCard(prefs: Prefs, onClick: () -> Unit) {
+    val token = prefs.dsToken
+    LaunchedEffect(token) { if (token.isNotBlank()) AccountCache.ensure(token) }
+    Row(
+        Modifier.fillMaxWidth()
+            .background(CommandBarRaised, CutSmall).border(1.dp, CommandBarText.copy(alpha = 0.18f), CutSmall)
+            .pointerInput(token) { detectTapGestures { onClick() } }
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(38.dp).clip(CutSmall).background(if (token.isNotBlank()) Signal else CardHi),
+            contentAlignment = Alignment.Center,
+        ) {
+            val av = AccountCache.avatar
+            if (av != null) {
+                androidx.compose.foundation.Image(
+                    bitmap = av, contentDescription = "头像",
+                    modifier = Modifier.size(38.dp).clip(CutSmall),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                )
+            } else {
+                Text(
+                    if (token.isNotBlank()) (AccountCache.name ?: "D").take(1) else "?",
+                    fontSize = 16.sp, color = if (token.isNotBlank()) OnSignal else Ink, fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+        Spacer(Modifier.size(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(AccountCache.name ?: if (token.isNotBlank()) "DeepSeek 用户" else "未登录", fontSize = 13.sp, color = CommandBarText)
+            Spacer(Modifier.height(3.dp))
+            Text(
+                if (token.isNotBlank()) "余额：" + (AccountCache.balance?.let { it + if (AccountCache.currency == "CNY") " 元" else " " + AccountCache.currency } ?: "获取中…")
+                else "点这里登录 DeepSeek",
+                fontSize = 10.sp, color = CommandBarText.copy(alpha = 0.58f),
+            )
+        }
+    }
+}
+
+@Composable
+internal fun AccountCardPlaceholder() {
+    Row(Modifier.fillMaxWidth().clip(CutSmall).background(Card).border(1.dp, Hairline, CutSmall).padding(horizontal = 14.dp, vertical = 14.dp)) {
+        Box(Modifier.size(38.dp).clip(CutSmall).background(CardHi))
+        Spacer(Modifier.size(10.dp))
+        Text("DeepSeek 账号", style = SmallStyle)
+    }
+}
+
+@Composable
+internal fun ToolRow(name: String, state: String, dim: Boolean = false) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(R).background(Card).padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(name, fontSize = 13.sp, color = if (dim) Dim else Ink, modifier = Modifier.weight(1f))
+        Text(state, fontSize = 10.sp, color = if (dim) Dim else Blue)
+    }
+}

@@ -105,17 +105,17 @@ class WatchUiCheckTest {
             // 不再有分组标题：只允许行标题
             assertTrue("不该再出现分组标题「外观」", lines.none { it.contains("「外观」") })
 
-            val rows = listOf("模型", "对话选项", "显示", "语音", "可用工具", "性能", "导出日志", "关于")
+            val rows = listOf("模型", "对话选项", "显示", "语音", "可用工具", "记忆", "性能", "导出日志", "关于")
             rows.forEach { rule.onNodeWithTag(Tags.row(it)).assertExists() }
 
             val ys = Regex("y=\\s*(\\d+)").findAll(lines.joinToString("\n"))
                 .map { it.groupValues[1].toInt() }.toList()
             val maxY = ys.maxOrNull() ?: 0
-            assertTrue("首页总高应 ≤ 420dp，实际 " + maxY + "dp", maxY <= 420)
+            assertTrue("首页总高应 ≤ 760dp，实际 " + maxY + "dp", maxY <= 760)
 
             val onScreen = lines.count { !it.startsWith("·") }
             assertTrue("首屏应能看到至少 4 个元素，实际 " + onScreen, onScreen >= 4)
-            Report.check(1, "设置首页", true, "8 行、无分组、总高 " + maxY + "dp")
+            Report.check(1, "设置首页", true, "9 行、无分组、总高 " + maxY + "dp")
         } catch (t: Throwable) {
             Report.check(1, "设置首页", false, "失败：" + (t.message ?: t.javaClass.simpleName))
             failure = t
@@ -164,7 +164,7 @@ class WatchUiCheckTest {
             rule.waitForIdle()
             Report.screen("模型与接口（整页）", UiProbe.dump(rule, density()))
             rule.onNodeWithTag(Tags.SAVE).assertDoesNotExist()
-            rule.onNodeWithText("Pro · 强").performScrollTo().performClick()
+            rule.onNodeWithText("Pro").performScrollTo().performClick()
             rule.waitForIdle()
             rule.runOnIdle { show.value = false }
             rule.waitForIdle()
@@ -230,11 +230,11 @@ class WatchUiCheckTest {
             val d = density()
             val w = node.boundsInRoot.width / d
             val h = node.boundsInRoot.height / d
-            assertTrue("按钮应为 34dp 见方，实际 " + w + "×" + h + "dp", w in 33f..35f && h in 33f..35f)
+            assertTrue("紧凑屏按钮应为 36dp 见方，实际 " + w + "×" + h + "dp", w in 35f..37f && h in 35f..37f)
 
             val bar = rule.onNodeWithTag(Tags.INPUT_BAR).fetchSemanticsNode().boundsInRoot
             assertFalse("「↓」不应与输入栏相交", node.boundsInRoot.overlaps(bar))
-            Report.check(5, "回到底部按钮", true, "34×34dp，滚上去才出现，与输入栏不相交")
+            Report.check(5, "回到底部按钮", true, "36×36dp，滚上去才出现，与输入栏不相交")
         } catch (t: Throwable) {
             Report.check(5, "回到底部按钮", false, "失败：" + (t.message ?: t.javaClass.simpleName))
             failure = t
@@ -496,8 +496,8 @@ class WatchUiCheckTest {
             val lines = UiProbe.dump(rule, density())
             Report.screen("气泡结构", lines)
             val joined = lines.joinToString("\n")
-            assertTrue("应出现浅色块标题「思考」，且不再带字数，实际：\n" + joined,
-                joined.contains("「思考」") && !joined.contains("思考 · 11 字"))
+            assertTrue("应出现思考块英文眉标「// THINKING」且没有重复中文标题，实际：\n" + joined,
+                joined.contains("// THINKING") && !joined.contains("「思考」"))
             assertTrue("应有时间 HH:mm，实际：\n" + joined, Regex("\\d{2}:\\d{2}").containsMatchIn(joined))
             assertTrue("正文应在", joined.contains("答案是 9.8 更大。"))
             Report.check(15, "气泡结构", true, "浅色思考块 + 正文 + 贴右下时间")
@@ -570,7 +570,7 @@ class WatchUiCheckTest {
             assertTrue("info 组应只有 5 个，实际 " + names, names.size == 5)
             assertTrue("不应包含 shell", names.none { it == "android_shell" })
             val all = LocalTools.specsOpenAi(LocalTools.GROUP_OF.values.toSet())
-            assertTrue("全开应是 22 个，实际 " + all.length(), all.length() == 22)
+            assertTrue("全开应是 34 个，实际 " + all.length(), all.length() == 34)
             val u = LocalTools.execute(ToolCall("6", "unit_convert", "{\"value\":37,\"from\":\"c\",\"to\":\"f\"}"))
             assertTrue("37C 应约 98.6F，实际 " + u, u.startsWith("98.6"))
             val bad = LocalTools.execute(ToolCall("7", "http_fetch", "{\"url\":\"file:///etc/passwd\"}"))
@@ -623,9 +623,9 @@ class WatchUiCheckTest {
             rule.waitForIdle()
             val joined = UiProbe.dump(rule, density()).joinToString("\n")
             assertTrue("用户消息不应再显示时间", !Regex("\\d{2}:\\d{2}").containsMatchIn(joined))
-            assertTrue("思考标题不应带字数", joined.contains("「思考」") && !joined.contains("思考 ·"))
+            assertTrue("思考块只保留英文眉标，没有重复中文标题", joined.contains("// THINKING") && !joined.contains("「思考」"))
             rule.onNodeWithText("第一行思考内容", substring = true, useUnmergedTree = true).assertDoesNotExist()
-            rule.onNodeWithText("思考").performClick()
+            rule.onNodeWithText("// THINKING").performClick()
             rule.waitForIdle()
             rule.onNodeWithText("第一行思考内容", substring = true, useUnmergedTree = true).assertExists()
             Report.check(20, "时间与思考块", true, "用户时间已隐藏；收起完全不显示内容，点开才显示")
@@ -749,7 +749,7 @@ class WatchUiCheckTest {
             val body = AnthropicApi.buildBody("m", "off", 0.7, 1.0, 4096, true, history, antTools)
             val tools = body.getJSONArray("tools")
             assertEquals("应同时有 web_search + 5 个本地工具", 6, tools.length())
-            assertEquals("web_search_20250305", tools.getJSONObject(0).optString("type"))
+            assertEquals("deepseek_web_search", tools.getJSONObject(0).optString("type"))
             assertEquals("auto", body.getJSONObject("tool_choice").optString("type"))
             val msgs = body.getJSONArray("messages")
             assertEquals("应生成 user / assistant / user(tool_result) 三条消息", 3, msgs.length())

@@ -46,7 +46,7 @@ fun AttachmentStrip(attachments: List<Attachment>, onRemove: (Attachment) -> Uni
     ) {
         attachments.forEach { a ->
             Row(
-                Modifier.heightIn(min = 30.dp).background(CardHi, RoundedCornerShape(15.dp))
+                Modifier.heightIn(min = 30.dp).background(CardHi, CutSmall)
                     .padding(start = 10.dp, end = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -76,7 +76,7 @@ fun AttachmentList(attachments: List<Attachment>) {
                 ImageAttachment(a)
             } else {
                 Row(
-                    Modifier.fillMaxWidth().background(CardHi, RoundedCornerShape(12.dp))
+                    Modifier.fillMaxWidth().background(CardHi, CutSmall)
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -102,11 +102,11 @@ private fun ImageAttachment(a: Attachment) {
                 contentDescription = "图片 " + a.name,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxWidth().height(110.dp)
-                    .background(CardHi, RoundedCornerShape(12.dp)),
+                    .background(CardHi, CutSmall),
             )
         } else {
             Box(
-                Modifier.fillMaxWidth().height(56.dp).background(CardHi, RoundedCornerShape(12.dp)),
+                Modifier.fillMaxWidth().height(56.dp).background(CardHi, CutSmall),
                 contentAlignment = Alignment.Center,
             ) { Text("图片 " + a.name, fontSize = 10.sp, color = Dim) }
         }

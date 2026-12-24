@@ -9,12 +9,12 @@ import java.io.File
 
 /** 统一往 Download/DSH-Lite/<子目录>/ 写文件；API<29 需调用方先拿到存储权限。 */
 object FileSink {
-    fun write(ctx: Context, subdir: String, name: String, body: String): String {
+    fun write(ctx: Context, subdir: String, name: String, body: String, mime: String = "text/plain"): String {
         if (Build.VERSION.SDK_INT >= 29) {
             runCatching {
                 val values = ContentValues().apply {
                     put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                    put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                    put(MediaStore.MediaColumns.MIME_TYPE, mime)
                     put(MediaStore.MediaColumns.RELATIVE_PATH, "Download/DSH-Lite/$subdir")
                 }
                 val uri = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return@runCatching

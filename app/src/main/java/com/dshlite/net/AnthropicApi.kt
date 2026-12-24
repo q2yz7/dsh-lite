@@ -2,6 +2,7 @@ package com.dshlite.net
 
 import com.dshlite.Attachment
 import com.dshlite.AttachmentStore
+import com.dshlite.runtime.ToolCallRecord
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
@@ -36,6 +37,8 @@ object AnthropicApi {
         onDelta: (String) -> Unit,
         onReason: ((String) -> Unit)? = null,
         onToolCalls: ((List<ToolCall>) -> Unit)? = null,
+        onUsage: ((com.dshlite.runtime.TokenUsage) -> Unit)? = null,
+        onServerToolCalls: ((List<ToolCallRecord>) -> Unit)? = null,
     ): String {
         val body = buildBody(
             model, effort, temperature, topP, maxTokens, webSearch, history, tools,
@@ -71,6 +74,12 @@ object AnthropicApi {
             val blocks = sortedMapOf<Int, JSONObject>()
             val partialJson = HashMap<Int, StringBuilder>()
             val calls = ArrayList<ToolCall>()
+            val serverTools = LinkedHashMap<String, ToolCallRecord>()
+            fun notifyServerTools() { onServerToolCalls?.invoke(serverTools.values.toList()) }
+            var usageInput = 0
+            var usageOutput = 0
+            var usageCacheRead = 0
+            var usageCacheWrite = 0
 
             BufferedReader(conn.inputStream.bufferedReader(Charsets.UTF_8)).use { r ->
                 var line = r.readLine()
@@ -81,12 +90,75 @@ object AnthropicApi {
                             runCatching {
                                 val ev = JSONObject(data)
                                 when (ev.optString("type")) {
+                                    "message_start" -> {
+                                        val u = ev.optJSONObject("message")?.optJSONObject("usage")
+                                        if (u != null) {
+                                            usageInput = u.optInt("input_tokens", usageInput)
+                                            usageOutput = u.optInt("output_tokens", usageOutput)
+                                            usageCacheRead = u.optInt("cache_read_input_tokens", 0)
+                                            usageCacheWrite = u.optInt("cache_creation_input_tokens", 0)
+                                        }
+                                    }
+                                    "message_delta" -> {
+                                        val u = ev.optJSONObject("usage")
+                                        if (u != null) {
+                                            usageOutput = u.optInt("output_tokens", usageOutput)
+                                            if (u.has("input_tokens")) usageInput = u.optInt("input_tokens", usageInput)
+                                        }
+                                    }
                                     "content_block_start" -> {
                                         val idx = ev.optInt("index", blocks.size)
                                         val b = ev.optJSONObject("content_block") ?: JSONObject()
                                         // 深拷贝，避免后续 delta 改到响应对象
                                         val copy = JSONObject(b.toString())
                                         blocks[idx] = copy
+                                        when (copy.optString("type")) {
+                                            "server_tool_use" -> {
+                                                val id = copy.optString("id")
+                                                if (id.isNotBlank()) {
+                                                    serverTools[id] = ToolCallRecord(
+                                                        id = id,
+                                                        name = copy.optString("name").ifBlank { "deepseek_web_search" },
+                                                        arguments = copy.optJSONObject("input")?.toString() ?: "{}",
+                                                        status = "running", risk = "read", policy = "auto",
+                                                        startedAt = System.currentTimeMillis(),
+                                                    )
+                                                    notifyServerTools()
+                                                }
+                                            }
+                                            "web_search_tool_result", "web_fetch_tool_result" -> {
+                                                val id = copy.optString("tool_use_id")
+                                                val existing = serverTools[id] ?: ToolCallRecord(
+                                                    id = id, name = if (copy.optString("type") == "web_search_tool_result") "deepseek_web_search" else "deepseek_read_url",
+                                                    arguments = "{}", risk = "read", policy = "auto",
+                                                )
+                                                val contentArr = copy.optJSONArray("content")
+                                                val lines = ArrayList<String>()
+                                                if (contentArr != null) {
+                                                    for (i in 0 until minOf(contentArr.length(), 6)) {
+                                                        val r = contentArr.optJSONObject(i) ?: continue
+                                                        val title = r.optString("title")
+                                                        val url = r.optString("url")
+                                                        if (title.isNotBlank() || url.isNotBlank()) lines.add((title.ifBlank { url }) + if (title.isNotBlank() && url.isNotBlank()) " · " + url else "")
+                                                    }
+                                                }
+                                                val fallback = copy.optJSONObject("content")?.optString("title")
+                                                    ?: copy.optJSONObject("content")?.optString("url")
+                                                val err = copy.optJSONObject("error")?.optString("message").orEmpty()
+                                                val result = when {
+                                                    err.isNotBlank() -> "搜索失败：" + err
+                                                    lines.isNotEmpty() -> "结果：\n" + lines.joinToString("\n")
+                                                    !fallback.isNullOrBlank() -> fallback
+                                                    else -> (if (contentArr != null) "返回 " + contentArr.length() + " 条结果" else "已返回")
+                                                }
+                                                serverTools[id] = existing.copy(
+                                                    result = result,
+                                                    status = if (err.isNotBlank()) "failed" else "success",
+                                                    durationMs = if (existing.startedAt > 0) System.currentTimeMillis() - existing.startedAt else 0L,
+                                                )
+                                                notifyServerTools()
+                                            }
+                                        }
                                         if (copy.optString("type") == "tool_use") {
                                             partialJson[idx] = StringBuilder()
                                         }
@@ -148,7 +220,16 @@ object AnthropicApi {
                 }
             }
 
+            if (usageInput > 0 || usageOutput > 0) {
+                onUsage?.invoke(com.dshlite.runtime.TokenUsage(
+                    input = usageInput,
+                    output = usageOutput,
+                    cacheRead = usageCacheRead,
+                    cacheWrite = usageCacheWrite,
+                ))
+            }
             if (calls.isNotEmpty()) onToolCalls?.invoke(calls)
+            if (serverTools.isNotEmpty()) notifyServerTools()
             return JSONArray().apply { blocks.values.forEach { put(JSONObject(it.toString())) } }.toString()
         } finally {
             if (current === conn) current = null
@@ -186,9 +267,8 @@ object AnthropicApi {
                 put("tools", JSONArray().apply {
                     if (webSearch) {
                         put(JSONObject().apply {
-                            put("type", "web_search_20250305")
-                            put("name", "web_search")
-                            put("max_uses", 5)
+                            put("type", "deepseek_web_search")
+                            put("name", "deepseek_web_search")
                         })
                     }
                     if (hasLocalTools) {
