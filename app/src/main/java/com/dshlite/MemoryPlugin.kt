@@ -32,6 +32,19 @@ object MemoryPlugin {
         return true
     }
 
+    fun update(ctx: Context, index: Int, text: String): Boolean {
+        val t = text.trim().take(500)
+        if (t.length < 2) return false
+        val f = file(ctx)
+        synchronized(this) {
+            val lines = if (f.isFile) f.readLines().toMutableList() else return false
+            if (index !in lines.indices) return false
+            lines[index] = System.currentTimeMillis().toString() + "|" + t.replace("\n", " ")
+            f.writeText(lines.joinToString("\n") + "\n")
+        }
+        return true
+    }
+
     fun remove(ctx: Context, index: Int) {
         val f = file(ctx)
         if (!f.isFile) return

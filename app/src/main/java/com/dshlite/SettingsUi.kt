@@ -1118,7 +1118,7 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                     Spacer(Modifier.height(12.dp))
                     Text("更新说明", style = LabelStyle)
                     Spacer(Modifier.height(4.dp))
-                    Text("3.8.0\n· 消息过程按 DSH 方式有序保存：思考 / 运行 / 联网搜索分开，流式和导出同步\n· 修复错误双写、空助手消息、重试与截断问题；完成=绿、失败=红\n· 手表恢复完整动画：页面返回、设置通电、数字滚动、工具扫描；取消搜索强制 Flash\n· 导出合并日志；可用工具加下载/安装；性能页加入真实指标；启用 R8 缩小包体\n\n3.7.0\n· 上下文固定 1M，移除 16k/32k/64k 选项\n· 非聊天页继续补：设置行逐行亮起恢复；会话页头眉标；上下文 24 段真实使用条\n· 欢迎页高亮条擦入、三色条扫过；对话框通电裁剪；主要按钮轻触感；按压擦入更明显\n\n3.6.0\n· 导出前二次确认（抽屉/会话列表/快捷命令）；导出结果可复制路径\n· 聊天输入区重做：MESSAGE 标识、实时字数、黄色状态块、细线；统一对话框斜线纹头、标题细线和右对齐操作\n· 设置进场通电展开加跟进运行线；欢迎页三色条扫过；按压擦入增强；行黄条 4dp\n\n3.5.0\n· 会话导出：抽屉新增“导出”入口；同时生成完整 Markdown 与排障 JSON（时间、模型、思考、工具参数/结果、用量、附件名），写入 Download/DSH-Lite/exports/，可复制路径\n· 设置页进场：整页无滑动、无逐行，只做一次内容通电展开（大屏）；手表短淡入；根页面切换直接切换\n· 非聊天页补工业元素：设置页头显示真实版本字段，分组标题带条目数与斜线纹带，会话行改为 No./日期/消息数记录行；会话页头显示会话总数\n\n3.4.0\n· 手表：整机 dp/字号整体收紧，隐藏系统状态/导航栏；聊天顶栏、输入栏、设置栏、抽屉、置底按钮按手表重排\n· 抽屉去上下留白与头尾占位，内容贴满高度；设置首页逐行动画只在非手表使用\n· 换页：手表直接切换，大屏只在短距离滑动；删除整屏斜切快门和双重运动\n· 统一拉丁/数字字体为 Saira，中文回退系统字体；收紧行高；按压出现黄色擦入与行左侧色条\n· 首屏入场、忙碌扫描、数字落定保留于大屏，手表减少重动效\n\n3.3.0\n· 宣传片动效：按压黄色擦入、单层斜切快门换页、首屏入场、处理中扫描条、置底按钮进退、设置逐行亮起、用量数字落定\n· 流式期间联网搜索以工具卡实时出现；历史消息时间由系统提示提供\n· 仍修复置底/跟随、READY 区域清理、会话空白占位、工具卡点击范围\n\n3.2.2\n· 流式输出时逐字强制贴底；移除 READY 左侧等高线装饰\n\n3.2.1\n· 修复置底/自动跟随：流式输出与忙碌条高度变化时持续贴底，移除消息入场动画；置底按钮立即到底\n· 思考链/工具卡只有标题栏可展开，点内容不再误折叠；联网搜索以工具卡展示（服务端工具记录）\n· 空白新对话切走即删、发首条消息才保留；删除 READY 上方斜线图案；输入栏按钮缩小并补按压反馈\n· 系统提示告知模型联网搜索服务端工具；不要猜测历史消息时间；移除页面双重转场\n\n3.2.0\n· 侧边栏打开改为右半屏从左往右滑，去掉边缘滑动和右往左关闭；抽屉改深色编号导航，当前项黄块\n· 联网搜索改用官方 deepseek_web_search；开启搜索时实际请求使用 deepseek-flash\n· 聊天顶栏当前区黄块、空状态斜线纹/等高线、欢迎页实心+空心字标、设置记录行编号；Flash/Pro 文案去快强和点\n· 新消息、忙碌条、发送/停止按钮、输入框聚焦、按钮/记录行按压反馈、页面斜切快门、空状态入场等动效补齐\n\n3.1.0\n· 移除顶部三色条；收窄模型名点击区域；中文统一系统字体，Saira 只留给英文眉标/模型名/数字\n· 思考、工具和可用工具「详情」改为机械展开收起；消息 ⋯ 菜单改为贴在按钮旁的锚点弹出；模型选择去掉勾\n· 显示页新增主题（跟随系统/浅色/深色）、字号（小/标准/大/特大）、消息密度（宽松/标准/紧凑）\n\n3.0.0\n· 终末地风格 UI：纸/墨底、单一荧光黄、切角与直角、Saira 字体、机械动效、自动明暗\n· 聊天 / 抽屉 / 设置全部页面改版；移除旧项目入口；对话框加入退场动画\n\n2.9.1\n· 网络首包失败自动重试一次；语音滑条改为固定尺寸 thumb，按住不再变扁\n\n2.9.0\n· 单一蓝色强调、设置页图标分组、显示页预览；补上若干选中 / 弹窗 / 折叠动画", style = MetaStyle, lineHeight = 15.sp)
+                    Text("3.9.0\n· 记忆支持手动添加/编辑；滚动手势清除选择焦点；联网搜索文案与工具能力同步修正\n· 3.8.0：DSH 式过程事件、错误修复、手表动画、下载/安装工具、导出日志合并、R8\n\n3.8.0\n· 消息过程按 DSH 方式有序保存：思考 / 运行 / 联网搜索分开，流式和导出同步\n· 修复错误双写、空助手消息、重试与截断问题；完成=绿、失败=红\n· 手表恢复完整动画：页面返回、设置通电、数字滚动、工具扫描；取消搜索强制 Flash\n· 导出合并日志；可用工具加下载/安装；性能页加入真实指标；启用 R8 缩小包体\n\n3.7.0\n· 上下文固定 1M，移除 16k/32k/64k 选项\n· 非聊天页继续补：设置行逐行亮起恢复；会话页头眉标；上下文 24 段真实使用条\n· 欢迎页高亮条擦入、三色条扫过；对话框通电裁剪；主要按钮轻触感；按压擦入更明显\n\n3.6.0\n· 导出前二次确认（抽屉/会话列表/快捷命令）；导出结果可复制路径\n· 聊天输入区重做：MESSAGE 标识、实时字数、黄色状态块、细线；统一对话框斜线纹头、标题细线和右对齐操作\n· 设置进场通电展开加跟进运行线；欢迎页三色条扫过；按压擦入增强；行黄条 4dp\n\n3.5.0\n· 会话导出：抽屉新增“导出”入口；同时生成完整 Markdown 与排障 JSON（时间、模型、思考、工具参数/结果、用量、附件名），写入 Download/DSH-Lite/exports/，可复制路径\n· 设置页进场：整页无滑动、无逐行，只做一次内容通电展开（大屏）；手表短淡入；根页面切换直接切换\n· 非聊天页补工业元素：设置页头显示真实版本字段，分组标题带条目数与斜线纹带，会话行改为 No./日期/消息数记录行；会话页头显示会话总数\n\n3.4.0\n· 手表：整机 dp/字号整体收紧，隐藏系统状态/导航栏；聊天顶栏、输入栏、设置栏、抽屉、置底按钮按手表重排\n· 抽屉去上下留白与头尾占位，内容贴满高度；设置首页逐行动画只在非手表使用\n· 换页：手表直接切换，大屏只在短距离滑动；删除整屏斜切快门和双重运动\n· 统一拉丁/数字字体为 Saira，中文回退系统字体；收紧行高；按压出现黄色擦入与行左侧色条\n· 首屏入场、忙碌扫描、数字落定保留于大屏，手表减少重动效\n\n3.3.0\n· 宣传片动效：按压黄色擦入、单层斜切快门换页、首屏入场、处理中扫描条、置底按钮进退、设置逐行亮起、用量数字落定\n· 流式期间联网搜索以工具卡实时出现；历史消息时间由系统提示提供\n· 仍修复置底/跟随、READY 区域清理、会话空白占位、工具卡点击范围\n\n3.2.2\n· 流式输出时逐字强制贴底；移除 READY 左侧等高线装饰\n\n3.2.1\n· 修复置底/自动跟随：流式输出与忙碌条高度变化时持续贴底，移除消息入场动画；置底按钮立即到底\n· 思考链/工具卡只有标题栏可展开，点内容不再误折叠；联网搜索以工具卡展示（服务端工具记录）\n· 空白新对话切走即删、发首条消息才保留；删除 READY 上方斜线图案；输入栏按钮缩小并补按压反馈\n· 系统提示告知模型联网搜索服务端工具；不要猜测历史消息时间；移除页面双重转场\n\n3.2.0\n· 侧边栏打开改为右半屏从左往右滑，去掉边缘滑动和右往左关闭；抽屉改深色编号导航，当前项黄块\n· 联网搜索改用官方 deepseek_web_search；开启搜索时实际请求使用 deepseek-flash\n· 聊天顶栏当前区黄块、空状态斜线纹/等高线、欢迎页实心+空心字标、设置记录行编号；Flash/Pro 文案去快强和点\n· 新消息、忙碌条、发送/停止按钮、输入框聚焦、按钮/记录行按压反馈、页面斜切快门、空状态入场等动效补齐\n\n3.1.0\n· 移除顶部三色条；收窄模型名点击区域；中文统一系统字体，Saira 只留给英文眉标/模型名/数字\n· 思考、工具和可用工具「详情」改为机械展开收起；消息 ⋯ 菜单改为贴在按钮旁的锚点弹出；模型选择去掉勾\n· 显示页新增主题（跟随系统/浅色/深色）、字号（小/标准/大/特大）、消息密度（宽松/标准/紧凑）\n\n3.0.0\n· 终末地风格 UI：纸/墨底、单一荧光黄、切角与直角、Saira 字体、机械动效、自动明暗\n· 聊天 / 抽屉 / 设置全部页面改版；移除旧项目入口；对话框加入退场动画\n\n2.9.1\n· 网络首包失败自动重试一次；语音滑条改为固定尺寸 thumb，按住不再变扁\n\n2.9.0\n· 单一蓝色强调、设置页图标分组、显示页预览；补上若干选中 / 弹窗 / 折叠动画", style = MetaStyle, lineHeight = 15.sp)
                     Spacer(Modifier.height(10.dp))
                     Text("界面字体 Saira 由 SIL Open Font License 1.1 授权，许可证已包含在应用内。", style = SmallStyle)
                     Spacer(Modifier.height(8.dp))
@@ -1137,6 +1137,8 @@ internal fun MemoryPluginSection(prefs: Prefs) {
     val ctx = LocalContext.current
     var rev by remember { mutableIntStateOf(0) }
     var draft by remember { mutableStateOf("") }
+    var editing by remember { mutableIntStateOf(-1) }
+    var editText by remember { mutableStateOf("") }
     val facts = remember(rev) { MemoryPlugin.all(ctx) }
     ToggleRow("启用记忆插件", prefs.memoryPlugin) { prefs.memoryPlugin = it }
     Text("说“记住……”会自动保存；之后对话自动带入，不需要模型调用工具。", style = SmallStyle,
@@ -1160,10 +1162,27 @@ internal fun MemoryPluginSection(prefs: Prefs) {
             Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(R).background(Card)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text(fact, fontSize = 12.sp, color = Ink, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f))
-                Text("删除", fontSize = 11.sp, color = DangerColor,
-                    modifier = Modifier.clickable { MemoryPlugin.remove(ctx, index); rev++ }.padding(6.dp))
+                if (editing == index) {
+                    OutlinedTextField(
+                        value = editText, onValueChange = { editText = it }, singleLine = false,
+                        modifier = Modifier.weight(1f), shape = R,
+                    )
+                    MiniAction("保存", Blue) {
+                        if (MemoryPlugin.update(ctx, index, editText)) {
+                            editing = -1; rev++
+                            Toast.makeText(ctx, "已更新", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    MiniAction("取消", Dim) { editing = -1 }
+                } else {
+                    Text(fact, fontSize = 12.sp, color = Ink, maxLines = 3, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f))
+                    Text("编辑", fontSize = 11.sp, color = Ink,
+                        modifier = Modifier.clickable { editing = index; editText = fact }.padding(6.dp))
+                    Text("删除", fontSize = 11.sp, color = DangerColor,
+                        modifier = Modifier.clickable { MemoryPlugin.remove(ctx, index); rev++ }.padding(6.dp))
+                }
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -1671,7 +1690,7 @@ internal fun BoxScope.ModelSheet(prefs: Prefs, onClose: () -> Unit, onManage: ()
                 Text("当前：" + prefs.activeModel(), style = MetaStyle.copy(color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (prefs.provider == "deepseek" && prefs.webSearch) {
                     Spacer(Modifier.height(2.dp))
-                    Text("联网搜索开启时实际使用 deepseek-flash", style = SmallStyle)
+                    Text("联网搜索开启时使用当前所选模型", style = SmallStyle)
                 }
             }
             MiniAction("关闭", Dim, onClick = onClose)

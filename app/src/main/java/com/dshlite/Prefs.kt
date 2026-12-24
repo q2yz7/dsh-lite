@@ -132,7 +132,7 @@ class Prefs(ctx: Context) {
         return m
     }
 
-    /** 实际发请求使用的模型：DeepSeek 官方联网工具使用 deepseek-flash。 */
+    /** 实际发请求使用的模型：保持用户选择，联网搜索不再覆盖。 */
     /** 保留用户选择的模型；联网搜索不再悄悄覆盖模型。 */
     fun activeModel(): String = effectiveModel()
 

@@ -152,6 +152,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -252,6 +253,7 @@ internal fun ChatScreen(
     onExitProject: () -> Unit = {},
 ) {
     val session = remember(Store.currentId) { Store.current() }
+    val focusManager = LocalFocusManager.current
     // 运行层独立于本页面：切去设置/会话页不会销毁它，生成和工具循环继续跑。
     val runtime = remember(session.id) { ChatRuntimeManager.get(session.id).also { it.bind(session) } }
     val messages = runtime.messages
