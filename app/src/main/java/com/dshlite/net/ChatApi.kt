@@ -3,6 +3,7 @@ package com.dshlite.net
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -18,6 +19,8 @@ data class Msg(
     /** 仅本轮请求内使用：Anthropic 端点返回的原始内容块（含 thinking 签名）。不持久化。 */
     val providerData: String = "",
     val toolCalls: List<com.dshlite.runtime.ToolCallRecord> = emptyList(),
+    /** 按发生顺序保存的过程事件；联网搜索不混入 toolCalls。 */
+    val events: List<com.dshlite.runtime.ProcessEvent> = emptyList(),
     val usage: com.dshlite.runtime.TokenUsage? = null,
     val model: String = "",
 )
@@ -75,12 +78,13 @@ object ChatApi {
             val callMap = LinkedHashMap<Int, StringBuilder>()
             val callIds = HashMap<Int, String>()
             val callNames = HashMap<Int, String>()
+            var completed = false
             BufferedReader(conn.inputStream.bufferedReader(Charsets.UTF_8)).use { r ->
                 var line = r.readLine()
                 while (line != null) {
                     if (line.startsWith("data:")) {
                         val data = line.removePrefix("data:").trim()
-                        if (data == "[DONE]") break
+                        if (data == "[DONE]") { completed = true; break }
                         runCatching {
                             val obj = JSONObject(data)
                             obj.optJSONObject("usage")?.let { u ->
@@ -119,6 +123,7 @@ object ChatApi {
                     line = r.readLine()
                 }
             }
+            if (!completed) throw IOException("连接提前结束：回复未完成")
             if (callMap.isNotEmpty()) {
                 val list = callMap.keys.sorted().map { idx ->
                     ToolCall(

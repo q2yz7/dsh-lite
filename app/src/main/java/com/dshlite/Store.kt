@@ -28,6 +28,7 @@ class Session(val id: String, title: String, msgs: List<Msg>, pinned: Boolean = 
                     put("model", m.model)
                     m.usage?.let { put("usage", it.toJson()) }
                     put("toolCalls", JSONArray().apply { m.toolCalls.forEach { put(it.toJson()) } })
+                    put("events", JSONArray().apply { m.events.forEach { put(it.toJson()) } })
                 })
             }
         })
@@ -49,10 +50,13 @@ class Session(val id: String, title: String, msgs: List<Msg>, pinned: Boolean = 
                 if (ta != null) for (j in 0 until ta.length()) {
                     ta.optJSONObject(j)?.let { tools.add(com.dshlite.runtime.ToolCallRecord.fromJson(it)) }
                 }
+                val events = ArrayList<com.dshlite.runtime.ProcessEvent>()
+                val ea = m.optJSONArray("events")
+                if (ea != null) for (j in 0 until ea.length()) ea.optJSONObject(j)?.let { events.add(com.dshlite.runtime.ProcessEvent.fromJson(it)) }
                 val usage = m.optJSONObject("usage")?.let { com.dshlite.runtime.TokenUsage.fromJson(it) }
                 list.add(Msg(m.optString("role"), m.optString("content"), m.optString("reasoning"),
                     time = m.optLong("time", 0L), attachments = atts,
-                    model = m.optString("model"), toolCalls = tools, usage = usage))
+                    model = m.optString("model"), toolCalls = tools, events = events, usage = usage))
             }
             return Session(o.optString("id"), o.optString("title"), list, o.optBoolean("pinned", false))
         }

@@ -212,6 +212,7 @@ import com.dshlite.ui.BlueLight
 import com.dshlite.ui.Card
 import com.dshlite.ui.CardHi
 import com.dshlite.ui.DangerColor
+import com.dshlite.ui.SuccessColor
 import com.dshlite.ui.OkColor
 import com.dshlite.ui.R
 import com.dshlite.ui.RBig
@@ -225,6 +226,7 @@ import com.dshlite.ui.LocalMotion
 import com.dshlite.runtime.ApprovalDecision
 import com.dshlite.runtime.ChatRuntimeManager
 import com.dshlite.runtime.ToolCallRecord
+import com.dshlite.runtime.ProcessEvent
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -627,7 +629,7 @@ internal fun ChatScreen(
                         }
                     }
                 }
-                itemsIndexed(messages, key = { _, m -> m.id }) { i, m ->
+                itemsIndexed(messages, key = { _, m -> m.id }, contentType = { _, m -> if (m.role == "user") 0 else if (m.events.isNotEmpty()) 1 else 2 }) { i, m ->
                     val moreMenu: (@Composable (dismiss: () -> Unit) -> Unit)? = if (m.role == "assistant") {
                         { dismiss ->
                             Column(Modifier.widthIn(max = 176.dp)) {
@@ -726,7 +728,7 @@ internal fun ChatScreen(
                             Text("进行中", style = MetaStyle.copy(color = Ink))
                         }
                     }
-                    if (motion.enabled && !compactScreen) {
+                    if (motion.enabled) {
                         Box(Modifier.fillMaxWidth().padding(horizontal = 8.dp).height(2.dp).drawBehind {
                             drawRect(Chip)
                             val w = size.width * 0.22f
@@ -888,7 +890,7 @@ internal fun ChatScreen(
                 DrawerCard("02", "会话", "切换 / 新建 / 删除") { fromDrawer { onSessions() } }
                 DrawerCard("03", "用量", "按会话统计") { fromDrawer { onUsage() } }
                 DrawerCard("04", "设置", "对话 · 语音 · 日志") { fromDrawer { onSettings() } }
-                DrawerCard("05", "导出", "Markdown + JSON") { drawer = 0f; confirmExport = true }
+                DrawerCard("05", "导出", "Markdown + JSON + 日志") { drawer = 0f; confirmExport = true }
                 Spacer(Modifier.height(if (compactScreen) 0.dp else 24.dp))
             }
         }
@@ -972,10 +974,10 @@ internal fun friendlyError(raw: String): String {
 }
 
 @Composable
-internal fun IconBtn(icon: @Composable () -> Unit, onClick: () -> Unit) {
+internal fun IconBtn(size: androidx.compose.ui.unit.Dp = 48.dp, icon: @Composable () -> Unit, onClick: () -> Unit) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    Box(Modifier.size(48.dp).clip(CutSmall)
+    Box(Modifier.size(size).clip(CutSmall)
         .graphicsLayer { translationY = if (pressed) 1.dp.toPx() else 0f }
         .clickable(interactionSource = source, indication = null) { onClick() }, contentAlignment = Alignment.Center) { icon() }
 }
@@ -1015,6 +1017,58 @@ internal fun IconMore() = Canvas(Modifier.size(13.dp)) {
 }
 
 /** 工具调用区：默认一行摘要，展开后是紧凑的每次调用，再点单条看完整参数/结果。 */
+@Composable
+private fun ProcessTimeline(events: List<ProcessEvent>, compact: Boolean, showThinking: Boolean, thinkDefault: Boolean) {
+    Column(Modifier.fillMaxWidth()) {
+        events.forEach { e ->
+            when (e.kind) {
+                "thinking" -> if (showThinking && e.text.isNotBlank()) {
+                    ProcessThinkingRow(e, compact, thinkDefault)
+                }
+                "search" -> e.call?.let {
+                    ToolCallRow(it, compact, prefix = "联网搜索")
+                }
+                "tool" -> e.call?.let {
+                    ToolCallRow(it, compact, prefix = "运行")
+                }
+            }
+            if (e.kind == "thinking" || e.call != null) Spacer(Modifier.height(4.dp))
+        }
+    }
+}
+
+@Composable
+private fun ProcessThinkingRow(e: ProcessEvent, compact: Boolean, defaultOpen: Boolean) {
+    var open by remember(e.id) { mutableStateOf(defaultOpen) }
+    val motion = LocalMotion.current
+    Column(
+        Modifier.fillMaxWidth().clip(R)
+            .clip(CutSmall).background(Card).border(1.dp, Hairline, CutSmall)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+    ) {
+        Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+            Text("思考", style = MetaStyle.copy(color = Ink, fontSize = 12.sp), modifier = Modifier.weight(1f))
+            Text("第 ${e.round + 1} 轮", style = MetaStyle)
+            Spacer(Modifier.width(4.dp))
+            Text(if (open) "▾" else "▸", fontSize = 10.sp, color = Dim)
+        }
+        AnimatedVisibility(
+            visible = open,
+            enter = expandVertically(tween(if (motion.enabled) 180 else 0, easing = MechEasing)) +
+                fadeIn(tween(if (motion.enabled) 120 else 0, easing = MechEasing)),
+            exit = shrinkVertically(tween(if (motion.enabled) 140 else 0, easing = MechEasing)) +
+                fadeOut(tween(if (motion.enabled) 100 else 0, easing = MechEasing)),
+        ) {
+            Column {
+                Spacer(Modifier.height(4.dp))
+                SelectionContainer {
+                    Text(e.text, fontSize = 11.sp, lineHeight = 16.sp, color = Ink)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun ToolCallCards(records: List<ToolCallRecord>, compact: Boolean) {
     if (records.isEmpty()) return
@@ -1070,14 +1124,14 @@ internal fun ToolCallCards(records: List<ToolCallRecord>, compact: Boolean) {
 }
 
 @Composable
-private fun ToolCallRow(rec: ToolCallRecord, compact: Boolean) {
+private fun ToolCallRow(rec: ToolCallRecord, compact: Boolean, prefix: String = "运行") {
     var open by remember(rec.id) { mutableStateOf(false) }
     val motion = LocalMotion.current
     val (statusText, statusColor) = when (rec.status) {
         "awaiting" -> "等待确认" to Ink
         "running" -> "执行中" to Ink
-        "success" -> "成功" to Ink
-        "failed" -> "失败" to Ink
+        "success" -> "成功" to SuccessColor
+        "failed" -> "失败" to DangerColor
         "denied" -> "已拒绝" to Ink
         "off" -> "未发送" to Dim
         else -> rec.status to Dim
@@ -1088,7 +1142,7 @@ private fun ToolCallRow(rec: ToolCallRecord, compact: Boolean) {
             .padding(horizontal = 8.dp, vertical = 5.dp),
     ) {
         Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
-            Text(when (rec.name) { "deepseek_web_search" -> "联网搜索"; "deepseek_read_url" -> "阅读链接"; else -> rec.name }, fontSize = 10.sp, color = Ink, maxLines = 1,
+            Text(prefix + " · " + when (rec.name) { "deepseek_web_search" -> "联网搜索"; "deepseek_read_url" -> "阅读链接"; else -> rec.name }, fontSize = 10.sp, color = Ink, maxLines = 1,
                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text(statusText, style = MetaStyle.copy(color = statusColor))
             Spacer(Modifier.width(3.dp))
@@ -1146,8 +1200,14 @@ internal fun StreamingBubble(
         }
         return
     }
+    val liveEvents = ArrayList<ProcessEvent>()
+    if (reasoning.isNotBlank()) liveEvents.add(ProcessEvent("live-think", "thinking", 0, text = reasoning))
+    toolCalls.forEach { rec ->
+        val search = rec.name == "deepseek_web_search" || rec.name == "deepseek_read_url"
+        liveEvents.add(ProcessEvent("live-" + rec.id, if (search) "search" else "tool", 0, call = rec))
+    }
     Bubble(
-        Msg("assistant", content, reasoning, toolCalls = toolCalls),
+        Msg("assistant", content, reasoning, toolCalls = toolCalls, events = liveEvents),
         onSpeak = null,
         plain = true,
         showThinking = showThinking,
@@ -1208,7 +1268,10 @@ internal fun Bubble(
                     ) {
                         val process = m.reasoning.trim()
                         val thinking = m.content.isBlank() && process.isNotBlank()
-                        if (showThinking && process.isNotBlank() && !isErr) {
+                        if (m.events.isNotEmpty() && !isErr) {
+                            ProcessTimeline(m.events, compact, showThinking, thinkDefault)
+                            Spacer(Modifier.height(5.dp))
+                        } else if (showThinking && process.isNotBlank() && !isErr) {
                             // 气泡里的浅色块：思考 / 工具调用 都记录在 reasoning 里
                             Column(
                                 Modifier.fillMaxWidth().clip(R)
@@ -1237,15 +1300,19 @@ internal fun Bubble(
                             }
                             Spacer(Modifier.height(5.dp))
                         }
-                        if (m.toolCalls.isNotEmpty()) {
+                        if (m.events.isEmpty() && m.toolCalls.isNotEmpty()) {
                             ToolCallCards(m.toolCalls, compact)
                             Spacer(Modifier.height(5.dp))
                         }
-                        SelectionContainer {
-                            if (m.content.isNotBlank()) {
-                                if (isErr) Text(m.content, color = Ink, fontSize = 13.sp, lineHeight = 19.sp, maxLines = 8, overflow = TextOverflow.Ellipsis)
-                                else if (plain) StreamingMdText(m.content, 14f, 22f)
-                                else MdText(m.content, 14f, 22f)
+                        if (m.content.isNotBlank()) {
+                            if (isErr) {
+                                SelectionContainer {
+                                    Text(m.content, color = Ink, fontSize = 13.sp, lineHeight = 19.sp, maxLines = 8, overflow = TextOverflow.Ellipsis)
+                                }
+                            } else if (plain) {
+                                SelectionContainer { StreamingMdText(m.content, 14f, 22f) }
+                            } else {
+                                MdText(m.content, 14f, 22f)
                             }
                         }
                         AttachmentList(m.attachments)
@@ -1253,12 +1320,13 @@ internal fun Bubble(
                         if (onSpeak != null || showTime || moreMenu != null) {
                             Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (onSpeak != null && m.content.isNotBlank()) {
-                                    IconBtn(icon = { IconSpeaker() }) { onSpeak() }
-                                    IconBtn(icon = { IconCopy() }) {
+                                    val actionSize = if (compact) 26.dp else 32.dp
+                                    IconBtn(icon = { IconSpeaker() }, size = actionSize) { onSpeak() }
+                                    IconBtn(icon = { IconCopy() }, size = actionSize) {
                                         clip.setText(AnnotatedString(m.content))
                                         Toast.makeText(ctx, "已复制", Toast.LENGTH_SHORT).show()
                                     }
-                                    IconBtn(icon = { IconShare() }) {
+                                    IconBtn(icon = { IconShare() }, size = actionSize) {
                                         runCatching {
                                             ctx.startActivity(
                                                 android.content.Intent.createChooser(
@@ -1274,12 +1342,12 @@ internal fun Bubble(
                                 }
                                 Spacer(Modifier.weight(1f))
                                 if (isErr) {
-                                    Box(Modifier.size(6.dp).background(Signal))
+                                    Box(Modifier.size(6.dp).background(DangerColor))
                                     Spacer(Modifier.width(3.dp))
                                     Text("出错", style = MetaStyle.copy(color = Ink))
                                     Spacer(Modifier.width(4.dp))
                                 } else if (m.usage != null) {
-                                    Box(Modifier.size(6.dp).background(Ink))
+                                    Box(Modifier.size(6.dp).background(SuccessColor))
                                     Spacer(Modifier.width(3.dp))
                                     Text("完成", style = MetaStyle.copy(color = Ink))
                                     Spacer(Modifier.width(4.dp))
@@ -1287,7 +1355,7 @@ internal fun Bubble(
                                 if (showTime) Text(SimpleDateFormat("HH:mm", Locale.US).format(Date(m.time)), style = MetaStyle)
                                 if (moreMenu != null) {
                                     Box {
-                                        IconBtn(icon = { IconMore() }) { menuOpen = true }
+                                        IconBtn(icon = { IconMore() }, size = if (compact) 26.dp else 32.dp) { menuOpen = true }
                                         DropdownMenu(
                                             expanded = menuOpen,
                                             onDismissRequest = { menuOpen = false },

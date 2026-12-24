@@ -144,6 +144,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -540,6 +541,7 @@ class MainActivity : ComponentActivity() {
                             ) {
                                 var screen by remember { mutableStateOf(if (prefs.onboarded) Screen.Chat else Screen.Welcome) }
                                 val keyboard = LocalSoftwareKeyboardController.current
+                                val focusManager = LocalFocusManager.current
                                 // 设置内的返回栈交给 SettingsNav（与单测跑同一份逻辑）：
                                 // 子页返回回上一级，首页返回才回对话
                                 val settingsNav = remember { SettingsNav() }
@@ -547,6 +549,7 @@ class MainActivity : ComponentActivity() {
                                 // 打开应用/切换页面时不要自动弹输入法；只有用户点输入框才显示。
                                 LaunchedEffect(screen, settingsPage) {
                                     Logx.log("nav", "screen=" + screen + " settings=" + settingsPage)
+                                    focusManager.clearFocus(force = true)
                                     keyboard?.hide()
                                 }
                                 fun goSettings(p: SettingsPage) { settingsPage = p; screen = Screen.Settings }
@@ -606,11 +609,18 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                                 }
-                                // 页面切换不做动画；设置页自己的进场由页面内统一的通电展开负责。
+                                // 页面切换保留短促方向动画：返回对话时反向退出，其它入口轻推入。
                                 Box(Modifier.fillMaxSize()) {
                                     AnimatedContent(
                                         targetState = screen,
-                                        transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
+                                        transitionSpec = {
+                                            val back = targetState == Screen.Chat && initialState != Screen.Welcome
+                                            val enter = if (back) slideInHorizontally(tween(220, easing = MechEasing)) { -it / 4 } + fadeIn(tween(180))
+                                            else slideInHorizontally(tween(180, easing = MechEasing)) { it / 5 } + fadeIn(tween(160))
+                                            val exit = if (back) slideOutHorizontally(tween(180, easing = MechEasing)) { it / 4 } + fadeOut(tween(150))
+                                            else slideOutHorizontally(tween(160, easing = MechEasing)) { -it / 5 } + fadeOut(tween(140))
+                                            enter togetherWith exit
+                                        },
                                         label = "rootScreen",
                                     ) { cur -> Box(Modifier.fillMaxSize().background(Paper)) { content(cur) } }
                                 }

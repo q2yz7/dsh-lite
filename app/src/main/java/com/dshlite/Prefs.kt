@@ -133,7 +133,8 @@ class Prefs(ctx: Context) {
     }
 
     /** 实际发请求使用的模型：DeepSeek 官方联网工具使用 deepseek-flash。 */
-    fun activeModel(): String = if (webSearch && provider == "deepseek") "deepseek-flash" else effectiveModel()
+    /** 保留用户选择的模型；联网搜索不再悄悄覆盖模型。 */
+    fun activeModel(): String = effectiveModel()
 
     var ttsRate: Float
         get() { read(); return sp.getFloat("ttsRate", 1.0f) }

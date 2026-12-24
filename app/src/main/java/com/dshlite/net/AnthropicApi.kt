@@ -6,6 +6,7 @@ import com.dshlite.runtime.ToolCallRecord
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -71,6 +72,7 @@ object AnthropicApi {
                 throw IllegalStateException("HTTP " + code + " " + err.take(300))
             }
 
+            var completed = false
             val blocks = sortedMapOf<Int, JSONObject>()
             val partialJson = HashMap<Int, StringBuilder>()
             val calls = ArrayList<ToolCall>()
@@ -208,6 +210,7 @@ object AnthropicApi {
                                             calls.add(ToolCall(b.optString("id"), b.optString("name"), input.toString()))
                                         }
                                     }
+                                    "message_stop" -> completed = true
                                     "error" -> {
                                         val e = ev.optJSONObject("error")
                                         throw IllegalStateException(e?.optString("message") ?: "接口返回错误")
@@ -220,6 +223,7 @@ object AnthropicApi {
                 }
             }
 
+            if (!completed) throw IOException("连接提前结束：回复未完成")
             if (usageInput > 0 || usageOutput > 0) {
                 onUsage?.invoke(com.dshlite.runtime.TokenUsage(
                     input = usageInput,

@@ -1,6 +1,7 @@
 package com.dshlite.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -190,23 +191,27 @@ private fun RenderBlocks(blocks: List<MdBlock>, fontSize: Float, lineHeight: Flo
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         blocks.forEach { block ->
             when (block) {
-                is MdBlock.CodeBlock -> Text(
-                    block.body,
-                    color = Ink,
-                    fontSize = (fontSize - 2).sp,
-                    lineHeight = (fontSize + 4).sp,
-                    fontFamily = FontFamily.Monospace,
-                    modifier = Modifier.fillMaxWidth()
-                        .padding(vertical = 2.dp)
-                        .background(CodeBg, R)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                )
-                is MdBlock.TextBlock -> Text(
-                    block.text,
-                    color = Ink,
-                    fontSize = fontSize.sp,
-                    lineHeight = lineHeight.sp,
-                )
+                is MdBlock.CodeBlock -> SelectionContainer {
+                    Text(
+                        block.body,
+                        color = Ink,
+                        fontSize = (fontSize - 2).sp,
+                        lineHeight = (fontSize + 4).sp,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.fillMaxWidth()
+                            .padding(vertical = 2.dp)
+                            .background(CodeBg, R)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    )
+                }
+                is MdBlock.TextBlock -> SelectionContainer {
+                    Text(
+                        block.text,
+                        color = Ink,
+                        fontSize = fontSize.sp,
+                        lineHeight = lineHeight.sp,
+                    )
+                }
                 is MdBlock.TableBlock -> RenderTable(block, fontSize)
             }
         }

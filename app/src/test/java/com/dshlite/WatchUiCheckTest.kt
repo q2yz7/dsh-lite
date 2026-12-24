@@ -105,7 +105,7 @@ class WatchUiCheckTest {
             // 不再有分组标题：只允许行标题
             assertTrue("不该再出现分组标题「外观」", lines.none { it.contains("「外观」") })
 
-            val rows = listOf("模型", "对话选项", "显示", "语音", "可用工具", "记忆", "性能", "导出日志", "关于")
+            val rows = listOf("模型", "对话选项", "显示", "语音", "可用工具", "记忆", "性能", "关于")
             rows.forEach { rule.onNodeWithTag(Tags.row(it)).assertExists() }
 
             val ys = Regex("y=\\s*(\\d+)").findAll(lines.joinToString("\n"))
@@ -570,7 +570,7 @@ class WatchUiCheckTest {
             assertTrue("info 组应只有 5 个，实际 " + names, names.size == 5)
             assertTrue("不应包含 shell", names.none { it == "android_shell" })
             val all = LocalTools.specsOpenAi(LocalTools.GROUP_OF.values.toSet())
-            assertTrue("全开应是 34 个，实际 " + all.length(), all.length() == 34)
+            assertTrue("全开应是 36 个，实际 " + all.length(), all.length() == 36)
             val u = LocalTools.execute(ToolCall("6", "unit_convert", "{\"value\":37,\"from\":\"c\",\"to\":\"f\"}"))
             assertTrue("37C 应约 98.6F，实际 " + u, u.startsWith("98.6"))
             val bad = LocalTools.execute(ToolCall("7", "http_fetch", "{\"url\":\"file:///etc/passwd\"}"))
@@ -637,21 +637,16 @@ class WatchUiCheckTest {
     }
 
     @Test
-    fun c21_export_confirm_button_is_visible() {
-        val prefs = newPrefs()
+    fun c21_export_log_row_is_consolidated() {
         var failure: Throwable? = null
         try {
-            rule.setContent { Host(prefs, SettingsNav(), mutableStateOf(SettingsPage.Home)) }
+            rule.setContent { Host(newPrefs(), SettingsNav(), mutableStateOf(SettingsPage.Home)) }
             rule.waitForIdle()
-            rule.onNodeWithTag(Tags.row("导出日志")).performScrollTo().performClick()
-            rule.waitForIdle()
-            rule.onNodeWithText("导出日志？").assertExists()
-            val btn = rule.onNodeWithText("导出").fetchSemanticsNode()
-            assertInViewport(btn, "导出按钮")
-            assertEquals("应仍在设置页（弹窗未关）", "导出日志？", rule.onNodeWithText("导出日志？").fetchSemanticsNode().config[SemanticsProperties.Text].joinToString("") { it.text })
-            Report.check(21, "导出确认弹窗", true, "导出按钮在视口内且可点")
+            rule.onNodeWithTag(Tags.row("导出日志")).assertDoesNotExist()
+            rule.onNodeWithTag(Tags.row("关于")).assertExists()
+            Report.check(21, "导出入口合并", true, "设置首页不再有单独导出日志入口")
         } catch (t: Throwable) {
-            Report.check(21, "导出确认弹窗", false, "失败：" + (t.message ?: t.javaClass.simpleName))
+            Report.check(21, "导出入口合并", false, "失败：" + (t.message ?: t.javaClass.simpleName))
             failure = t
         }
         failure?.let { throw it }
@@ -720,8 +715,8 @@ class WatchUiCheckTest {
             assertTrue("打开手机操控应自动开本地工具", p.localTools && p.androidOps)
             assertTrue("应包含手机分组", "device" in ToolAccess.effectiveGroups(p) && "exec" in ToolAccess.effectiveGroups(p))
             assertTrue("应挂载 shell 工具", "android_shell" in ToolAccess.mountedTools(p))
-            assertEquals(16, ToolAccess.specsOpenAi(p).length())
-            assertEquals(16, ToolAccess.specsAnthropic(p).length())
+            assertEquals(17, ToolAccess.specsOpenAi(p).length())
+            assertEquals(17, ToolAccess.specsAnthropic(p).length())
             assertEquals("off", ToolAccess.policy(p, "delete_file"))
             Report.check(24, "工具挂载", true, "主开关/分组/手机开关统一决策；Anthropic 规格也在")
         } catch (t: Throwable) {

@@ -52,6 +52,21 @@ class LocalRegressionTest {
         assertTrue("JSON 应包含 App 元数据", json.contains("\"appVersion\""))
     }
 
+    @Test fun processEventsPreserveOrder() {
+        val t = ToolCallRecord("t1", "calc", "{}", "2", "success")
+        val msg = Msg("assistant", "done", events = listOf(
+            com.dshlite.runtime.ProcessEvent("e1", "thinking", 0, "first"),
+            com.dshlite.runtime.ProcessEvent("e2", "search", 0, call = ToolCallRecord("s1", "deepseek_web_search", "{}")),
+            com.dshlite.runtime.ProcessEvent("e3", "tool", 0, call = t),
+            com.dshlite.runtime.ProcessEvent("e4", "thinking", 1, "second"),
+        ))
+        val round = Session.fromJson(Session("x", "x", listOf(msg)).toJson())
+        val events = round.messages.single().events
+        assertEquals(listOf("thinking", "search", "tool", "thinking"), events.map { it.kind })
+        val md = Exporter.toMarkdown(round, "m")
+        assertTrue(md.indexOf("first") < md.indexOf("联网搜索") && md.indexOf("联网搜索") < md.indexOf("运行"))
+    }
+
     @Test fun contextLimitIsOneMillion() {
         val prefs = Prefs(ApplicationProvider.getApplicationContext())
         assertEquals(1_000_000, prefs.contextLimit)

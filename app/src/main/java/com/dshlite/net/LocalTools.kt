@@ -19,14 +19,15 @@ object LocalTools {
     var appContext: Context? = null
 
     const val TOOLS_SYSTEM_PROMPT =
-        "你可以使用本地工具。只读工具可直接用；写文件、删文件、点击屏幕、执行命令属于危险操作，" +
-        "调用前先说明你要做什么。"
+        "你可以使用本地工具。只读工具可直接用；写文件、删文件、点击屏幕、执行命令属于危险操作，调用前先说明你要做什么。" +
+        "工具不可用或缺少系统权限时必须明确说明，不要反复让用户尝试。android_shell 以普通 App 的 UID 运行，" +
+        "不是 ADB/root/Shizuku shell，不能修改系统属性、拉起 adbd 或自动安装需要系统权限的包。"
 
     /** 工具 → 分组：info / net / read / write / device / exec */
     val GROUP_OF = mapOf(
         "get_current_time" to "info", "calc" to "info", "device_info" to "info",
         "unit_convert" to "info", "token_usage" to "info",
-        "http_fetch" to "net",
+        "http_fetch" to "net", "download_file" to "write", "install_apk" to "device",
         "list_files" to "read", "read_file" to "read", "glob" to "read", "grep" to "read",
         "write_file" to "write", "append_file" to "write", "edit_file" to "write",
         "make_dir" to "write", "move_file" to "write", "delete_file" to "write",
@@ -72,6 +73,8 @@ object LocalTools {
         })
         addIf("token_usage", "统计本机会话的字数与估算 token", emptyProps())
         addIf("http_fetch", "抓取一个 http(s) 链接的文本（最多 2KB）", props("url"))
+        addIf("download_file", "下载 http(s) 文件到 Download/DSH-Lite/downloads/（可下载 APK；可传 filename）", twoProps("url", "filename"))
+        addIf("install_apk", "用系统安装器打开本地 APK，用户仍需在系统界面确认安装", props("path"))
         addIf("list_files", "列出 Download/DSH-Lite 下的文件", props("path"))
         addIf("read_file", "读取 Download/DSH-Lite 下的文本文件（最多 4KB）", props("path"))
         addIf("glob", "按文件名通配符查找文件，如 *.md", props("pattern"))
@@ -87,7 +90,7 @@ object LocalTools {
         addIf("android_tap", "按坐标点击", numProps("x", "y"))
         addIf("android_swipe", "按坐标滑动", numProps("x1", "y1", "x2", "y2"))
         addIf("android_key", "系统键：back/home/recents/notifications", props("name"))
-        addIf("android_shell", "在 Android 上执行 shell 命令", props("cmd"))
+        addIf("android_shell", "以普通 App 的 UID 执行只读/沙箱命令（非 ADB/root shell；不能改系统属性或拉起 adbd）", props("cmd"))
         addIf("wifi_status", "读取当前 WiFi 状态、IP、网关、DNS、信号", emptyProps())
         addIf("network_probe", "对主机做 ping、DNS 和 HTTP 探测", props("host"))
         addIf("device_status", "电量、存储、内存、运行时间、屏幕尺寸", emptyProps())
@@ -209,6 +212,8 @@ object LocalTools {
                     "，估算费用 ¥" + String.format(Locale.US, "%.4f", st.estCostYuan)
             }
             "http_fetch" -> httpFetch(a.optString("url"))
+            "download_file" -> downloadFile(a.optString("url"), a.optString("filename"))
+            "install_apk" -> installApk(a.optString("path"))
             "list_files" -> {
                 val dir = resolve(a.optString("path"))
                 if (!dir.isDirectory) "不是目录"
@@ -502,6 +507,39 @@ object LocalTools {
             else -> return "不支持 " + from + " → " + to
         }
         return String.format(Locale.US, "%.4f", r).trimEnd('0').trimEnd('.') + " " + to
+    }
+
+    private fun downloadFile(url: String, requested: String): String {
+        if (url.isBlank()) return "下载失败：url 为空"
+        val ctx = appContext ?: return "下载失败：应用上下文未初始化"
+        val name = (requested.ifBlank { url.substringAfterLast('/').substringBefore('?') })
+            .replace(Regex("[\\/:*?\"<>|]"), "_").take(100).ifBlank { "download.bin" }
+        val dir = File(ctx.getExternalFilesDir(null) ?: base(), "downloads")
+        if (!dir.exists()) dir.mkdirs()
+        val out = File(dir, name)
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 20000
+            readTimeout = 180000
+            instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "DSH-Lite/" + com.dshlite.BuildConfig.VERSION_NAME)
+        }
+        val code = conn.responseCode
+        if (code !in 200..299) return "下载失败：HTTP " + code
+        conn.inputStream.use { input -> out.outputStream().use { output -> input.copyTo(output) } }
+        return "已下载：" + out.absolutePath + "（" + out.length() + " bytes）"
+    }
+
+    private fun installApk(path: String): String {
+        val ctx = appContext ?: return "安装失败：应用上下文未初始化"
+        val file = resolve(path)
+        if (!file.isFile || !file.name.endsWith(".apk")) return "安装失败：不是 APK 文件"
+        val uri = androidx.core.content.FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        ctx.startActivity(intent)
+        return "已打开系统安装器；请用户在手表上确认安装 " + file.name
     }
 
     private fun httpFetch(url: String): String {

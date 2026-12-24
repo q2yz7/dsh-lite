@@ -155,15 +155,19 @@ class ChatSessionRuntime(val sessionId: String) {
             "历史消息时间由系统提供，顺序与历史一致，可直接用于回答时间问题：" + timeRows.takeLast(120).joinToString("；") + "。"
         val sysText = listOf(
             if (prefs.webSearch && prefs.provider == "deepseek")
-                "重要：本轮已开启 DeepSeek 官方联网搜索服务端工具 deepseek_web_search（不属于本地工具清单，但你可以直接调用并给出引用；回复结束后界面会以“联网搜索 N 次”卡片展示检索）。回答自己的工具/能力时必须说明已开启联网搜索，绝不能回答“没有联网搜索”或“没有联网展示”。"
+                "重要：本轮已开启 DeepSeek 官方联网搜索服务端工具 deepseek_web_search（不属于本地工具清单，但你可以直接调用并给出引用；界面会单独展示联网搜索过程，不并入本地工具调用）。回答自己的工具/能力时必须说明已开启联网搜索，绝不能回答“没有联网搜索”或“没有联网展示”。"
             else "",
             prefs.systemPrompt,
             "现在的时间是 " + now + "（时区 " + java.util.TimeZone.getDefault().id + "）。",
             "回答直接给结论，不要反复自我怀疑、不要复述问题、不要重复道歉。",
             "这是手表小屏：回答尽量简短；不要使用 Markdown 表格，改用短列表。",
+            "App 功能事实：会话导出入口在对话页抽屉的“05 导出”，或会话列表长按“导出”；导出文件在 Download/DSH-Lite/exports/（Markdown、JSON、日志）。没有“设置→数据管理→导出对话”，也没有“导入对话/追加合并”。你只能调用你自己的工具，不能要求用户在手表上运行 adb、pkg、pm 等命令；工具由你执行。涉及本机系统/ABI/安装能力时先调用 device_info，不要凭印象推荐安装包。",
             if (prefs.memoryPlugin) LocalTools.appContext?.let { MemoryPlugin.promptBlock(it, text) }.orEmpty() else "",
+            if (useTools) "当前手机操控状态：" + (if (com.dshlite.OpsService.instance != null) "无障碍已开启" else "未开启，android_screen / android_shell 会失败") +
+                "。本 App 不内置 Shizuku/root 特权通道；android_shell 仅为普通 App UID 沙箱，不能启动 adbd、不能改系统属性。" else "",
+            if (useTools) "可用工具（真实挂载）：" + ToolAccess.mountedTools(prefs).joinToString("、") else "",
             if (prefs.webSearch && prefs.provider == "deepseek")
-                "已开启 DeepSeek 联网搜索：服务端工具 deepseek_web_search（不属于本地工具清单；可在需要最新信息时直接调用并给出引用）。实际请求模型为 deepseek-flash。"
+                "已开启 DeepSeek 联网搜索：服务端工具 deepseek_web_search（不属于本地工具清单；可在需要最新信息时直接调用并给出引用）。实际请求模型为用户选择：" + useModel + "。"
             else "",
             timeNote,
             sysLang,
@@ -226,6 +230,9 @@ class ChatSessionRuntime(val sessionId: String) {
             var totalUsage = TokenUsage(estimated = true)
             var finalRecords: List<ToolCallRecord> = emptyList()
             var finalUsage = TokenUsage(estimated = true)
+            var finalEvents: List<ProcessEvent> = emptyList()
+            var failed = false
+            val events = ArrayList<ProcessEvent>()
             val serverRecords = ArrayList<ToolCallRecord>()
             try {
                 val wire = ArrayList<Msg>()
@@ -235,6 +242,7 @@ class ChatSessionRuntime(val sessionId: String) {
                     if (requestId != myRequest || stopped) break
                     var pending: List<ToolCall>? = null
                     var roundUsage: TokenUsage? = null
+                    val roundSearchStart = serverRecords.size
                     val roundText = StringBuilder()
                     val roundReasonStart = synchronized(lock) { rbuf.length }
                     var providerData = ""
@@ -290,6 +298,19 @@ class ChatSessionRuntime(val sessionId: String) {
                     } else {
                         totalUsage.plus(ru)
                     }
+                    val roundReason = synchronized(lock) {
+                        val from = roundReasonStart.coerceIn(0, rbuf.length)
+                        rbuf.substring(from)
+                    }
+                    if (roundReason.isNotBlank()) {
+                        events.add(ProcessEvent("think-" + myRequest + "-" + round, "thinking", round, text = roundReason))
+                    }
+                    for (si in roundSearchStart until serverRecords.size) {
+                        val rec = serverRecords[si]
+                        if (events.none { it.kind == "search" && it.call?.id == rec.id }) {
+                            events.add(ProcessEvent("search-" + rec.id, "search", round, call = rec))
+                        }
+                    }
                     val calls = pending
                     if (calls.isNullOrEmpty() || stopped) break
                     val arr = org.json.JSONArray()
@@ -302,10 +323,6 @@ class ChatSessionRuntime(val sessionId: String) {
                                 put("arguments", c.arguments.ifBlank { "{}" })
                             })
                         })
-                    }
-                    val roundReason = synchronized(lock) {
-                        val from = roundReasonStart.coerceIn(0, rbuf.length)
-                        rbuf.substring(from)
                     }
                     wire.add(Msg("assistant", roundText.toString(), reasoning = roundReason,
                         toolCallsJson = arr.toString(), providerData = providerData))
@@ -358,17 +375,23 @@ class ChatSessionRuntime(val sessionId: String) {
                             )
                         }
                         updateTool(rec)
+                        events.add(ProcessEvent("tool-" + c.id, "tool", round, call = rec))
                         Logx.log("tool", c.name + " [" + policy + "] -> " + result.take(80))
                         wire.add(Msg("tool", result, toolCallId = c.id))
                         synchronized(lock) { rbuf.append("\n调用工具：").append(c.name) }
                     }
                     round++
                 }
-                finalRecords = (withContext(Dispatchers.Main.immediate) { activeTools.toList() } + serverRecords).distinctBy { it.id }
+                finalRecords = withContext(Dispatchers.Main.immediate) { activeTools.toList() }
+                    .filter { it.name != "deepseek_web_search" && it.name != "deepseek_read_url" }.distinctBy { it.id }
+                finalEvents = events.toList()
                 finalUsage = totalUsage
             } catch (e: Exception) {
+                failed = true
                 finalUsage = totalUsage
-                finalRecords = (withContext(Dispatchers.Main.immediate) { activeTools.toList() } + serverRecords).distinctBy { it.id }
+                finalRecords = withContext(Dispatchers.Main.immediate) { activeTools.toList() }
+                    .filter { it.name != "deepseek_web_search" && it.name != "deepseek_read_url" }.distinctBy { it.id }
+                finalEvents = events.toList()
                 main.post {
                     if (requestId == myRequest && !stopped) {
                         val rawErr = e.message ?: "未知错误"
@@ -377,7 +400,7 @@ class ChatSessionRuntime(val sessionId: String) {
                         messages.add(
                             Msg(
                                 "assistant", err, time = System.currentTimeMillis(),
-                                toolCalls = finalRecords, model = useModel,
+                                toolCalls = finalRecords, events = finalEvents, model = useModel,
                             ),
                         )
                     }
@@ -387,11 +410,11 @@ class ChatSessionRuntime(val sessionId: String) {
                 val (snap, rs) = snapshots()
                 main.post {
                     if (requestId != myRequest) return@post
-                    if (!stopped && (snap.isNotBlank() || finalRecords.isNotEmpty())) {
+                    if (!stopped && !failed && (snap.isNotBlank() || finalRecords.isNotEmpty() || finalEvents.isNotEmpty())) {
                         messages.add(
                             Msg(
                                 "assistant", snap, rs, time = System.currentTimeMillis(),
-                                toolCalls = finalRecords, usage = finalUsage, model = useModel,
+                                toolCalls = finalRecords, events = finalEvents, usage = finalUsage, model = useModel,
                             ),
                         )
                         if (prefs.readAloud) onSpeak?.invoke(snap)

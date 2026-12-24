@@ -84,6 +84,33 @@ data class ToolCallRecord(
     }
 }
 
+/** 一次助手回合内的有序过程事件：thinking / tool / search。 */
+data class ProcessEvent(
+    val id: String,
+    val kind: String,
+    val round: Int,
+    val text: String = "",
+    val call: ToolCallRecord? = null,
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("kind", kind)
+        put("round", round)
+        put("text", text)
+        call?.let { put("call", it.toJson()) }
+    }
+
+    companion object {
+        fun fromJson(o: JSONObject): ProcessEvent = ProcessEvent(
+            id = o.optString("id"),
+            kind = o.optString("kind"),
+            round = o.optInt("round"),
+            text = o.optString("text"),
+            call = o.optJSONObject("call")?.let { ToolCallRecord.fromJson(it) },
+        )
+    }
+}
+
 data class PendingApproval(
     val call: ToolCall,
     val record: ToolCallRecord,

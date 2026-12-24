@@ -37,25 +37,41 @@ object Exporter {
                 appendLine(m.content.trim())
                 appendLine()
             }
-            if (m.reasoning.isNotBlank()) {
-                appendLine("### 思考")
-                appendLine()
-                appendLine(m.reasoning.trim())
-                appendLine()
-            }
-            if (m.toolCalls.isNotEmpty()) {
-                appendLine("### 工具调用")
-                appendLine()
-                m.toolCalls.forEach { t ->
-                    appendLine("- " + t.name + " [" + t.status + "] ｜ " + t.durationMs + "ms")
-                    if (t.arguments.isNotBlank()) {
-                        appendLine("  - 参数：`" + t.arguments.replace("`", "'").take(2000) + "`")
-                    }
-                    if (t.result.isNotBlank()) {
-                        appendLine("  - 结果：`" + t.result.replace("`", "'").take(4000) + "`")
+            if (m.events.isNotEmpty()) {
+                m.events.forEach { e ->
+                    when (e.kind) {
+                        "thinking" -> {
+                            appendLine("### 思考 · 第 " + (e.round + 1) + " 轮")
+                            appendLine()
+                            appendLine(e.text.trim())
+                            appendLine()
+                        }
+                        "search", "tool" -> e.call?.let { t ->
+                            appendLine("### " + (if (e.kind == "search") "联网搜索" else "运行") + " · " + t.name + " [" + t.status + "]")
+                            appendLine()
+                            if (t.arguments.isNotBlank()) appendLine("- 参数：`" + t.arguments.replace("`", "'").take(2000) + "`")
+                            if (t.result.isNotBlank()) appendLine("- 结果：`" + t.result.replace("`", "'").take(4000) + "`")
+                            appendLine()
+                        }
                     }
                 }
-                appendLine()
+            } else {
+                if (m.reasoning.isNotBlank()) {
+                    appendLine("### 思考")
+                    appendLine()
+                    appendLine(m.reasoning.trim())
+                    appendLine()
+                }
+                if (m.toolCalls.isNotEmpty()) {
+                    appendLine("### 工具调用")
+                    appendLine()
+                    m.toolCalls.forEach { t ->
+                        appendLine("- " + t.name + " [" + t.status + "] ｜ " + t.durationMs + "ms")
+                        if (t.arguments.isNotBlank()) appendLine("  - 参数：`" + t.arguments.replace("`", "'").take(2000) + "`")
+                        if (t.result.isNotBlank()) appendLine("  - 结果：`" + t.result.replace("`", "'").take(4000) + "`")
+                    }
+                    appendLine()
+                }
             }
             m.usage?.let { u ->
                 appendLine("> 用量：输入 " + u.input + " ｜ 输出 " + u.output +
@@ -114,6 +130,7 @@ object Exporter {
         val base = baseName(session)
         val md = FileSink.write(ctx, "exports", base + ".md", toMarkdown(session, model), "text/markdown")
         val json = FileSink.write(ctx, "exports", base + ".json", toDebugJson(session, model, prefs), "application/json")
-        return listOf(md, json)
+        val log = runCatching { Logx.export(ctx) }.getOrNull().orEmpty()
+        return listOf(md, json, log).filter { it.isNotBlank() }
     }
 }

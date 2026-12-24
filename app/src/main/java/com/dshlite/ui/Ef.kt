@@ -179,7 +179,7 @@ private object EfPressIndication : Indication {
             object : IndicationInstance {
                 override fun ContentDrawScope.drawIndication() {
                     drawContent()
-                    if (wipe > 0f) drawRect(Signal.copy(alpha = 0.38f), size = androidx.compose.ui.geometry.Size(size.width * wipe, size.height))
+                    if (wipe > 0f) drawRect(Signal.copy(alpha = 0.55f), size = androidx.compose.ui.geometry.Size(size.width * wipe, size.height))
                 }
             }
         }

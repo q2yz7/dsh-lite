@@ -877,23 +877,13 @@ private fun SettingsPageEnter(compact: Boolean, content: @Composable () -> Unit)
     LaunchedEffect(Unit) { shown = true }
     val progress by animateFloatAsState(
         if (shown) 1f else 0f,
-        tween(if (!motion.enabled) 0 else if (compact) 200 else 420, easing = if (compact) SnapEasing else MechEasing),
+        tween(if (!motion.enabled) 0 else 420, easing = MechEasing),
         label = "settingsPageEnter",
-    )
-    val shiftStart = with(LocalDensity.current) { 6.dp.toPx() }
-    val compactShift by animateFloatAsState(
-        if (shown) 0f else shiftStart,
-        tween(if (!motion.enabled) 0 else 220, easing = SnapEasing),
-        label = "settingsPageShift",
     )
     Box(
         Modifier.fillMaxSize()
-            .graphicsLayer {
-                alpha = if (compact) progress else 1f
-                translationY = if (compact) compactShift else 0f
-            }
             .drawWithContent {
-                if (compact || progress >= 0.999f) {
+                if (progress >= 0.999f) {
                     drawContent()
                 } else {
                     val edge = size.height * progress
@@ -1010,17 +1000,18 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                     HomeRow("可用工具", if (prefs.localTools) "开" else "关", "tools", "05") { onPage(SettingsPage.Tools) }
                     HomeRow("记忆", if (prefs.memoryPlugin) "开" else "关", "memory", "06") { onPage(SettingsPage.Memory) }
                     HomeRow("性能", "", "perf", "07") { onPage(SettingsPage.Perf) }
-                    HomeSection("系统", 2)
-                    HomeRow("导出日志", "", "log", "08") { onExport() }
-                    HomeRow("关于", BuildConfig.VERSION_NAME, "info", "09") { onPage(SettingsPage.About) }
+                    HomeSection("系统", 1)
+                    HomeRow("关于", BuildConfig.VERSION_NAME, "info", "08") { onPage(SettingsPage.About) }
                     Spacer(Modifier.height(10.dp))
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("工具 " + ToolAccess.mountedTools(prefs).size, style = MetaStyle)
+                        Text("工具 ", style = MetaStyle)
+                        EfScrambleNumber(ToolAccess.mountedTools(prefs).size.toLong(), style = MetaStyle.copy(color = Ink))
                         Text(" ｜ ", style = MetaStyle)
-                        Text("会话 " + Store.sessions.size, style = MetaStyle)
+                        Text("会话 ", style = MetaStyle)
+                        EfScrambleNumber(Store.sessions.size.toLong(), style = MetaStyle.copy(color = Ink))
                         Spacer(Modifier.weight(1f))
                         Text("v" + BuildConfig.VERSION_NAME, style = NumStyle.copy(color = Dim))
                     }
@@ -1087,6 +1078,8 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                     MemoryPluginSection(prefs)
                 }
                 SettingsPage.Perf -> {
+                    val cur = Store.current()
+                    val st = Usage.stats(cur)
                     Text("流式刷新间隔 " + prefs.streamIntervalMs + " ms", style = LabelStyle)
                     LiteSlider(prefs.streamIntervalMs.toFloat(), 32f..200f) { prefs.streamIntervalMs = it.toInt() }
                     Spacer(Modifier.height(8.dp))
@@ -1097,7 +1090,15 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                         }
                         Text("1M", style = NumStyle.copy(color = Ink, fontSize = 16.sp))
                     }
-
+                    Spacer(Modifier.height(6.dp))
+                    Text("工具循环上限 " + prefs.toolMaxSteps + " 轮", style = LabelStyle)
+                    LiteSlider(prefs.toolMaxSteps.toFloat(), 1f..10f) { prefs.toolMaxSteps = it.toInt().coerceIn(1, 10) }
+                    Spacer(Modifier.height(8.dp))
+                    StatRow("已挂载工具", ToolAccess.mountedTools(prefs).size.toString() + " 个")
+                    StatRow("会话 / 消息", Store.sessions.size.toString() + " / " + Store.sessions.sumOf { it.messages.size }.toString())
+                    StatRow("当前会话", cur.title + " · " + cur.messages.size + " 条")
+                    StatRow("当前会话估算", st.estTokens.toString() + " tokens · " + String.format(Locale.US, "¥%.4f", st.estCostYuan))
+                    StatRow("手机操控", if (com.dshlite.OpsService.instance != null) "无障碍已开启" else "未开启")
                 }
                 SettingsPage.Voice -> {
                     ToggleRow("回答后自动朗读", prefs.readAloud) { prefs.readAloud = it }
@@ -1117,7 +1118,7 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                     Spacer(Modifier.height(12.dp))
                     Text("更新说明", style = LabelStyle)
                     Spacer(Modifier.height(4.dp))
-                    Text("3.7.0\n· 上下文固定 1M，移除 16k/32k/64k 选项\n· 非聊天页继续补：设置行逐行亮起恢复；会话页头眉标；上下文 24 段真实使用条\n· 欢迎页高亮条擦入、三色条扫过；对话框通电裁剪；主要按钮轻触感；按压擦入更明显\n\n3.6.0\n· 导出前二次确认（抽屉/会话列表/快捷命令）；导出结果可复制路径\n· 聊天输入区重做：MESSAGE 标识、实时字数、黄色状态块、细线；统一对话框斜线纹头、标题细线和右对齐操作\n· 设置进场通电展开加跟进运行线；欢迎页三色条扫过；按压擦入增强；行黄条 4dp\n\n3.5.0\n· 会话导出：抽屉新增“导出”入口；同时生成完整 Markdown 与排障 JSON（时间、模型、思考、工具参数/结果、用量、附件名），写入 Download/DSH-Lite/exports/，可复制路径\n· 设置页进场：整页无滑动、无逐行，只做一次内容通电展开（大屏）；手表短淡入；根页面切换直接切换\n· 非聊天页补工业元素：设置页头显示真实版本字段，分组标题带条目数与斜线纹带，会话行改为 No./日期/消息数记录行；会话页头显示会话总数\n\n3.4.0\n· 手表：整机 dp/字号整体收紧，隐藏系统状态/导航栏；聊天顶栏、输入栏、设置栏、抽屉、置底按钮按手表重排\n· 抽屉去上下留白与头尾占位，内容贴满高度；设置首页逐行动画只在非手表使用\n· 换页：手表直接切换，大屏只在短距离滑动；删除整屏斜切快门和双重运动\n· 统一拉丁/数字字体为 Saira，中文回退系统字体；收紧行高；按压出现黄色擦入与行左侧色条\n· 首屏入场、忙碌扫描、数字落定保留于大屏，手表减少重动效\n\n3.3.0\n· 宣传片动效：按压黄色擦入、单层斜切快门换页、首屏入场、处理中扫描条、置底按钮进退、设置逐行亮起、用量数字落定\n· 流式期间联网搜索以工具卡实时出现；历史消息时间由系统提示提供\n· 仍修复置底/跟随、READY 区域清理、会话空白占位、工具卡点击范围\n\n3.2.2\n· 流式输出时逐字强制贴底；移除 READY 左侧等高线装饰\n\n3.2.1\n· 修复置底/自动跟随：流式输出与忙碌条高度变化时持续贴底，移除消息入场动画；置底按钮立即到底\n· 思考链/工具卡只有标题栏可展开，点内容不再误折叠；联网搜索以工具卡展示（服务端工具记录）\n· 空白新对话切走即删、发首条消息才保留；删除 READY 上方斜线图案；输入栏按钮缩小并补按压反馈\n· 系统提示告知模型联网搜索服务端工具；不要猜测历史消息时间；移除页面双重转场\n\n3.2.0\n· 侧边栏打开改为右半屏从左往右滑，去掉边缘滑动和右往左关闭；抽屉改深色编号导航，当前项黄块\n· 联网搜索改用官方 deepseek_web_search；开启搜索时实际请求使用 deepseek-flash\n· 聊天顶栏当前区黄块、空状态斜线纹/等高线、欢迎页实心+空心字标、设置记录行编号；Flash/Pro 文案去快强和点\n· 新消息、忙碌条、发送/停止按钮、输入框聚焦、按钮/记录行按压反馈、页面斜切快门、空状态入场等动效补齐\n\n3.1.0\n· 移除顶部三色条；收窄模型名点击区域；中文统一系统字体，Saira 只留给英文眉标/模型名/数字\n· 思考、工具和可用工具「详情」改为机械展开收起；消息 ⋯ 菜单改为贴在按钮旁的锚点弹出；模型选择去掉勾\n· 显示页新增主题（跟随系统/浅色/深色）、字号（小/标准/大/特大）、消息密度（宽松/标准/紧凑）\n\n3.0.0\n· 终末地风格 UI：纸/墨底、单一荧光黄、切角与直角、Saira 字体、机械动效、自动明暗\n· 聊天 / 抽屉 / 设置全部页面改版；移除旧项目入口；对话框加入退场动画\n\n2.9.1\n· 网络首包失败自动重试一次；语音滑条改为固定尺寸 thumb，按住不再变扁\n\n2.9.0\n· 单一蓝色强调、设置页图标分组、显示页预览；补上若干选中 / 弹窗 / 折叠动画", style = MetaStyle, lineHeight = 15.sp)
+                    Text("3.8.0\n· 消息过程按 DSH 方式有序保存：思考 / 运行 / 联网搜索分开，流式和导出同步\n· 修复错误双写、空助手消息、重试与截断问题；完成=绿、失败=红\n· 手表恢复完整动画：页面返回、设置通电、数字滚动、工具扫描；取消搜索强制 Flash\n· 导出合并日志；可用工具加下载/安装；性能页加入真实指标；启用 R8 缩小包体\n\n3.7.0\n· 上下文固定 1M，移除 16k/32k/64k 选项\n· 非聊天页继续补：设置行逐行亮起恢复；会话页头眉标；上下文 24 段真实使用条\n· 欢迎页高亮条擦入、三色条扫过；对话框通电裁剪；主要按钮轻触感；按压擦入更明显\n\n3.6.0\n· 导出前二次确认（抽屉/会话列表/快捷命令）；导出结果可复制路径\n· 聊天输入区重做：MESSAGE 标识、实时字数、黄色状态块、细线；统一对话框斜线纹头、标题细线和右对齐操作\n· 设置进场通电展开加跟进运行线；欢迎页三色条扫过；按压擦入增强；行黄条 4dp\n\n3.5.0\n· 会话导出：抽屉新增“导出”入口；同时生成完整 Markdown 与排障 JSON（时间、模型、思考、工具参数/结果、用量、附件名），写入 Download/DSH-Lite/exports/，可复制路径\n· 设置页进场：整页无滑动、无逐行，只做一次内容通电展开（大屏）；手表短淡入；根页面切换直接切换\n· 非聊天页补工业元素：设置页头显示真实版本字段，分组标题带条目数与斜线纹带，会话行改为 No./日期/消息数记录行；会话页头显示会话总数\n\n3.4.0\n· 手表：整机 dp/字号整体收紧，隐藏系统状态/导航栏；聊天顶栏、输入栏、设置栏、抽屉、置底按钮按手表重排\n· 抽屉去上下留白与头尾占位，内容贴满高度；设置首页逐行动画只在非手表使用\n· 换页：手表直接切换，大屏只在短距离滑动；删除整屏斜切快门和双重运动\n· 统一拉丁/数字字体为 Saira，中文回退系统字体；收紧行高；按压出现黄色擦入与行左侧色条\n· 首屏入场、忙碌扫描、数字落定保留于大屏，手表减少重动效\n\n3.3.0\n· 宣传片动效：按压黄色擦入、单层斜切快门换页、首屏入场、处理中扫描条、置底按钮进退、设置逐行亮起、用量数字落定\n· 流式期间联网搜索以工具卡实时出现；历史消息时间由系统提示提供\n· 仍修复置底/跟随、READY 区域清理、会话空白占位、工具卡点击范围\n\n3.2.2\n· 流式输出时逐字强制贴底；移除 READY 左侧等高线装饰\n\n3.2.1\n· 修复置底/自动跟随：流式输出与忙碌条高度变化时持续贴底，移除消息入场动画；置底按钮立即到底\n· 思考链/工具卡只有标题栏可展开，点内容不再误折叠；联网搜索以工具卡展示（服务端工具记录）\n· 空白新对话切走即删、发首条消息才保留；删除 READY 上方斜线图案；输入栏按钮缩小并补按压反馈\n· 系统提示告知模型联网搜索服务端工具；不要猜测历史消息时间；移除页面双重转场\n\n3.2.0\n· 侧边栏打开改为右半屏从左往右滑，去掉边缘滑动和右往左关闭；抽屉改深色编号导航，当前项黄块\n· 联网搜索改用官方 deepseek_web_search；开启搜索时实际请求使用 deepseek-flash\n· 聊天顶栏当前区黄块、空状态斜线纹/等高线、欢迎页实心+空心字标、设置记录行编号；Flash/Pro 文案去快强和点\n· 新消息、忙碌条、发送/停止按钮、输入框聚焦、按钮/记录行按压反馈、页面斜切快门、空状态入场等动效补齐\n\n3.1.0\n· 移除顶部三色条；收窄模型名点击区域；中文统一系统字体，Saira 只留给英文眉标/模型名/数字\n· 思考、工具和可用工具「详情」改为机械展开收起；消息 ⋯ 菜单改为贴在按钮旁的锚点弹出；模型选择去掉勾\n· 显示页新增主题（跟随系统/浅色/深色）、字号（小/标准/大/特大）、消息密度（宽松/标准/紧凑）\n\n3.0.0\n· 终末地风格 UI：纸/墨底、单一荧光黄、切角与直角、Saira 字体、机械动效、自动明暗\n· 聊天 / 抽屉 / 设置全部页面改版；移除旧项目入口；对话框加入退场动画\n\n2.9.1\n· 网络首包失败自动重试一次；语音滑条改为固定尺寸 thumb，按住不再变扁\n\n2.9.0\n· 单一蓝色强调、设置页图标分组、显示页预览；补上若干选中 / 弹窗 / 折叠动画", style = MetaStyle, lineHeight = 15.sp)
                     Spacer(Modifier.height(10.dp))
                     Text("界面字体 Saira 由 SIL Open Font License 1.1 授权，许可证已包含在应用内。", style = SmallStyle)
                     Spacer(Modifier.height(8.dp))
@@ -1135,10 +1136,23 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
 internal fun MemoryPluginSection(prefs: Prefs) {
     val ctx = LocalContext.current
     var rev by remember { mutableIntStateOf(0) }
+    var draft by remember { mutableStateOf("") }
     val facts = remember(rev) { MemoryPlugin.all(ctx) }
     ToggleRow("启用记忆插件", prefs.memoryPlugin) { prefs.memoryPlugin = it }
     Text("说“记住……”会自动保存；之后对话自动带入，不需要模型调用工具。", style = SmallStyle,
         modifier = Modifier.padding(vertical = 6.dp))
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(
+            value = draft, onValueChange = { draft = it }, singleLine = true,
+            label = { Text("手动添加记忆", style = LabelStyle) },
+            modifier = Modifier.weight(1f), shape = R,
+        )
+        Spacer(Modifier.width(6.dp))
+        MiniAction("添加", Blue) {
+            if (MemoryPlugin.add(ctx, draft)) { draft = ""; rev++ }
+        }
+    }
+    Spacer(Modifier.height(6.dp))
     if (facts.isEmpty()) {
         Text("还没有记忆", style = MetaStyle)
     } else {
@@ -1189,8 +1203,7 @@ internal fun UsageSection(prefs: Prefs) {
         Column(Modifier.weight(1f)) {
             Text(if (st.hasRealUsage) "真实用量" else "估算用量", style = LabelStyle)
             Spacer(Modifier.height(2.dp))
-            if (LocalEnv.current.compact) Text(st.estTokens.toString(), style = DisplayStyle)
-            else EfScrambleNumber(st.estTokens.toLong(), style = DisplayStyle)
+            EfScrambleNumber(st.estTokens.toLong(), style = DisplayStyle)
             Text("tokens", style = MetaStyle)
         }
         Column(horizontalAlignment = Alignment.End) {

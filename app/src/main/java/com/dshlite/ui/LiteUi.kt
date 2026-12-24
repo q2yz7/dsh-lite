@@ -27,6 +27,7 @@ val CardHi get() = EfRuntime.colors.chip
 val Sheet get() = EfRuntime.colors.panel
 val CodeBg get() = EfRuntime.colors.chip
 val DangerColor get() = EfRuntime.colors.danger
+val SuccessColor get() = if (EfRuntime.dark) Color(0xFF6FCF97) else Color(0xFF1F8F5F)
 val OkColor get() = EfRuntime.colors.trace
 val WarnColor get() = EfRuntime.colors.trace
 val Hairline get() = EfRuntime.colors.rule
