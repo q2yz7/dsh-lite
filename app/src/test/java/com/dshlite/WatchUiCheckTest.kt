@@ -715,8 +715,9 @@ class WatchUiCheckTest {
             assertTrue("打开手机操控应自动开本地工具", p.localTools && p.androidOps)
             assertTrue("应包含手机分组", "device" in ToolAccess.effectiveGroups(p) && "exec" in ToolAccess.effectiveGroups(p))
             assertTrue("应挂载 shell 工具", "android_shell" in ToolAccess.mountedTools(p))
-            assertEquals(17, ToolAccess.specsOpenAi(p).length())
-            assertEquals(17, ToolAccess.specsAnthropic(p).length())
+            assertTrue("应挂载受 Shizuku 授权控制的 shell 工具", "shizuku_shell" in ToolAccess.mountedTools(p))
+            assertEquals(18, ToolAccess.specsOpenAi(p).length())
+            assertEquals(18, ToolAccess.specsAnthropic(p).length())
             assertEquals("off", ToolAccess.policy(p, "delete_file"))
             Report.check(24, "工具挂载", true, "主开关/分组/手机开关统一决策；Anthropic 规格也在")
         } catch (t: Throwable) {

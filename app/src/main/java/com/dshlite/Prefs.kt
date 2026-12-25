@@ -172,6 +172,10 @@ class Prefs(ctx: Context) {
         get() { read(); return sp.getFloat("monthlyBudgetYuan", 0f) }
         set(v) { sp.edit().putFloat("monthlyBudgetYuan", v.coerceAtLeast(0f)).apply(); bump() }
 
+    var autoFollow: Boolean
+        get() { read(); return sp.getBoolean("autoFollow", true) }
+        set(v) { sp.edit().putBoolean("autoFollow", v).apply(); bump() }
+
     var keepScreenOn: Boolean
         get() { read(); return sp.getBoolean("keepScreenOn", false) }
         set(v) { sp.edit().putBoolean("keepScreenOn", v).apply(); bump() }

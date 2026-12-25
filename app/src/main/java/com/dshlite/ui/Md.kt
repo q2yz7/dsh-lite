@@ -149,7 +149,6 @@ private fun parseMarkdownSegment(seg: String, fontSize: Float): List<MdBlock> {
 }
 
 fun parseMdBlocks(text: String, fontSize: Float = 14f): List<MdBlock> {
-    if (text.length > 20000) return listOf(MdBlock.TextBlock(AnnotatedString(text)))
     val parts = normalizeMarkdown(text).split("```")
     val blocks = ArrayList<MdBlock>()
     parts.forEachIndexed { idx, seg ->
@@ -218,23 +217,32 @@ private fun RenderBlocks(blocks: List<MdBlock>, fontSize: Float, lineHeight: Flo
     }
 }
 
+private object MdCache {
+    private val map = object : LinkedHashMap<String, List<MdBlock>>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<MdBlock>>?): Boolean = size > 48
+    }
+    fun get(text: String, fontSize: Float): List<MdBlock> {
+        val key = fontSize.toString() + "\u0000" + text
+        synchronized(this) { map[key]?.let { return it } }
+        val parsed = parseMdBlocks(text, fontSize)
+        synchronized(this) { map[key] = parsed }
+        return parsed
+    }
+}
+
 @Composable
 fun MdText(text: String, fontSize: Float = 14f, lineHeight: Float = 22f) {
     if (text.length > 20000) {
-        Text(text, color = Ink, fontSize = fontSize.sp, lineHeight = lineHeight.sp)
+        StreamingMdText(text, fontSize, lineHeight)
         return
     }
-    val blocks = remember(text, fontSize, lineHeight) { parseMdBlocks(text, fontSize) }
+    val blocks = remember(text, fontSize) { MdCache.get(text, fontSize) }
     RenderBlocks(blocks, fontSize, lineHeight)
 }
 
 /** 流式专用：解析放到后台线程，内容更新时取消上一次解析，避免每个字都卡主线程。 */
 @Composable
 fun StreamingMdText(text: String, fontSize: Float = 14f, lineHeight: Float = 22f) {
-    if (text.length > 20000) {
-        Text(text, color = Ink, fontSize = fontSize.sp, lineHeight = lineHeight.sp)
-        return
-    }
     val blocks by produceState<List<MdBlock>?>(initialValue = null, text, fontSize, lineHeight) {
         value = withContext(Dispatchers.Default) {
             runCatching { parseMdBlocks(text, fontSize) }.getOrDefault(emptyList())

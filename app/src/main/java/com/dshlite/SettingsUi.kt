@@ -178,6 +178,7 @@ import com.dshlite.ui.EfReveal
 import com.dshlite.ui.EaseEasing
 import com.dshlite.ui.EfTriStrip
 import com.dshlite.ui.EfScrambleNumber
+import com.dshlite.ui.EfScrambleText
 import com.dshlite.ui.CutSheet
 import com.dshlite.ui.Scrim
 import com.dshlite.ui.Panel
@@ -304,12 +305,10 @@ internal fun WelcomeScreen(onNext: () -> Unit) {
             )
             Box(Modifier.width(76.dp).height(10.dp).efHatch(Ink.copy(alpha = 0.3f)))
             Spacer(Modifier.height(8.dp))
-            Box(
-                Modifier.graphicsLayer {
-                    scaleX = markerSweep
-                    transformOrigin = TransformOrigin(0f, 0.5f)
-                }.background(Signal).padding(horizontal = 5.dp, vertical = 2.dp),
-            ) { Text("手腕上的 AI，一屏一件事", style = BodyStyle.copy(color = OnSignal, fontWeight = FontWeight.SemiBold)) }
+            Text("手腕上的 AI，一屏一件事", style = BodyStyle.copy(fontWeight = FontWeight.SemiBold))
+            Box(Modifier.width(if (env.compact) 96.dp else 150.dp).height(3.dp).drawBehind {
+                drawRect(Signal, size = androidx.compose.ui.geometry.Size(size.width * markerSweep, size.height))
+            })
             Spacer(Modifier.height(if (env.compact) 14.dp else 28.dp))
             Tip("点输入框", "用键盘打字")
             Spacer(Modifier.height(8.dp))
@@ -344,8 +343,8 @@ internal fun SetupScreen(prefs: Prefs, showSkip: Boolean, onBack: () -> Unit, on
 @Composable
 internal fun ProviderRow(selected: String, onPick: (String) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         listOf(
             "deepseek" to "DeepSeek",
@@ -355,11 +354,10 @@ internal fun ProviderRow(selected: String, onPick: (String) -> Unit) {
         ).forEach { (id, label) ->
             val sel = selected == id
             Box(
-                Modifier.heightIn(min = 48.dp).clip(CutSmall).background(if (sel) Ink else Chip)
-                    .clickable { onPick(id) }
-                    .padding(horizontal = 12.dp),
+                Modifier.weight(1f).heightIn(min = 44.dp).clip(CutSmall).background(if (sel) Ink else Chip)
+                    .clickable { onPick(id) }.padding(horizontal = 4.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(label, style = TextStyle(fontSize = 12.sp, color = if (sel) Paper else Ink), maxLines = 1) }
+            ) { Text(label, style = TextStyle(fontSize = 11.sp, color = if (sel) Paper else Ink), maxLines = 1) }
         }
     }
 }
@@ -434,7 +432,16 @@ internal fun ModelFields(prefs: Prefs, onSaved: () -> Unit = {}, showSaveButton:
             }
             MiniAction("恢复默认", Dim) { model = if (provider == "deepseek") "deepseek-flash" else "" }
         }
-        Spacer(Modifier.height(12.dp))
+        Text("接口 " + prefs.baseUrl, style = MetaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("搜索 " + if (prefs.webSearch) "开" else "关", style = MetaStyle)
+            Text(" ｜ ", style = MetaStyle)
+            Text("思考 " + prefs.thinkLevel, style = MetaStyle)
+            Spacer(Modifier.weight(1f))
+            Text("工具 " + ToolAccess.mountedTools(prefs).size, style = MetaStyle)
+        }
+        Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(4.dp).efHatch(Ink.copy(alpha = 0.16f)))
+        Spacer(Modifier.height(8.dp))
         Text("供应商", style = LabelStyle)
         Spacer(Modifier.height(6.dp))
         ProviderRow(provider) { id -> switchProvider(id) }
@@ -610,7 +617,7 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
         val ok = paths.isNotEmpty()
         AppDialog(
             onDismiss = { exportPaths = null },
-            title = if (ok) "会话已导出" else "导出失败",
+            title = if (ok) "导出完成" else "导出失败",
             text = if (ok) paths.joinToString("\n") else "检查存储权限后重试。",
         ) { close, _ ->
             if (ok) MiniAction("复制路径", Blue) {
@@ -657,7 +664,7 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
                 Row(
                     Modifier.fillMaxWidth().animateItem().heightIn(min = if (LocalEnv.current.compact) 46.dp else 56.dp).clip(CutSmall)
                         .background(if (selected) Ink else Chip)
-                        .combinedClickable(onClick = { onOpen(s.id) }, onLongClick = { menuFor = s })
+                        .clickable { onOpen(s.id) }
                         .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -680,6 +687,12 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
                         Text(date + " ｜ " + s.messages.size + " 条消息", style = MetaStyle.copy(color = if (selected) Paper.copy(alpha = 0.72f) else Dim))
                     }
                     if (selected) Text("当前", style = MetaStyle.copy(color = Signal))
+                    Spacer(Modifier.width(4.dp))
+                    Box(
+                        Modifier.size(if (LocalEnv.current.compact) 32.dp else 40.dp).clip(CutSmall)
+                            .clickable { menuFor = s },
+                        contentAlignment = Alignment.Center,
+                    ) { IconMore() }
                 }
             }
         }
@@ -750,7 +763,7 @@ internal fun PageScaffold(
                 )
             }
             if (!meta.isNullOrBlank()) {
-                Text(meta, style = NumStyle.copy(color = Dim), maxLines = 1, modifier = Modifier.padding(end = 6.dp))
+                EfScrambleText(meta, style = NumStyle.copy(color = Dim), modifier = Modifier.padding(end = 6.dp))
             }
             actions()
         }
@@ -1028,7 +1041,9 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                         shape = R, modifier = Modifier.fillMaxWidth())
                     Spacer(Modifier.height(10.dp))
                     Text("思考过程", style = LabelStyle)
-                    Spacer(Modifier.height(6.dp))
+                    Spacer(Modifier.height(4.dp))
+                    ToggleRow("显示思考过程", prefs.showThinking) { prefs.showThinking = it }
+                    Spacer(Modifier.height(4.dp))
                     SegRow(listOf("false" to "默认收起", "true" to "默认展开"), prefs.thinkExpanded.toString()) { prefs.thinkExpanded = it.toBoolean() }
                     Spacer(Modifier.height(8.dp))
                     if (prefs.provider == "deepseek") {
@@ -1047,6 +1062,13 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                         Text("// PREVIEW", style = EyebrowStyle.copy(fontSize = 9.sp))
                         Spacer(Modifier.height(3.dp))
                         Text("示例消息：看看字号和行距是否舒服。", style = BodyStyle, lineHeight = 19.sp)
+                        Spacer(Modifier.height(6.dp))
+                        Row(Modifier.fillMaxWidth().clip(CutSmall).background(Chip).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("No.01", style = NumStyle.copy(color = Ink))
+                            Spacer(Modifier.width(8.dp))
+                            Text("示例记录", style = SmallStyle.copy(color = Ink), modifier = Modifier.weight(1f))
+                            Text("完成", style = MetaStyle)
+                        }
                     }
                     Spacer(Modifier.height(10.dp))
                     Text("主题", style = LabelStyle)
@@ -1064,6 +1086,7 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                     ToggleRow("显示回答时间", prefs.showAssistantTime) { prefs.showAssistantTime = it }
                     ToggleRow("精简动效", !prefs.animations) { prefs.animations = !it }
                     ToggleRow("聊天时保持常亮", prefs.keepScreenOn) { prefs.keepScreenOn = it }
+                    ToggleRow("自动跟随最新输出", prefs.autoFollow) { prefs.autoFollow = it }
                 }
                 SettingsPage.Account -> {
                     AccountPage(prefs)
@@ -1083,22 +1106,33 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                     Text("流式刷新间隔 " + prefs.streamIntervalMs + " ms", style = LabelStyle)
                     LiteSlider(prefs.streamIntervalMs.toFloat(), 32f..200f) { prefs.streamIntervalMs = it.toInt() }
                     Spacer(Modifier.height(8.dp))
-                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("上下文上限", style = LabelStyle)
-                            Text("直接交给 API，不再拆成 16k / 32k / 64k", style = MetaStyle)
-                        }
-                        Text("1M", style = NumStyle.copy(color = Ink, fontSize = 16.sp))
-                    }
                     Spacer(Modifier.height(6.dp))
                     Text("工具循环上限 " + prefs.toolMaxSteps + " 轮", style = LabelStyle)
                     LiteSlider(prefs.toolMaxSteps.toFloat(), 1f..10f) { prefs.toolMaxSteps = it.toInt().coerceIn(1, 10) }
                     Spacer(Modifier.height(8.dp))
-                    StatRow("已挂载工具", ToolAccess.mountedTools(prefs).size.toString() + " 个")
-                    StatRow("会话 / 消息", Store.sessions.size.toString() + " / " + Store.sessions.sumOf { it.messages.size }.toString())
-                    StatRow("当前会话", cur.title + " · " + cur.messages.size + " 条")
-                    StatRow("当前会话估算", st.estTokens.toString() + " tokens · " + String.format(Locale.US, "¥%.4f", st.estCostYuan))
-                    StatRow("手机操控", if (com.dshlite.OpsService.instance != null) "无障碍已开启" else "未开启")
+                    val perf = com.dshlite.runtime.PerfMonitor.last
+                    val heapMb = (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / 1048576L
+                    val cacheMb = sctx.cacheDir.walkTopDown().filter { it.isFile }.sumOf { it.length() } / 1048576L
+                    Spacer(Modifier.height(4.dp))
+                    Text("最近一次运行", style = LabelStyle)
+                    if (perf.totalMs == 0L) {
+                        Text("还没有请求数据", style = MetaStyle)
+                    } else {
+                        StatRow("耗时（首字 / 总）", perf.firstTokenMs.toString() + " / " + perf.totalMs + " ms")
+                        StatRow("模型 / 接口", perf.provider + " · " + perf.model)
+                        StatRow("轮次 / 工具 / 重试", perf.rounds.toString() + " / " + perf.toolCount + " / " + perf.retries)
+                        StatRow("工具耗时", perf.toolMs.toString() + " ms")
+                        StatRow("输入 / 输出 token", perf.inputTokens.toString() + " / " + perf.outputTokens.toString())
+                        StatRow("上下文估算 / 裁剪", perf.contextEstimate.toString() + " / " + perf.trimmed)
+                        if (perf.error.isNotBlank()) StatRow("最近错误", perf.error)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    StatRow("堆内存", heapMb.toString() + " MB")
+                    StatRow("缓存目录", cacheMb.toString() + " MB")
+                    MiniAction("清理缓存", Dim) {
+                        runCatching { sctx.cacheDir.listFiles()?.forEach { it.deleteRecursively() } }
+                        Toast.makeText(sctx, "缓存已清理", Toast.LENGTH_SHORT).show()
+                    }
                 }
                 SettingsPage.Voice -> {
                     ToggleRow("回答后自动朗读", prefs.readAloud) { prefs.readAloud = it }
@@ -1118,7 +1152,7 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                     Spacer(Modifier.height(12.dp))
                     Text("更新说明", style = LabelStyle)
                     Spacer(Modifier.height(4.dp))
-                    Text("3.9.0\n· 记忆支持手动添加/编辑；滚动手势清除选择焦点；联网搜索文案与工具能力同步修正\n· 3.8.0：DSH 式过程事件、错误修复、手表动画、下载/安装工具、导出日志合并、R8\n\n3.8.0\n· 消息过程按 DSH 方式有序保存：思考 / 运行 / 联网搜索分开，流式和导出同步\n· 修复错误双写、空助手消息、重试与截断问题；完成=绿、失败=红\n· 手表恢复完整动画：页面返回、设置通电、数字滚动、工具扫描；取消搜索强制 Flash\n· 导出合并日志；可用工具加下载/安装；性能页加入真实指标；启用 R8 缩小包体\n\n3.7.0\n· 上下文固定 1M，移除 16k/32k/64k 选项\n· 非聊天页继续补：设置行逐行亮起恢复；会话页头眉标；上下文 24 段真实使用条\n· 欢迎页高亮条擦入、三色条扫过；对话框通电裁剪；主要按钮轻触感；按压擦入更明显\n\n3.6.0\n· 导出前二次确认（抽屉/会话列表/快捷命令）；导出结果可复制路径\n· 聊天输入区重做：MESSAGE 标识、实时字数、黄色状态块、细线；统一对话框斜线纹头、标题细线和右对齐操作\n· 设置进场通电展开加跟进运行线；欢迎页三色条扫过；按压擦入增强；行黄条 4dp\n\n3.5.0\n· 会话导出：抽屉新增“导出”入口；同时生成完整 Markdown 与排障 JSON（时间、模型、思考、工具参数/结果、用量、附件名），写入 Download/DSH-Lite/exports/，可复制路径\n· 设置页进场：整页无滑动、无逐行，只做一次内容通电展开（大屏）；手表短淡入；根页面切换直接切换\n· 非聊天页补工业元素：设置页头显示真实版本字段，分组标题带条目数与斜线纹带，会话行改为 No./日期/消息数记录行；会话页头显示会话总数\n\n3.4.0\n· 手表：整机 dp/字号整体收紧，隐藏系统状态/导航栏；聊天顶栏、输入栏、设置栏、抽屉、置底按钮按手表重排\n· 抽屉去上下留白与头尾占位，内容贴满高度；设置首页逐行动画只在非手表使用\n· 换页：手表直接切换，大屏只在短距离滑动；删除整屏斜切快门和双重运动\n· 统一拉丁/数字字体为 Saira，中文回退系统字体；收紧行高；按压出现黄色擦入与行左侧色条\n· 首屏入场、忙碌扫描、数字落定保留于大屏，手表减少重动效\n\n3.3.0\n· 宣传片动效：按压黄色擦入、单层斜切快门换页、首屏入场、处理中扫描条、置底按钮进退、设置逐行亮起、用量数字落定\n· 流式期间联网搜索以工具卡实时出现；历史消息时间由系统提示提供\n· 仍修复置底/跟随、READY 区域清理、会话空白占位、工具卡点击范围\n\n3.2.2\n· 流式输出时逐字强制贴底；移除 READY 左侧等高线装饰\n\n3.2.1\n· 修复置底/自动跟随：流式输出与忙碌条高度变化时持续贴底，移除消息入场动画；置底按钮立即到底\n· 思考链/工具卡只有标题栏可展开，点内容不再误折叠；联网搜索以工具卡展示（服务端工具记录）\n· 空白新对话切走即删、发首条消息才保留；删除 READY 上方斜线图案；输入栏按钮缩小并补按压反馈\n· 系统提示告知模型联网搜索服务端工具；不要猜测历史消息时间；移除页面双重转场\n\n3.2.0\n· 侧边栏打开改为右半屏从左往右滑，去掉边缘滑动和右往左关闭；抽屉改深色编号导航，当前项黄块\n· 联网搜索改用官方 deepseek_web_search；开启搜索时实际请求使用 deepseek-flash\n· 聊天顶栏当前区黄块、空状态斜线纹/等高线、欢迎页实心+空心字标、设置记录行编号；Flash/Pro 文案去快强和点\n· 新消息、忙碌条、发送/停止按钮、输入框聚焦、按钮/记录行按压反馈、页面斜切快门、空状态入场等动效补齐\n\n3.1.0\n· 移除顶部三色条；收窄模型名点击区域；中文统一系统字体，Saira 只留给英文眉标/模型名/数字\n· 思考、工具和可用工具「详情」改为机械展开收起；消息 ⋯ 菜单改为贴在按钮旁的锚点弹出；模型选择去掉勾\n· 显示页新增主题（跟随系统/浅色/深色）、字号（小/标准/大/特大）、消息密度（宽松/标准/紧凑）\n\n3.0.0\n· 终末地风格 UI：纸/墨底、单一荧光黄、切角与直角、Saira 字体、机械动效、自动明暗\n· 聊天 / 抽屉 / 设置全部页面改版；移除旧项目入口；对话框加入退场动画\n\n2.9.1\n· 网络首包失败自动重试一次；语音滑条改为固定尺寸 thumb，按住不再变扁\n\n2.9.0\n· 单一蓝色强调、设置页图标分组、显示页预览；补上若干选中 / 弹窗 / 折叠动画", style = MetaStyle, lineHeight = 15.sp)
+                    Text("4.0.0-beta.5\n· 增加 Agent 运行期前台保活服务与通知；任务结束/停止后自动结束\n· 补齐 StatRow 数字动画与图标按钮按压反馈\n\n4.0.0-beta.4\n· 所有 StatRow 真实数字统一落定动画；图标按钮接入黄色擦入按压反馈\n· 按 skill 清理遗留圆角；验证完成绿/失败红产品覆盖\n\n4.0.0-beta.3\n· 模型页补搜索/思考/工具真实状态字段；显示页补记录行预览\n· Shizuku API/provider/aidl/shared 接入，R8 缺失类修复\n\n4.0.0-beta.2\n· 尝试加入真实 Shizuku 授权与 shizuku_shell 工具；无授权失败，不伪造权限\n· 不使用 Shizuku 时保持原有 App shell 路径\n\n4.0.0-beta.1\n· 4.0 统一终版：日志拆分、DSH 式过程事件、错误/流式修复、真实性能监测、动画与交互收尾\n· 移除性能页上下文上限展示、WiFi SSID 工具与权限、高级调试入口；供应商按钮等宽\n· 修复长 Markdown 显示星号：长文本改用后台解析，不再原样输出\n· 欢迎页高亮条独立于文字扫出；输入框去掉无效 0 字计数\n\n3.10.0\n· 日志从聊天导出拆开：会话只导 MD+JSON，日志独立导出\n· 修流式思维链默认收起点不开；性能页改为真实请求/工具/上下文/内存指标，删除重复统计\n· 会话列表长按菜单改显式点击入口；高级调试页删掉局域网配对与云端构建\n· Markdown 缓存与选择优化；记忆显示来源时间；数字落定覆盖页头字段与费用；按压反馈加重\n\n3.9.0\n· 记忆支持手动添加/编辑；滚动手势清除选择焦点；联网搜索文案与工具能力同步修正\n· 3.8.0：DSH 式过程事件、错误修复、手表动画、下载/安装工具、导出日志合并、R8\n\n3.8.0\n· 消息过程按 DSH 方式有序保存：思考 / 运行 / 联网搜索分开，流式和导出同步\n· 修复错误双写、空助手消息、重试与截断问题；完成=绿、失败=红\n· 手表恢复完整动画：页面返回、设置通电、数字滚动、工具扫描；取消搜索强制 Flash\n· 导出合并日志；可用工具加下载/安装；性能页加入真实指标；启用 R8 缩小包体\n\n3.7.0\n· 上下文固定 1M，移除 16k/32k/64k 选项\n· 非聊天页继续补：设置行逐行亮起恢复；会话页头眉标；上下文 24 段真实使用条\n· 欢迎页高亮条擦入、三色条扫过；对话框通电裁剪；主要按钮轻触感；按压擦入更明显\n\n3.6.0\n· 导出前二次确认（抽屉/会话列表/快捷命令）；导出结果可复制路径\n· 聊天输入区重做：MESSAGE 标识、实时字数、黄色状态块、细线；统一对话框斜线纹头、标题细线和右对齐操作\n· 设置进场通电展开加跟进运行线；欢迎页三色条扫过；按压擦入增强；行黄条 4dp\n\n3.5.0\n· 会话导出：抽屉新增“导出”入口；同时生成完整 Markdown 与排障 JSON（时间、模型、思考、工具参数/结果、用量、附件名），写入 Download/DSH-Lite/exports/，可复制路径\n· 设置页进场：整页无滑动、无逐行，只做一次内容通电展开（大屏）；手表短淡入；根页面切换直接切换\n· 非聊天页补工业元素：设置页头显示真实版本字段，分组标题带条目数与斜线纹带，会话行改为 No./日期/消息数记录行；会话页头显示会话总数\n\n3.4.0\n· 手表：整机 dp/字号整体收紧，隐藏系统状态/导航栏；聊天顶栏、输入栏、设置栏、抽屉、置底按钮按手表重排\n· 抽屉去上下留白与头尾占位，内容贴满高度；设置首页逐行动画只在非手表使用\n· 换页：手表直接切换，大屏只在短距离滑动；删除整屏斜切快门和双重运动\n· 统一拉丁/数字字体为 Saira，中文回退系统字体；收紧行高；按压出现黄色擦入与行左侧色条\n· 首屏入场、忙碌扫描、数字落定保留于大屏，手表减少重动效\n\n3.3.0\n· 宣传片动效：按压黄色擦入、单层斜切快门换页、首屏入场、处理中扫描条、置底按钮进退、设置逐行亮起、用量数字落定\n· 流式期间联网搜索以工具卡实时出现；历史消息时间由系统提示提供\n· 仍修复置底/跟随、READY 区域清理、会话空白占位、工具卡点击范围\n\n3.2.2\n· 流式输出时逐字强制贴底；移除 READY 左侧等高线装饰\n\n3.2.1\n· 修复置底/自动跟随：流式输出与忙碌条高度变化时持续贴底，移除消息入场动画；置底按钮立即到底\n· 思考链/工具卡只有标题栏可展开，点内容不再误折叠；联网搜索以工具卡展示（服务端工具记录）\n· 空白新对话切走即删、发首条消息才保留；删除 READY 上方斜线图案；输入栏按钮缩小并补按压反馈\n· 系统提示告知模型联网搜索服务端工具；不要猜测历史消息时间；移除页面双重转场\n\n3.2.0\n· 侧边栏打开改为右半屏从左往右滑，去掉边缘滑动和右往左关闭；抽屉改深色编号导航，当前项黄块\n· 联网搜索改用官方 deepseek_web_search；开启搜索时实际请求使用 deepseek-flash\n· 聊天顶栏当前区黄块、空状态斜线纹/等高线、欢迎页实心+空心字标、设置记录行编号；Flash/Pro 文案去快强和点\n· 新消息、忙碌条、发送/停止按钮、输入框聚焦、按钮/记录行按压反馈、页面斜切快门、空状态入场等动效补齐\n\n3.1.0\n· 移除顶部三色条；收窄模型名点击区域；中文统一系统字体，Saira 只留给英文眉标/模型名/数字\n· 思考、工具和可用工具「详情」改为机械展开收起；消息 ⋯ 菜单改为贴在按钮旁的锚点弹出；模型选择去掉勾\n· 显示页新增主题（跟随系统/浅色/深色）、字号（小/标准/大/特大）、消息密度（宽松/标准/紧凑）\n\n3.0.0\n· 终末地风格 UI：纸/墨底、单一荧光黄、切角与直角、Saira 字体、机械动效、自动明暗\n· 聊天 / 抽屉 / 设置全部页面改版；移除旧项目入口；对话框加入退场动画\n\n2.9.1\n· 网络首包失败自动重试一次；语音滑条改为固定尺寸 thumb，按住不再变扁\n\n2.9.0\n· 单一蓝色强调、设置页图标分组、显示页预览；补上若干选中 / 弹窗 / 折叠动画", style = MetaStyle, lineHeight = 15.sp)
                     Spacer(Modifier.height(10.dp))
                     Text("界面字体 Saira 由 SIL Open Font License 1.1 授权，许可证已包含在应用内。", style = SmallStyle)
                     Spacer(Modifier.height(8.dp))
@@ -1139,7 +1173,7 @@ internal fun MemoryPluginSection(prefs: Prefs) {
     var draft by remember { mutableStateOf("") }
     var editing by remember { mutableIntStateOf(-1) }
     var editText by remember { mutableStateOf("") }
-    val facts = remember(rev) { MemoryPlugin.all(ctx) }
+    val facts = remember(rev) { MemoryPlugin.entries(ctx) }
     ToggleRow("启用记忆插件", prefs.memoryPlugin) { prefs.memoryPlugin = it }
     Text("说“记住……”会自动保存；之后对话自动带入，不需要模型调用工具。", style = SmallStyle,
         modifier = Modifier.padding(vertical = 6.dp))
@@ -1162,13 +1196,14 @@ internal fun MemoryPluginSection(prefs: Prefs) {
             Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(R).background(Card)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                if (editing == index) {
+                val factText = fact.text
+                if (editing == fact.index) {
                     OutlinedTextField(
                         value = editText, onValueChange = { editText = it }, singleLine = false,
                         modifier = Modifier.weight(1f), shape = R,
                     )
                     MiniAction("保存", Blue) {
-                        if (MemoryPlugin.update(ctx, index, editText)) {
+                        if (MemoryPlugin.update(ctx, fact.index, editText)) {
                             editing = -1; rev++
                             Toast.makeText(ctx, "已更新", Toast.LENGTH_SHORT).show()
                         }
@@ -1176,12 +1211,14 @@ internal fun MemoryPluginSection(prefs: Prefs) {
                     Spacer(Modifier.width(4.dp))
                     MiniAction("取消", Dim) { editing = -1 }
                 } else {
-                    Text(fact, fontSize = 12.sp, color = Ink, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f))
+                    Column(Modifier.weight(1f)) {
+                        Text(factText, fontSize = 12.sp, color = Ink, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        if (fact.at > 0L) Text(java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(fact.at)), style = MetaStyle)
+                    }
                     Text("编辑", fontSize = 11.sp, color = Ink,
-                        modifier = Modifier.clickable { editing = index; editText = fact }.padding(6.dp))
+                        modifier = Modifier.clickable { editing = fact.index; editText = fact.text }.padding(6.dp))
                     Text("删除", fontSize = 11.sp, color = DangerColor,
-                        modifier = Modifier.clickable { MemoryPlugin.remove(ctx, index); rev++ }.padding(6.dp))
+                        modifier = Modifier.clickable { MemoryPlugin.remove(ctx, fact.index); rev++ }.padding(6.dp))
                 }
             }
         }
@@ -1228,7 +1265,7 @@ internal fun UsageSection(prefs: Prefs) {
         Column(horizontalAlignment = Alignment.End) {
             Text(if (st.hasRealUsage) "真实费用" else "估算费用", style = LabelStyle)
             Spacer(Modifier.height(2.dp))
-            Text(String.format(Locale.US, "¥%.4f", st.estCostYuan), style = DisplayStyle.copy(fontSize = 22.sp))
+            EfScrambleText(String.format(Locale.US, "¥%.4f", st.estCostYuan), style = DisplayStyle.copy(fontSize = 22.sp))
         }
     }
     Text("上下文使用", style = LabelStyle, modifier = Modifier.padding(horizontal = 4.dp))
@@ -1396,7 +1433,7 @@ internal fun ToggleRow(title: String, value: Boolean, enabled: Boolean = true, o
 internal fun StatRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth().heightIn(min = 38.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, fontSize = 13.sp, color = Dim, modifier = Modifier.weight(1f))
-        Text(value, fontSize = 13.sp, color = Ink)
+        EfScrambleText(value, style = TextStyle(fontSize = 13.sp, color = Ink))
     }
 }
 
@@ -1491,6 +1528,38 @@ internal fun ToolSection(prefs: Prefs, onAdvanced: () -> Unit) {
             }.onFailure { Toast.makeText(ctx, "打不开无障碍设置", Toast.LENGTH_SHORT).show() }
         }
     }
+    Spacer(Modifier.height(6.dp))
+    var shizukuRev by remember { mutableIntStateOf(0) }
+    val shizukuListener = remember {
+        object : rikka.shizuku.Shizuku.OnRequestPermissionResultListener {
+            override fun onRequestPermissionResult(requestCode: Int, grantResult: Int) { shizukuRev++ }
+        }
+    }
+    DisposableEffect(Unit) {
+        runCatching { rikka.shizuku.Shizuku.addRequestPermissionResultListener(shizukuListener) }
+        onDispose { runCatching { rikka.shizuku.Shizuku.removeRequestPermissionResultListener(shizukuListener) } }
+    }
+    val shizukuGranted = remember(shizukuRev) { ShizukuBridge.granted() }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(remember(shizukuRev) { ShizukuBridge.status() }, style = SmallStyle.copy(color = if (shizukuGranted) OkColor else Dim), modifier = Modifier.weight(1f))
+        MiniAction("刷新", Dim) { shizukuRev++ }
+        if (!shizukuGranted) MiniAction("授权", Blue) {
+            if (ShizukuBridge.available()) ShizukuBridge.request(7411) else runCatching {
+                ctx.startActivity(ctx.packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api"))
+            }
+            shizukuRev++
+        }
+    }
+    var notifTick by remember { mutableIntStateOf(0) }
+    val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notifTick++ }
+    if (Build.VERSION.SDK_INT >= 33) {
+        val notifOk = remember(notifTick) { ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (notifOk) "后台运行通知已授权" else "后台运行通知需要授权", style = SmallStyle.copy(color = if (notifOk) OkColor else Dim), modifier = Modifier.weight(1f))
+            if (!notifOk) MiniAction("授权", Blue) { notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        }
+        Spacer(Modifier.height(2.dp))
+    }
     Spacer(Modifier.height(4.dp))
     Text(
         ToolAccess.summary(prefs),
@@ -1507,15 +1576,6 @@ internal fun ToolSection(prefs: Prefs, onAdvanced: () -> Unit) {
 
     SectionHeader("工具分组")
     val writePerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    val locPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
-    if ("diag" in prefs.toolGroups) {
-        val locOk = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(if (locOk) "定位已授权：WiFi SSID 可读" else "WiFi SSID 需要定位权限",
-                style = SmallStyle.copy(color = if (locOk) OkColor else Dim), modifier = Modifier.weight(1f))
-            if (!locOk) MiniAction("授权", Blue) { locPerm.launch(Manifest.permission.ACCESS_COARSE_LOCATION) }
-        }
-    }
     com.dshlite.net.LocalTools.GROUP_LABELS.forEach { (id, label) ->
         if (id == "project") return@forEach
         val usable = prefs.localTools && (id !in setOf("device", "exec") || prefs.androidOps)
@@ -1545,7 +1605,6 @@ internal fun ToolSection(prefs: Prefs, onAdvanced: () -> Unit) {
     Spacer(Modifier.height(4.dp))
     SegRow(listOf("3" to "3", "5" to "5", "10" to "10"), prefs.toolMaxSteps.toString()) { prefs.toolMaxSteps = it.toInt() }
     Spacer(Modifier.height(6.dp))
-    SettingRow("高级工具与调试", "进入") { onAdvanced() }
     Spacer(Modifier.height(10.dp))
 }
 
@@ -1611,61 +1670,6 @@ internal fun AdvancedToolsSection(prefs: Prefs) {
         }
     }
 
-    AdvancedGroup("局域网配对导入 Key") {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            MiniAction(if (Pairing.running) "停止配对" else "开始配对", Blue) {
-                if (Pairing.running) { Pairing.stop(); pairStatus = "已停止" }
-                else Pairing.start(
-                    onKey = { key -> android.os.Handler(android.os.Looper.getMainLooper()).post { prefs.apiKey = key; Logx.log("pair", "key 已从局域网导入") } },
-                    onStatus = { st -> android.os.Handler(android.os.Looper.getMainLooper()).post { pairStatus = st } },
-                )
-            }
-            Spacer(Modifier.size(8.dp))
-            Text(pairStatus, style = MetaStyle, maxLines = 2, modifier = Modifier.weight(1f))
-        }
-    }
-
-    Text("云端构建 · GitHub Actions", style = LabelStyle)
-    Spacer(Modifier.height(4.dp))
-    Column(Modifier.fillMaxWidth().clip(R).background(Card).animateContentSize(tween(240, easing = MechEasing)).padding(10.dp)) {
-        Row(
-            Modifier.fillMaxWidth().clickable { cloudOpen = !cloudOpen }.padding(vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(if (cloudOpen) "收起" else "展开配置", fontSize = 12.sp, color = Ink, modifier = Modifier.weight(1f))
-            Text(if (cloudOpen) "▾" else "▸", fontSize = 12.sp, color = Dim)
-        }
-        if (cloudOpen) {
-            Spacer(Modifier.height(6.dp))
-            OutlinedTextField(value = owner, onValueChange = { owner = it.trim() }, label = { Text("owner", style = MetaStyle) }, singleLine = true,
-                shape = R, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(6.dp))
-            OutlinedTextField(value = repo, onValueChange = { repo = it.trim() }, label = { Text("repo", style = MetaStyle) }, singleLine = true,
-                shape = R, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(6.dp))
-            OutlinedTextField(value = token, onValueChange = { token = it.trim() }, label = { Text("GitHub token", style = MetaStyle) }, singleLine = true,
-                visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                shape = R, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(6.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                MiniAction("触发构建", Blue) {
-                    buildStatus = "提交中…"
-                    scope.launch(Dispatchers.IO) {
-                        val r = CloudBuild.dispatch(owner, repo, token)
-                        withContext(Dispatchers.Main) { buildStatus = r }
-                    }
-                }
-                MiniAction("查询状态", Dim) {
-                    buildStatus = "查询中…"
-                    scope.launch(Dispatchers.IO) {
-                        val r = CloudBuild.status(owner, repo, token)
-                        withContext(Dispatchers.Main) { buildStatus = r }
-                    }
-                }
-            }
-            Text(buildStatus, style = MetaStyle, lineHeight = 14.sp, modifier = Modifier.padding(top = 6.dp))
-        }
-    }
     Spacer(Modifier.height(14.dp))
 }
 

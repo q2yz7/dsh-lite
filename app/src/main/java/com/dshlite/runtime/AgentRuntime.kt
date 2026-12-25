@@ -97,6 +97,7 @@ class ChatSessionRuntime(val sessionId: String) {
         stream.clear()
         activeTools.clear()
         busy = false
+        LocalTools.appContext?.let { com.dshlite.KeepAliveService.Control.stop(it) }
         interrupted = true
         pendingApproval = null
         approvalDeferred?.complete(ApprovalDecision.DENY)
@@ -161,10 +162,10 @@ class ChatSessionRuntime(val sessionId: String) {
             "现在的时间是 " + now + "（时区 " + java.util.TimeZone.getDefault().id + "）。",
             "回答直接给结论，不要反复自我怀疑、不要复述问题、不要重复道歉。",
             "这是手表小屏：回答尽量简短；不要使用 Markdown 表格，改用短列表。",
-            "App 功能事实：会话导出入口在对话页抽屉的“05 导出”，或会话列表长按“导出”；导出文件在 Download/DSH-Lite/exports/（Markdown、JSON、日志）。没有“设置→数据管理→导出对话”，也没有“导入对话/追加合并”。你只能调用你自己的工具，不能要求用户在手表上运行 adb、pkg、pm 等命令；工具由你执行。涉及本机系统/ABI/安装能力时先调用 device_info，不要凭印象推荐安装包。",
+            "App 功能事实：会话导出入口在对话页抽屉的“05 导出”，或会话列表每行点“⋯”菜单里的“导出”；聊天导出只生成 Markdown+JSON 到 Download/DSH-Lite/exports/，运行日志要在同一导出面板单独点“日志”生成 .log。没有“设置→数据管理→导出对话”，也没有“导入对话/追加合并”。你只能调用你自己的工具，不能要求用户在手表上运行 adb、pkg、pm 等命令；工具由你执行。涉及本机系统/ABI/安装能力时先调用 device_info，不要凭印象推荐安装包。",
             if (prefs.memoryPlugin) LocalTools.appContext?.let { MemoryPlugin.promptBlock(it, text) }.orEmpty() else "",
             if (useTools) "当前手机操控状态：" + (if (com.dshlite.OpsService.instance != null) "无障碍已开启" else "未开启，android_screen / android_shell 会失败") +
-                "。本 App 不内置 Shizuku/root 特权通道；android_shell 仅为普通 App UID 沙箱，不能启动 adbd、不能改系统属性。" else "",
+                "。本 App 支持可选的 Shizuku shell 通道：shizuku_shell 仅在 Shizuku 已运行且用户授权后可用；android_shell 仍只是普通 App UID 沙箱。没有 Shizuku 授权时不得使用 shizuku_shell。" else "",
             if (useTools) "可用工具（真实挂载）：" + ToolAccess.mountedTools(prefs).joinToString("、") else "",
             if (prefs.webSearch && prefs.provider == "deepseek")
                 "已开启 DeepSeek 联网搜索：服务端工具 deepseek_web_search（不属于本地工具清单；可在需要最新信息时直接调用并给出引用）。实际请求模型为用户选择：" + useModel + "。"
@@ -191,12 +192,18 @@ class ChatSessionRuntime(val sessionId: String) {
 
         val useAnthropic = prefs.webSearch && prefs.provider == "deepseek"
         val effort = listOf("off", "low", "high", "max")[prefs.thinkLevel.coerceIn(0, 3)]
+        LocalTools.appContext?.let { com.dshlite.KeepAliveService.Control.start(it) }
         scope.launch(Dispatchers.IO) {
             val buf = StringBuilder()
             val rbuf = StringBuilder()
             val lock = Any()
             val finished = AtomicBoolean(false)
             val interval = com.dshlite.streamIntervalMs(prefs.streamIntervalMs)
+            val perfStart = System.currentTimeMillis()
+            var perfFirst = 0L
+            var perfRetries = 0
+            var perfRounds = 0
+            var perfError = ""
 
             fun snapshots(): Pair<String, String> = synchronized(lock) { buf.toString() to rbuf.toString() }
             val ticker = object : Runnable {
@@ -206,6 +213,7 @@ class ChatSessionRuntime(val sessionId: String) {
                     stream.content = s
                     stream.reasoning = r
                     if (!stream.active && (s.isNotEmpty() || r.isNotEmpty())) stream.active = true
+                    if (perfFirst == 0L && (s.isNotEmpty() || r.isNotEmpty())) perfFirst = System.currentTimeMillis() - perfStart
                     main.postDelayed(this, interval)
                 }
             }
@@ -288,7 +296,7 @@ class ChatSessionRuntime(val sessionId: String) {
                             val noOutput = roundText.isEmpty() && pending == null &&
                                 synchronized(lock) { rbuf.length == roundReasonStart }
                             if (stopped || requestId != myRequest || attempt >= 1 || !noOutput) throw e
-                            attempt++
+                            attempt++; perfRetries++
                             kotlinx.coroutines.delay(700)
                         }
                     }
@@ -381,6 +389,7 @@ class ChatSessionRuntime(val sessionId: String) {
                         synchronized(lock) { rbuf.append("\n调用工具：").append(c.name) }
                     }
                     round++
+                    perfRounds++
                 }
                 finalRecords = withContext(Dispatchers.Main.immediate) { activeTools.toList() }
                     .filter { it.name != "deepseek_web_search" && it.name != "deepseek_read_url" }.distinctBy { it.id }
@@ -388,6 +397,7 @@ class ChatSessionRuntime(val sessionId: String) {
                 finalUsage = totalUsage
             } catch (e: Exception) {
                 failed = true
+                perfError = (e.message ?: e.javaClass.simpleName).take(120)
                 finalUsage = totalUsage
                 finalRecords = withContext(Dispatchers.Main.immediate) { activeTools.toList() }
                     .filter { it.name != "deepseek_web_search" && it.name != "deepseek_read_url" }.distinctBy { it.id }
@@ -407,6 +417,21 @@ class ChatSessionRuntime(val sessionId: String) {
                 }
             } finally {
                 finished.set(true)
+                PerfMonitor.last = PerfMonitor.Snapshot(
+                    totalMs = System.currentTimeMillis() - perfStart,
+                    firstTokenMs = perfFirst,
+                    rounds = perfRounds,
+                    toolCount = finalRecords.size,
+                    toolMs = finalRecords.sumOf { it.durationMs },
+                    retries = perfRetries,
+                    inputTokens = finalUsage.input,
+                    outputTokens = finalUsage.output,
+                    contextEstimate = built.estimatedInputTokens,
+                    trimmed = built.trimmedCount,
+                    model = useModel,
+                    provider = prefs.provider,
+                    error = perfError,
+                )
                 val (snap, rs) = snapshots()
                 main.post {
                     if (requestId != myRequest) return@post
@@ -422,6 +447,7 @@ class ChatSessionRuntime(val sessionId: String) {
                     stream.clear()
                     activeTools.clear()
                     busy = false
+                    LocalTools.appContext?.let { com.dshlite.KeepAliveService.Control.stop(it) }
                     if (!stopped) persist(session)
                     Logx.log("done", "chars=" + snap.length + " reason=" + rs.length +
                         " tokens=" + finalUsage.total + (if (finalUsage.estimated) "(est)" else ""))

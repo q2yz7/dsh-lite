@@ -5,20 +5,27 @@ import java.io.File
 
 /** 内置记忆插件：自动记住用户明确说“记住”的内容，并在之后对话自动带入，不暴露成工具。 */
 object MemoryPlugin {
+    data class Fact(val index: Int, val text: String, val at: Long = 0L)
     private fun file(ctx: Context): File {
         val dir = File(ctx.filesDir, "memory"); dir.mkdirs()
         return File(dir, "facts.txt")
     }
 
-    fun all(ctx: Context): List<String> {
+    fun entries(ctx: Context): List<Fact> {
         val f = file(ctx)
         if (!f.isFile) return emptyList()
         return runCatching {
-            f.readLines().mapNotNull { line ->
-                val i = line.indexOf('|'); if (i < 0) null else line.substring(i + 1).trim().takeIf { it.isNotEmpty() }
+            val lines = f.readLines()
+            lines.mapIndexedNotNull { idx, line ->
+                val i = line.indexOf('|'); if (i < 0) null else {
+                    val text = line.substring(i + 1).trim()
+                    if (text.isEmpty()) null else Fact(idx, text, line.substring(0, i).toLongOrNull() ?: 0L)
+                }
             }.takeLast(50)
         }.getOrDefault(emptyList())
     }
+
+    fun all(ctx: Context): List<String> = entries(ctx).map { it.text }
 
     fun add(ctx: Context, text: String): Boolean {
         val t = text.trim().take(500)

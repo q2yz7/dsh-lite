@@ -179,7 +179,7 @@ private object EfPressIndication : Indication {
             object : IndicationInstance {
                 override fun ContentDrawScope.drawIndication() {
                     drawContent()
-                    if (wipe > 0f) drawRect(Signal.copy(alpha = 0.55f), size = androidx.compose.ui.geometry.Size(size.width * wipe, size.height))
+                    if (wipe > 0f) drawRect(Signal.copy(alpha = 0.72f), size = androidx.compose.ui.geometry.Size(size.width * wipe, size.height))
                 }
             }
         }
@@ -376,6 +376,24 @@ fun EfScrambleNumber(value: Long, style: TextStyle, modifier: Modifier = Modifie
             delay(30)
         }
         text = finalText
+    }
+    androidx.compose.material3.Text(text, style = style, modifier = modifier, maxLines = 1)
+}
+
+/** 任意含数字的文本：首次出现时数字乱码落定，非数字部分保持不变。 */
+@Composable
+fun EfScrambleText(value: String, style: TextStyle, modifier: Modifier = Modifier) {
+    val motion = LocalMotion.current
+    var text by remember(value) { mutableStateOf(value) }
+    LaunchedEffect(value) {
+        if (!motion.enabled || value.none { it.isDigit() }) { text = value; return@LaunchedEffect }
+        repeat(10) { tick ->
+            text = value.mapIndexed { i, c ->
+                if (c.isDigit() && i >= value.length * tick / 10) (Random.nextInt(10) + '0'.code).toChar() else c
+            }.joinToString("")
+            delay(32)
+        }
+        text = value
     }
     androidx.compose.material3.Text(text, style = style, modifier = modifier, maxLines = 1)
 }

@@ -11,6 +11,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.core.content.ContextCompat
@@ -84,7 +85,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -151,6 +151,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalContext
@@ -346,7 +348,7 @@ internal fun ChatScreen(
         }
     }
     val savedIndex = Store.scrollIndex[session.id]
-    var autoFollow by remember { mutableStateOf(savedIndex == null || savedIndex < 0) }
+    var autoFollow by remember { mutableStateOf(prefs.autoFollow && (savedIndex == null || savedIndex < 0)) }
     var scrollingToBottom by remember { mutableStateOf(false) }
     var smoothScrollPending by remember { mutableStateOf(false) }
     val restoreIdx = if (savedIndex == null || savedIndex < 0) {
@@ -595,6 +597,18 @@ internal fun ChatScreen(
                     .padding(horizontal = listPad)
                     // 左边缘右滑打开抽屉（不消费事件，不影响上下滚动）
                     .pointerInput(Unit) { awaitRightHalfSwipe { drawerInstant = false; drawer = 1f } }
+                    // 手指按下即暂停自动跟随，避免流式刷新抢走思考链的点击。
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                if (ev.type == PointerEventType.Press) {
+                                    autoFollow = false
+                                    focusManager.clearFocus(force = true)
+                                }
+                            }
+                        }
+                    }
                     .testTag(Tags.CHAT_LIST),
                 contentPadding = PaddingValues(bottom = bottomPad),
                 verticalArrangement = Arrangement.spacedBy(
@@ -634,7 +648,17 @@ internal fun ChatScreen(
                 itemsIndexed(messages, key = { _, m -> m.id }, contentType = { _, m -> if (m.role == "user") 0 else if (m.events.isNotEmpty()) 1 else 2 }) { i, m ->
                     val moreMenu: (@Composable (dismiss: () -> Unit) -> Unit)? = if (m.role == "assistant") {
                         { dismiss ->
-                            Column(Modifier.widthIn(max = 176.dp)) {
+                            var menuShown by remember { mutableStateOf(false) }
+                            LaunchedEffect(Unit) { menuShown = true }
+                            val menuAlpha by animateFloatAsState(
+                                if (menuShown) 1f else 0f,
+                                tween(if (motion.enabled) 160 else 0, easing = SnapEasing),
+                                label = "msgMenuAlpha",
+                            )
+                            Column(Modifier.widthIn(max = 176.dp).graphicsLayer {
+                                alpha = menuAlpha
+                                translationY = (1f - menuAlpha) * 6.dp.toPx()
+                            }) {
                                 DialogOption("全部复制", Blue) {
                                     clipMgr.setText(AnnotatedString(m.content))
                                     dismiss()
@@ -826,11 +850,20 @@ internal fun ChatScreen(
         if (confirmExport) {
             AppDialog(
                 onDismiss = { confirmExport = false },
-                title = "导出当前会话？",
-                text = "将同时导出 Markdown 和排障 JSON 到 Download/DSH-Lite/exports/。不包含 API Key，也不导出附件正文。",
+                title = "导出",
+                text = "会话导出只生成 Markdown + JSON，到 Download/DSH-Lite/exports/；日志单独导出为 .log，不混进聊天记录。",
             ) { close, cancel ->
                 MiniAction("取消", Dim) { cancel() }
-                MiniAction("导出", Blue) { close { confirmExport = false; exportCurrent() } }
+                MiniAction("日志", Dim) {
+                    close {
+                        confirmExport = false
+                        scope.launch(Dispatchers.IO) {
+                            val path = runCatching { Logx.export(ctx) }.getOrNull().orEmpty()
+                            withContext(Dispatchers.Main) { exportPaths = listOfNotNull(path.takeIf { it.isNotBlank() }) }
+                        }
+                    }
+                }
+                MiniAction("会话", Blue) { close { confirmExport = false; exportCurrent() } }
             }
         }
 
@@ -838,7 +871,7 @@ internal fun ChatScreen(
             val ok = paths.isNotEmpty()
             AppDialog(
                 onDismiss = { exportPaths = null },
-                title = if (ok) "会话已导出" else "导出失败",
+                title = if (ok) "导出完成" else "导出失败",
                 text = if (ok) paths.joinToString("\n") else "检查存储权限后重试。",
             ) { close, _ ->
                 if (ok) MiniAction("复制路径", Blue) {
@@ -892,7 +925,7 @@ internal fun ChatScreen(
                 DrawerCard("02", "会话", "切换 / 新建 / 删除") { fromDrawer { onSessions() } }
                 DrawerCard("03", "用量", "按会话统计") { fromDrawer { onUsage() } }
                 DrawerCard("04", "设置", "对话 · 语音 · 日志") { fromDrawer { onSettings() } }
-                DrawerCard("05", "导出", "Markdown + JSON + 日志") { drawer = 0f; confirmExport = true }
+                DrawerCard("05", "导出", "会话 / 日志") { drawer = 0f; confirmExport = true }
                 Spacer(Modifier.height(if (compactScreen) 0.dp else 24.dp))
             }
         }
@@ -946,7 +979,7 @@ internal fun DrawerCard(index: String, title: String, sub: String, current: Bool
                 .background(if (current) Signal else Color.Transparent)
                 .drawBehind { if (!current && bar > 0f) drawRect(Signal, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * bar)) }
                 .graphicsLayer { translationX = if (pressed) 6.dp.toPx() else 0f }
-                .clickable(interactionSource = source, indication = null) { onClick() }
+                .clickable(interactionSource = source, indication = LocalIndication.current) { onClick() }
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -981,7 +1014,7 @@ internal fun IconBtn(size: androidx.compose.ui.unit.Dp = 48.dp, icon: @Composabl
     val pressed by source.collectIsPressedAsState()
     Box(Modifier.size(size).clip(CutSmall)
         .graphicsLayer { translationY = if (pressed) 1.dp.toPx() else 0f }
-        .clickable(interactionSource = source, indication = null) { onClick() }, contentAlignment = Alignment.Center) { icon() }
+        .clickable(interactionSource = source, indication = LocalIndication.current) { onClick() }, contentAlignment = Alignment.Center) { icon() }
 }
 
 @Composable
@@ -1322,7 +1355,7 @@ internal fun Bubble(
                         if (onSpeak != null || showTime || moreMenu != null) {
                             Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (onSpeak != null && m.content.isNotBlank()) {
-                                    val actionSize = if (compact) 26.dp else 32.dp
+                                    val actionSize = 48.dp
                                     IconBtn(icon = { IconSpeaker() }, size = actionSize) { onSpeak() }
                                     IconBtn(icon = { IconCopy() }, size = actionSize) {
                                         clip.setText(AnnotatedString(m.content))
@@ -1357,7 +1390,7 @@ internal fun Bubble(
                                 if (showTime) Text(SimpleDateFormat("HH:mm", Locale.US).format(Date(m.time)), style = MetaStyle)
                                 if (moreMenu != null) {
                                     Box {
-                                        IconBtn(icon = { IconMore() }, size = if (compact) 26.dp else 32.dp) { menuOpen = true }
+                                        IconBtn(icon = { IconMore() }, size = 48.dp) { menuOpen = true }
                                         DropdownMenu(
                                             expanded = menuOpen,
                                             onDismissRequest = { menuOpen = false },
@@ -1443,11 +1476,6 @@ internal fun InputBar(
                     ),
                 )
                 Spacer(Modifier.weight(1f))
-                Text(
-                    input.length.toString() + " 字",
-                    style = NumStyle.copy(fontSize = if (compact) 8.sp else 10.sp, color = Dim),
-                    maxLines = 1,
-                )
             }
             Box(Modifier.fillMaxWidth().height(1.dp).background(Rule))
             Column(
@@ -1546,7 +1574,7 @@ private fun CircleIconButton(modifier: Modifier = Modifier, background: Color, o
     Box(
         modifier = modifier.clip(CutSmall).background(background)
             .graphicsLayer { translationY = if (pressed) 1.dp.toPx() else 0f }
-            .clickable(interactionSource = source, indication = null) { onClick() },
+            .clickable(interactionSource = source, indication = LocalIndication.current) { onClick() },
         contentAlignment = Alignment.Center,
     ) { content() }
 }
@@ -1675,7 +1703,7 @@ internal fun MicButton(onClick: () -> Unit, compact: Boolean = false) {
     val btnSize = if (compact) 36.dp else 46.dp
     Box(
         Modifier.size(btnSize)
-            .background(Card, CircleShape)
+            .background(Card, CutButton)
             .pointerInput(Unit) { detectTapGestures { onClick() } },
         contentAlignment = Alignment.Center,
     ) {

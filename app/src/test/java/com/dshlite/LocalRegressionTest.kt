@@ -67,6 +67,28 @@ class LocalRegressionTest {
         assertTrue(md.indexOf("first") < md.indexOf("联网搜索") && md.indexOf("联网搜索") < md.indexOf("运行"))
     }
 
+    @Test fun webSearchDoesNotForceFlash() {
+        val prefs = Prefs(ApplicationProvider.getApplicationContext())
+        prefs.provider = "deepseek"
+        prefs.model = "deepseek-v4-pro"
+        prefs.webSearch = true
+        assertEquals("deepseek-v4-pro", prefs.activeModel())
+    }
+
+    @Test fun chatExportDoesNotWriteLogFile() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val s = Session("export-split", "导出拆分", listOf(Msg("user", "hi", time = 1L)))
+        val paths = Exporter.saveAll(ctx, s, "m", null)
+        assertEquals(2, paths.size)
+        assertTrue(paths.none { it.endsWith(".log") })
+        assertTrue(paths.any { it.endsWith(".md") } && paths.any { it.endsWith(".json") })
+    }
+
+    @Test fun shizukuFailsWithoutAuthorization() {
+        val result = ShizukuBridge.shell("id")
+        assertTrue("未授权 Shizuku 必须失败", result.contains("未授权") || result.contains("失败"))
+    }
+
     @Test fun contextLimitIsOneMillion() {
         val prefs = Prefs(ApplicationProvider.getApplicationContext())
         assertEquals(1_000_000, prefs.contextLimit)

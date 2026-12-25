@@ -33,8 +33,8 @@ object LocalTools {
         "make_dir" to "write", "move_file" to "write", "delete_file" to "write",
         "android_screen" to "device", "android_tap_text" to "device", "android_tap" to "device",
         "android_swipe" to "device", "android_key" to "device",
-        "android_shell" to "exec",
-        "wifi_status" to "diag", "network_probe" to "diag", "device_status" to "diag",
+        "android_shell" to "exec", "shizuku_shell" to "exec",
+        "network_probe" to "diag", "device_status" to "diag",
         "vibrate" to "watch", "copy" to "watch", "share_text" to "watch", "open_url" to "watch",
         "project_list" to "project", "project_read" to "project", "project_write" to "project",
         "project_patch" to "project", "project_delete" to "project",
@@ -91,7 +91,7 @@ object LocalTools {
         addIf("android_swipe", "按坐标滑动", numProps("x1", "y1", "x2", "y2"))
         addIf("android_key", "系统键：back/home/recents/notifications", props("name"))
         addIf("android_shell", "以普通 App 的 UID 执行只读/沙箱命令（非 ADB/root shell；不能改系统属性或拉起 adbd）", props("cmd"))
-        addIf("wifi_status", "读取当前 WiFi 状态、IP、网关、DNS、信号", emptyProps())
+        addIf("shizuku_shell", "通过已授权 Shizuku 以 shell 身份执行命令；未授权会失败", props("cmd"))
         addIf("network_probe", "对主机做 ping、DNS 和 HTTP 探测", props("host"))
         addIf("device_status", "电量、存储、内存、运行时间、屏幕尺寸", emptyProps())
         addIf("vibrate", "让手表震动一次（毫秒数可选，默认 300）", numProps("ms"))
@@ -278,6 +278,7 @@ object LocalTools {
                     a.optDouble("x2").toFloat(), a.optDouble("y2").toFloat(), 320)
             }
             "android_key" -> androidOp("按键") { it.key(a.optString("name")) }
+            "shizuku_shell" -> com.dshlite.ShizukuBridge.shell(a.optString("cmd"))
             "android_shell" -> androidOp("shell") { it.shell(a.optString("cmd")) }
             "wifi_status" -> wifiStatus()
             "network_probe" -> networkProbe(a.optString("host"))

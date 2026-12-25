@@ -44,6 +44,7 @@ import com.dshlite.ui.Paper
 import com.dshlite.ui.Blue
 import com.dshlite.ui.Card
 import com.dshlite.ui.DangerColor
+import com.dshlite.ui.CutSmall
 import com.dshlite.ui.Dim
 import com.dshlite.ui.Ink
 import org.json.JSONArray
@@ -214,7 +215,7 @@ internal fun ProjectsScreen(onOpen: (String) -> Unit, onBack: () -> Unit) {
                     Text("比如：番茄钟、计算器、骰子", fontSize = 11.sp, color = Dim)
                     Spacer(Modifier.height(12.dp))
                     Box(
-                        Modifier.height(40.dp).background(Blue, RoundedCornerShape(14.dp))
+                        Modifier.height(40.dp).background(Blue, CutSmall)
                             .clickable {
                                 val p = ProjectStore.create(ctx)
                                 if (ProjectStore.open(ctx, p.id)) onOpen(p.id)
@@ -231,7 +232,7 @@ internal fun ProjectsScreen(onOpen: (String) -> Unit, onBack: () -> Unit) {
             ) {
                 items(projects, key = { it.id }) { p ->
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 54.dp).background(Card, RoundedCornerShape(16.dp))
+                        Modifier.fillMaxWidth().heightIn(min = 54.dp).background(Card, CutSmall)
                             .clickable {
                                 if (ProjectStore.open(ctx, p.id)) onOpen(p.id)
                             }.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -251,7 +252,7 @@ internal fun ProjectsScreen(onOpen: (String) -> Unit, onBack: () -> Unit) {
         if (projects.isNotEmpty()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp)) {
                 Box(
-                    Modifier.fillMaxWidth().height(42.dp).background(Blue, RoundedCornerShape(16.dp))
+                    Modifier.fillMaxWidth().height(42.dp).background(Blue, CutSmall)
                         .clickable {
                             val p = ProjectStore.create(ctx)
                             if (ProjectStore.open(ctx, p.id)) onOpen(p.id)

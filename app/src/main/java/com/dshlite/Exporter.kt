@@ -130,7 +130,6 @@ object Exporter {
         val base = baseName(session)
         val md = FileSink.write(ctx, "exports", base + ".md", toMarkdown(session, model), "text/markdown")
         val json = FileSink.write(ctx, "exports", base + ".json", toDebugJson(session, model, prefs), "application/json")
-        val log = runCatching { Logx.export(ctx) }.getOrNull().orEmpty()
-        return listOf(md, json, log).filter { it.isNotBlank() }
+        return listOf(md, json)
     }
 }
