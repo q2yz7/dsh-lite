@@ -14,6 +14,7 @@ beta.5 在用户的设备上打开即闪退，已确认原因并修复：`Shizuk
 - 本地代码：`/root/workspace/projects/dsh-lite/current`
 - Release：https://github.com/q2yz7/dsh-lite/releases/tag/v4.0.0-beta.6
 - 进度：`progress.md`
+- 真机验收清单：`DEVICE-CHECK.md`
 
 ## 二、测试包
 

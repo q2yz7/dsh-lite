@@ -140,6 +140,8 @@ beta.5 启动即闪退（`ShizukuProvider` 的 `android:exported` 写成了 `fal
 
 三项真机验证未完成前，不把这版称为最终完成版。
 
+验收步骤和反馈模板见 [DEVICE-CHECK.md](DEVICE-CHECK.md)。
+
 ## 许可
 
 见 [LICENSE](LICENSE)。
