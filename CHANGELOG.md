@@ -2,7 +2,13 @@
 
 > 新的在最上面。每次发版前改这里，方便回溯问题。
 
-> 最近更新：2026-12-25（v4.0.0-beta.2，Shizuku 接入与 beta 收尾）
+> 最近更新：2026-12-25（v4.0.0-beta.6，启动闪退修复）
+
+## v4.0.0-beta.6 — 2026-12-25
+- 修复 `ShizukuProvider` 的 `android:exported=false` 导致启动即闪退；改为官方要求的 `true`（受 `INTERACT_ACROSS_USERS_FULL` 权限保护）
+- 新增启动回归测试：检查 ShizukuProvider 导出标记并实际调用 `attachInfo`
+- `shizuku_shell` 同时读取 stdout/stderr 并加 60 秒超时和输出上限，避免大量输出互相阻塞
+- 补充 Shizuku shell 超时、超大 stderr 的 JVM 回归测试
 
 ## v4.0.0 — 2026-12-25
 - 移除性能页上下文上限展示、WiFi SSID 工具/权限、高级调试入口

@@ -1,10 +1,10 @@
 # DSH Lite 进度
 
 - 更新时间：2026-12-25
-- 当前版本：4.0.0-beta.5（versionCode 67）
-- 当前测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.5/DSH-Lite-4.0.0-beta.5-watch.apk`
-- SHA-256：`cb90d522a1978983210b02bffc604e932811eeae3305536388d6c01ebec5ebfb`
-- 本地状态：`LocalRegressionTest`、`SettingsNavTest`、`WatchUiCheckTest` 通过；release 构建成功
+- 当前版本：4.0.0-beta.6（versionCode 68）
+- 当前测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.6/DSH-Lite-4.0.0-beta.6-watch.apk`
+- SHA-256：`47fa1a90f17ff7cfba459374c3a15b9f4be85b5792190d11964c35d0c8ead520`
+- 本地状态：`LocalRegressionTest`、`SettingsNavTest`、`WatchUiCheckTest`、`DesignPreviewTest`、`AppStartupTest` 共 51 项通过；release 构建成功
 - 目标状态：代码与自动测试完成；真机验证还没做，不能标为最终完成
 
 ## 已完成
@@ -28,6 +28,9 @@
 - 数字落定动画覆盖 StatRow、用量、费用、页头 meta、状态行
 - 自动跟随最新输出可作为真实设置项
 - 回归测试新增：Shizuku 未授权 fail-closed、工具挂载、聊天导出不产生 `.log`
+- beta.5 用户反馈打不开：确认是 `ShizukuProvider` 的 `exported=false` 触发启动崩溃；beta.6 改回官方要求的 `true`（仍由 `INTERACT_ACROSS_USERS_FULL` 权限保护），并补启动回归测试
+- `shizuku_shell` 同时读取 stdout/stderr，加 60 秒超时、输出上限和进程终止；补 JVM 回归测试
+- 新增 MainActivity 启动冒烟测试，覆盖进程启动、主题与首个页面创建
 
 ## 待真机验证
 

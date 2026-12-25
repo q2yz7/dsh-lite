@@ -20,6 +20,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w186dp-h215dp-xhdpi")
@@ -145,5 +146,36 @@ class LocalRegressionTest {
         val title = rule.onNodeWithText("设置").fetchSemanticsNode().boundsInRoot
         assertTrue("标题被返回键压住 title.left=" + title.left + " back.right=" + back.right,
             title.left >= back.right - 1f)
+    }
+
+    @Test fun shizukuProviderIsExportedToAvoidStartupCrash() {
+        val ctx = ApplicationProvider.getApplicationContext<Context>()
+        val info = ctx.packageManager.getProviderInfo(
+            android.content.ComponentName(ctx, rikka.shizuku.ShizukuProvider::class.java), 0,
+        )
+        assertTrue("ShizukuProvider 必须 exported=true，否则 attachInfo 抛异常导致启动崩溃", info.exported)
+        assertEquals("android.permission.INTERACT_ACROSS_USERS_FULL", info.readPermission)
+        // 模拟系统在进程启动时调用 attachInfo，防止以后又把它改回 false。
+        rikka.shizuku.ShizukuProvider().attachInfo(ctx, info)
+    }
+
+    @Test fun shizukuOutputDrainsBothStreamsWithoutDeadlock() {
+        val p = ProcessBuilder("sh", "-c", "yes x | head -c 200000 >&2; echo done").start()
+        val start = System.currentTimeMillis()
+        val out = ShizukuBridge.collectOutput(p, 5000, 200)
+        val elapsed = System.currentTimeMillis() - start
+        assertTrue("输出应被截断", out.length <= 200)
+        assertTrue("大量 stderr 不应让读取互相等待，elapsed=$elapsed", elapsed < 4000)
+        assertEquals(0, p.exitValue())
+    }
+
+    @Test fun shizukuOutputTimeoutKillsProcess() {
+        val p = ProcessBuilder("sh", "-c", "exec sleep 30").start()
+        val start = System.currentTimeMillis()
+        val out = ShizukuBridge.collectOutput(p, 300, 200)
+        val elapsed = System.currentTimeMillis() - start
+        assertTrue("超时应明确返回", out.contains("超时"))
+        assertTrue("超时不应阻塞过久，elapsed=$elapsed", elapsed < 3000)
+        assertTrue("超时后进程应被终止", p.waitFor(2, TimeUnit.SECONDS))
     }
 }

@@ -1,142 +1,93 @@
-# 交接文档：dsh-lite（手表 DSH 客户端）
+# 交接文档：DSH Lite 4.0.0-beta.6
 
-> 写于 2026-12-04。交接给下一个 Agent 继续开发。
-> 先读这一页，再动代码。规则见文末「交付规则」。
+> 写于 2026-12-25。先读这页，再动代码。
+> 当前是测试版，**真机验证还没完成**，不要当作最终完成版。
 
 ## 一、一句话现状
 
-代码走到 **v2.0.0**，功能不少但**没有一项在真表上验证通过**；用户上一版实测反馈是「侧边栏打不开、界面完全不适配手表」，2.0.0 已针对性修（恢复被误删的抽屉、按屏高切紧凑布局），**尚未验证**。
+代码、回归测试（51 项）和 release 构建已完成，版本 **4.0.0-beta.6（versionCode 68）**；还差 3 项真机验证：Shizuku 实际授权调用、平板长会话流畅度、安装后存储占用。
 
-## 二、目标用户与设备
+beta.5 在用户的设备上打开即闪退，已确认原因并修复：`ShizukuProvider` 的 `android:exported` 写成了 `false`，而 Shizuku 库在 `attachInfo()` 里强制要求 `true`（官方示例也是 `true`），Android 进程启动时直接抛 `IllegalStateException`。beta.6 已改为 `true`（仍由 `INTERACT_ACROSS_USERS_FULL` 权限保护），并新增启动回归测试。
 
-- 用户：轩，学生，不会写代码，只做验收；**没有 PC**，全部操作在手机/平板
-- 目标设备：
-  - OPPO Watch 2 42mm：Android 8.1（API 27）、方屏 372×430、0.86 GB 内存、无 root
-  - TicWatch Pro 3：Wear OS 3、圆屏 454×454
-- 因此：minSdk 26、不能用任何需要 root/Shizuku 的本地能力、内存和字号必须按手表算
+- 仓库：https://github.com/q2yz7/dsh-lite （分支 `main`）
+- 当前提交：本轮 beta.6 修复提交，具体哈希见 `git log -1`
+- 本地代码：`/root/workspace/projects/dsh-lite/current`
+- Release：https://github.com/q2yz7/dsh-lite/releases/tag/v4.0.0-beta.6
+- 进度：`progress.md`
 
-## 三、代码位置与结构
+## 二、测试包
 
-```
-/root/dsh-watch-lite
-├── app/src/main/java/com/dshlite/
-│   ├── MainActivity.kt      1573 行 —— 全部界面 + 状态机（最大风险点，需拆分）
-│   ├── Prefs.kt             设置存储，写入计数驱动 Compose 刷新
-│   ├── Store.kt             会话存储（mutableStateListOf + SharedPreferences JSON）
-│   ├── AccountCache.kt      账号信息 5 分钟缓存
-│   ├── LoginActivity.kt     DeepSeek 账号登录（WebView 拦回调）
-│   ├── Logx.kt              运行日志（400 行环形，设置→日志可看）
-│   ├── ui/Md.kt             极简 Markdown 渲染
-│   └── net/
-│       ├── ChatApi.kt       OpenAI 兼容流式 + function calling 聚合
-│       ├── AnthropicApi.kt  DeepSeek Anthropic 兼容端点（thinking + web_search）
-│       ├── DeepSeekAuth.kt  auth_init / auth_exchange（PKCE）
-│       ├── AccountApi.kt    账号资料与余额
-│       ├── ModelsApi.kt     /models 列表
-│       ├── LocalTools.kt    本地工具：时间 / 计算 / 设备信息
-│       └── Calc.kt          四则运算解析（无 eval）
-├── CHANGELOG.md             版本记录
-├── TODO.md                  待做项
-└── HANDOVER.md              本文件
-```
+- 文件：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.6/DSH-Lite-4.0.0-beta.6-watch.apk`
+- versionName：`4.0.0-beta.6`
+- versionCode：`68`
+- 大小：1,788,899 字节
+- SHA-256：`47fa1a90f17ff7cfba459374c3a15b9f4be85b5792190d11964c35d0c8ead520`
+- APK 内 Manifest 已复核：versionCode 68、ShizukuProvider `exported=true`、签名仍是 1BE8071C
+- Release 标为 prerelease
 
-## 四、功能清单（代码层）
+## 三、设备与约束
 
-| 功能 | 状态 |
-|---|---|
-| 流式对话（SSE） | 已实现 |
-| Markdown（粗体/代码块/# - 归一化） | 已实现 |
-| 多会话、自动保存、滚动位置记忆 | 已实现 |
-| 思考链折叠（默认收起/展开可选） | 已实现 |
-| 深度思考（Anthropic 端点，低/高/最高） | 已实现，未真机验证 |
-| 联网搜索（web_search_20250305） | 已实现，未验证 |
-| DeepSeek 账号登录（x-dsh-auth-token） | 已实现，未验证 |
-| 模型选择（账号 flash/v4-pro；Key chat/reasoner） | 已实现 |
-| 供应商预设（DeepSeek/OpenAI/Gemini/自定义） | 已实现 |
-| 温度 / top_p / max_tokens | 已实现 |
-| 本地工具 loop（≤3 轮，默认关闭） | 已实现，未验证 |
-| 朗读（TTS，语速/音调/语言） | 已实现 |
-| 中断、继续生成、长按菜单、错误重试 | 已实现 |
-| 运行日志页 | 已实现 |
-| 侧边栏（≡ 打开：账号/模型/会话/设置） | 2.0.0 已恢复，**未验证** |
-| 手表紧凑布局（按屏高 0.70 缩放） | 2.0.0 新增，**未验证** |
+- OPPO Watch 2 42mm：Android 8.1（API 27）、方屏、内存小、无 root
+- TicWatch Pro 3：Wear OS / 圆屏
+- 用户主要在手机/平板操作，没有 PC
+- Android 8.1 无法在设备本地自行启动 Shizuku；需要 ADB/root 方式启动 Shizuku 后才能测
+- 当前环境 `adb devices` 只有 `emulator-5554 unauthorized`，没有已连接的真机；本轮真机项无法在当前会话完成
 
-## 五、已知问题（按优先级）
+## 四、本轮已完成
 
-1. **真机验证为零**：所有 UI 结论都来自平板推测。第一件事必须在手表上跑起来看。
-2. **MainActivity 单文件 1573 行**：界面、状态、网络、工具全在一起，改一处牵连多处；已有一次「删手势代码连带删掉抽屉」的事故（v1.9.0）。
-3. 滚动：v1.9.0 改成 autoFollow + snapshotFlow 贴底，未真机确认；历史反馈包括「思考展开时卡住」「下滑无效」。
-4. 侧边栏：v2.0.0 恢复了面板，但用户上一版反馈「打不开」，怀疑还有点击区域或 z 序问题。
-5. 手表布局：紧凑模式按 `screenHeightDp < 270` 判断，OPPO 实测密度可能不同，需要看真机截图再调。
-6. 语音识别：依赖系统 SpeechRecognizer；OPPO 手表可能没有该服务，代码已做可用性检查并提示。
-7. release 用 debug keystore 签名（可侧载，不可上架）。
+- 日志从聊天导出拆分：会话导出只产生 `.md` + `.json`，日志独立导出
+- DSH 式有序过程事件：思考 / 工具 / 联网搜索；流式显示、保存、导出一致
+- 错误双写、空助手消息、重复工具卡、流式截断修复
+- 会话列表长按菜单改为显式点击入口；置顶保留
+- 高级调试入口清理：局域网配对、云端构建等不再暴露
+- 性能页：真实耗时、首字延迟、工具耗时、token、上下文估算、内存与缓存；删除重复统计和上下文上限展示
+- Markdown：长文本星号修复、解析缓存、后台解析、选择与外部点击清除
+- 欢迎页高亮条独立扫出；输入框无效“0 字”移除
+- 供应商按钮等宽；模型页补接口/搜索/思考/工具状态；显示页补记录预览
+- 记忆插件支持时间、来源、手动新增/编辑/删除/清空
+- **Shizuku**：`ShizukuBridge` + `shizuku_shell` + 可用工具页授权/刷新/状态；未授权直接失败
+- **后台保活**：Agent 运行期前台服务 + 通知；结束/中断自动停止；通知权限入口
+- 按 `endfield-ui` skill：图标触控区 48dp、按钮黄色擦入、清理遗留非零圆角、去掉常驻装饰动效
+- 产品覆盖：完成绿 / 失败红（用户明确要求保留，偏离 skill 默认状态色）
+- 数字落定动画：StatRow、用量、费用、页头 meta、状态行
+- 自动跟随最新输出可作为真实设置项
+- **beta.6**：修复 ShizukuProvider 导出标记导致的启动闪退，补启动回归测试；`shizuku_shell` 同时读取 stdout/stderr，加 60 秒超时与输出上限，补 JVM 测试
 
-## 六、构建（手机上，无 PC）
+## 五、待做/待验证（未完成）
 
-```sh
-ps -eo pid,cmd | grep "[G]radleDaemon" | awk '{print $1}' | xargs -r kill -9
-export ANDROID_HOME=/root/android-sdk
-export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-arm64
-export PATH=$JAVA_HOME/bin:$PATH
-cd /root/dsh-watch-lite
+1. 装 beta.6，先确认能正常启动（beta.5 打不开的问题）
+2. 有 Shizuku 的设备上完成授权，实际调用 `shizuku_shell`
+3. 平板长会话滚动流畅度
+4. 安装后存储占用
+5. 以上失败时按真机结果修复；修完再出最终包
 
-# debug ~2 分钟
-/root/gradle-8.9/bin/gradle :app:assembleDebug --no-daemon -Dorg.gradle.jvmargs="-Xmx900m"
+当前不能标成“全部完成”。`progress.md` 里也是同样状态。
 
-# release（R8）8–16 分钟，内存紧张时限制 worker
-/root/gradle-8.9/bin/gradle :app:assembleRelease -x lintVitalRelease \
-  --no-daemon --max-workers=1 -Dorg.gradle.jvmargs="-Xmx850m"
-```
+## 六、关键实现与风险
 
-- aapt2 是 x86_64，必须靠 `/root/aapt2` 包装脚本（qemu 转译）；`gradle.properties` 里 `android.aapt2FromMavenOverride=/root/aapt2`
-- 产物：`app/build/outputs/apk/release/app-release.apk`，拷到 `/sdcard/Download/DSH-Go/`
-- 本机已装 skill `phone-build-and-sideload`，说「编译装表」会按流程走
+- `ShizukuBridge.kt`：Shizuku 状态/授权/执行入口。执行使用反射调用 `rikka.shizuku.Shizuku` 的私有静态 `newProcess`；R8 已配置 keep `rikka.shizuku.**`，但**未真机验证**。shell 输出由两条线程并发读取，60 秒超时会终止进程并返回部分结果。
+- **Manifest 的 ShizukuProvider 必须保持 `android:exported="true"`**：Shizuku 库的 `attachInfo()` 会检查，改成 `false` 会造成启动即闪退；普通应用访问由 `android.permission.INTERACT_ACROSS_USERS_FULL` 挡住。`LocalRegressionTest.shizukuProviderIsExportedToAvoidStartupCrash` 已覆盖。
+- `KeepAliveService.kt`：`FOREGROUND_SERVICE` + `SPECIAL_USE` + 通知；Android 13+ 需要 `POST_NOTIFICATIONS`，工具页有授权入口。Android 14+ 使用 `specialUse` FGS 类型。
+- `app/libs/` 已提交 Shizuku 四个 AAR：api、provider、aidl、shared；不要删除，否则 release R8 会缺 `moe.shizuku.server.*`
+- 旧 `Vibe.kt` 是没有入口的遗留作品页，圆角已清理，但还没删除；不影响当前导航
+- 签名固定为 debug 证书 SHA-256：`1be8071c6ea9ddcf074f422d8ff839d5bc38b4e9c7af1b5267d6d1ffeb48811d`；换签名覆盖安装会丢会话，需要先卸载
+- 构建、Gradle 和测试命令见 `progress.md`
+- release R8 构建很慢且吃内存，构建前先清掉 Gradle/Kotlin 进程，只跑一个 release
+- 当前 `STATE.md` / `TODO.md` / 旧 CHANGELOG 里有历史内容，当前状态以本文件、`progress.md` 为准
 
-## 七、下一步建议（按顺序，别跳）
+## 七、下一步
 
-1. **先出 debug 包装到手表**，让用户截图：主界面、抽屉、设置页各一张
-2. 按截图修布局（字号/边距/裁切），一次只改布局
-3. 拆文件：`MainActivity` → `ui/ChatScreen.kt`、`ui/SettingsScreens.kt`、`agent/TurnRunner.kt`；拆之前先 grep 引用
-4. 逐项验证：流式 → 思考链 → 账号 → 联网 → 工具；每项单独一轮，不要打包一起测
-5. 会话搜索、导出、云端构建、局域网配对（都在 TODO.md）
+1. 用户装 beta.6 确认能打开；如果仍打不开，先收系统版本、闪退现象/截图、`adb logcat`（没有 PC 就让用户反馈现象）
+2. 让真机连上（或用户装包后反馈）并完成三项验证
+3. Shizuku 失败时收集：设备系统版本、Shizuku 版本、授权页状态、`shizuku_shell` 报错、export 日志
+4. 平板卡顿：记录长会话大概消息数、滚动是否掉帧、Markdown 长文本是否仍卡
+5. 存储：记录系统设置/包管理里的“应用大小”和“数据大小”
+6. 三项通过后，才做最终确认和最终包；在此之前不继续无意义出 beta
 
-## 八、交付规则（用户硬要求）
+## 八、用户协作规则
 
-1. 动手前先复述目标，等确认
-2. 一次只改一个模块；改完必须能编译，交付**可安装 APK + 路径 + 版本号**
-3. 每轮汇报两栏：「做了什么」「没做什么/待确认」
-4. 不说「应该没问题」，给能自证的东西（截图/日志/版本号）
-5. 大改前说明动哪些文件、怎么回退
-6. 用户没有 PC，不要给需要 Android Studio / 桌面 adb 的方案
-
-## 九、相关资源
-
-| 内容 | 位置 |
-|---|---|
-| 源码 | `/root/dsh-watch-lite`（git 已提交，最新 5ff2573） |
-| 构建产物 | `app/build/outputs/apk/release/app-release.apk` |
-| 版本记录 | `CHANGELOG.md` |
-| 待做 | `TODO.md` |
-| 失败复盘（上一个同类项目） | https://github.com/q2yz7/ai-personal-profile/blob/main/docs/复盘-dsh-lite.md |
-| 合作规则 | https://github.com/q2yz7/ai-personal-profile/blob/main/README.md |
-| 上游参考实现（GPL-3.0） | https://github.com/dsdzm/DSH-Watch |
-
-## 十、v2.1.0 补充（2026-12-04 晚，WorkBuddy 在云端从源码构建）
-
-- 改动只在界面层：`MainActivity.kt`、`Prefs.kt`（新增 `fontScale` 设置）、版本号 2.1.0（24）、CHANGELOG。网络 / 存储 / 工具逻辑没动。
-- 提交：分支 `watch-layout`，commit `ee44153`；回退用 `git checkout master -- app/src/main/java/com/dshlite/`。
-- 这次 APK 的签名是**云端构建机的 debug keystore**（`CN=Android Debug`），和手机上 `/root/.android/debug.keystore` 不是同一把——要覆盖安装就把交付包里的 `debug.keystore` 拷到手机同路径（先备份旧的）。
-- 仍未真机验证。下一步：装到表上截图（主界面 / 抽屉 / 设置页 / 模型面板），按截图再调。
-
-## 十一、v2.1.1 补充（2026-12-06，WorkBuddy 云端构建）
-
-- 起因：Key 用户选不到 `deepseek-flash` / `deepseek-v4-pro`。根因是 `Prefs.effectiveModel()` 把这两个名字当成"账号专用"，未登录就强制换回 `deepseek-chat`；而官方已在 2026-07-24 停用 chat / reasoner。
-- 改动（3 个文件）：`Prefs.kt`（统一模型名 + 旧名迁移）、`net/ChatApi.kt`（按官方格式发 `thinking` / `reasoning_effort`，带工具时回传 `reasoning_content`）、`MainActivity.kt`（预设不分通道；只有联网搜索走 Anthropic 端点）。
-- 官方依据：https://api-docs.deepseek.com/zh-cn/quick_start/pricing 与 /zh-cn/guides/thinking_mode/
-- **未验证**：构建时 DeepSeek 账号没额度，请求格式只对照文档、没跑通真实对话。充值后按下面顺序验证：
-  1. 设置 → 模型：点「读模型列表」，应读到 deepseek-flash、deepseek-v4-pro
-  2. 不思考：发一句简单问题，应没有思考内容、秒回
-  3. 最高 + 本地工具：问「现在几点」，应先思考再调用工具，不出 400
-  4. 联网搜索：仍走 Anthropic 端点，确认没被这次改动影响
-  5. 账号登录通道：退出登录再登录，确认没坏（这次没改它，但模型名逻辑合并了）
-- 回退：`git checkout 2adc9cf -- app/src/main/java/com/dshlite/ app/build.gradle.kts`。
+- 中文、简短；不要反复道歉，直接说结果
+- 分清“需要测试”和“确实没做完”，不要混着说
+- 触发冲突时先问用户，不擅自替他决定；之前确认过的产品覆盖（完成绿/失败红）保留
+- 不做完不发包；不要用 beta 当“没做完”的借口
+- 用户不上 PC 时不要给需要 Android Studio 的方案
