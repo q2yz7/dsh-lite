@@ -146,6 +146,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
@@ -167,6 +168,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -202,6 +204,8 @@ import com.dshlite.ui.CommandBarText
 import com.dshlite.ui.CommandBar
 import com.dshlite.ui.MdText
 import com.dshlite.ui.StreamingMdText
+import com.dshlite.ui.EfScrambleText
+import com.dshlite.ui.minTouchDp
 import com.dshlite.ui.AttachmentStrip
 import com.dshlite.ui.AttachmentList
 import com.dshlite.ui.DisplayStyle
@@ -239,6 +243,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 @Composable
@@ -250,9 +255,6 @@ internal fun ChatScreen(
     onAccount: () -> Unit,
     startVoice: (((String) -> Unit) -> Unit),
     onUsage: () -> Unit = {},
-    projectId: String? = null,
-    onProjects: () -> Unit = {},
-    onExitProject: () -> Unit = {},
 ) {
     val session = remember(Store.currentId) { Store.current() }
     val focusManager = LocalFocusManager.current
@@ -284,14 +286,6 @@ internal fun ChatScreen(
             val paths = runCatching { Exporter.saveAll(ctx, session, prefs.activeModel(), prefs) }.getOrNull() ?: emptyList()
             withContext(Dispatchers.Main) { exportPaths = paths }
         }
-    }
-    val project = remember(projectId) {
-        projectId?.let { ProjectStore.ensure(ctx); ProjectStore.get(ctx, it) }
-    }
-    var showPreview by remember { mutableStateOf(false) }
-    LaunchedEffect(projectId) { ProjectStore.activeId = projectId }
-    DisposableEffect(projectId) {
-        onDispose { if (projectId != null && ProjectStore.activeId == projectId) ProjectStore.activeId = null }
     }
     fun addImported(added: List<Attachment>, err: String?) {
         if (added.isNotEmpty()) pendingAttachments = pendingAttachments + added
@@ -349,8 +343,6 @@ internal fun ChatScreen(
     }
     val savedIndex = Store.scrollIndex[session.id]
     var autoFollow by remember { mutableStateOf(prefs.autoFollow && (savedIndex == null || savedIndex < 0)) }
-    var scrollingToBottom by remember { mutableStateOf(false) }
-    var smoothScrollPending by remember { mutableStateOf(false) }
     val restoreIdx = if (savedIndex == null || savedIndex < 0) {
         (messages.size - 1).coerceAtLeast(0)
     } else {
@@ -361,6 +353,7 @@ internal fun ChatScreen(
     val keyboard = LocalSoftwareKeyboardController.current
     val env = LocalEnv.current
     val compactScreen = env.compact
+    val touch = minTouchDp()
     // 圆屏安全区：顶栏（约 40dp 高）和底栏（约 50dp 高）各按自己离圆弧的距离缩进
     val topInset = roundInset(env, 40f)
     val bottomInset = roundInset(env, 50f)
@@ -409,10 +402,8 @@ internal fun ChatScreen(
     var backAt by remember { mutableStateOf(0L) }
     BackHandler {
         when {
-            showPreview -> showPreview = false
             showModelSheet -> showModelSheet = false
             drawer > 0.5f -> drawer = 0f
-            projectId != null -> onExitProject()
             System.currentTimeMillis() - backAt < 2000L -> ctx.startActivity(
                 android.content.Intent(android.content.Intent.ACTION_MAIN).apply {
                     addCategory(android.content.Intent.CATEGORY_HOME)
@@ -422,7 +413,6 @@ internal fun ChatScreen(
             else -> {
                 backAt = System.currentTimeMillis()
                 Toast.makeText(ctx, "再按一次返回退出", Toast.LENGTH_SHORT).show()
-                onSessions()
             }
         }
     }
@@ -456,7 +446,7 @@ internal fun ChatScreen(
                     return
                 }
                 is QuickCmd.Cmd.Model -> { prefs.model = cmd.name; input = ""; Toast.makeText(ctx, "模型：" + cmd.name, Toast.LENGTH_SHORT).show(); return }
-                is QuickCmd.Cmd.Think -> { prefs.thinkLevel = cmd.level; input = ""; Toast.makeText(ctx, "思考：" + cmd.level, Toast.LENGTH_SHORT).show(); return }
+                is QuickCmd.Cmd.Think -> { prefs.thinkLevel = cmd.level; input = ""; Toast.makeText(ctx, "思考强度：" + thinkLevelLabel(cmd.level), Toast.LENGTH_SHORT).show(); return }
                 QuickCmd.Cmd.Unknown -> {
                     input = ""
                     Toast.makeText(ctx, "可用：/new /clear /export /model /think", Toast.LENGTH_LONG).show()
@@ -478,11 +468,10 @@ internal fun ChatScreen(
             Toast.makeText(ctx, "另一个会话正在生成，请先停止", Toast.LENGTH_SHORT).show()
             return
         }
-        autoFollow = true
+        if (prefs.autoFollow) autoFollow = true
         if (visible) {
             pendingAttachments = emptyList()
             input = ""
-            smoothScrollPending = true
         }
     }
 
@@ -503,7 +492,7 @@ internal fun ChatScreen(
             when (it) {
                 is DragInteraction.Start -> autoFollow = false
                 is DragInteraction.Stop, is DragInteraction.Cancel -> {
-                    if (!listState.canScrollForward) autoFollow = true
+                    if (!listState.canScrollForward && prefs.autoFollow) autoFollow = true
                 }
             }
         }
@@ -515,9 +504,10 @@ internal fun ChatScreen(
         androidx.compose.runtime.snapshotFlow {
             val li = listState.layoutInfo
             val last = li.visibleItemsInfo.lastOrNull()
-            Triple(li.totalItemsCount, last?.index ?: -1, last?.let { it.offset + it.size - li.viewportEndOffset } ?: 0)
-        }.collect { (total, lastIndex, overflow) ->
-            if (!autoFollow || !busy || total == 0) return@collect
+            Triple(li.totalItemsCount, last?.index ?: -1, last?.let { it.offset + it.size - li.viewportEndOffset } ?: 0) to runtime.busy
+        }.collect { (state, isBusy) ->
+            val (total, lastIndex, overflow) = state
+            if (!autoFollow || !isBusy || total == 0) return@collect
             if (lastIndex < total - 1 || overflow > 1) {
                 runCatching { listState.scrollToItem(total - 1, scrollOffset = 1_000_000) }
             }
@@ -537,10 +527,12 @@ internal fun ChatScreen(
             if (total > 0) runCatching { listState.scrollToItem(total - 1, scrollOffset = 1_000_000) }
         }
     }
-    // 流式正文每个字符到来都直接跟一次；不等布局快照，避免长文本时漏掉。
-    val streamLength = stream.content.length + stream.reasoning.length
-    LaunchedEffect(streamLength, busy) {
-        if (autoFollow && (busy || stream.active)) {
+    // 流式正文变化时自动贴底。用 snapshotFlow 而不是在组合里读 stream，避免每个 tick 让整屏重组。
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.snapshotFlow {
+            Triple(stream.content.length + stream.reasoning.length, runtime.busy, stream.active)
+        }.collect { (_, isBusy, isActive) ->
+            if (!autoFollow || !(isBusy || isActive)) return@collect
             withFrameNanos { }
             withFrameNanos { }
             val total = listState.layoutInfo.totalItemsCount
@@ -554,12 +546,13 @@ internal fun ChatScreen(
                 Row(
                     Modifier.fillMaxWidth()
                         .padding(start = 8.dp + topInset, end = 4.dp + topInset, top = 1.dp, bottom = 1.dp)
-                        .heightIn(min = if (compactScreen) 36.dp else 48.dp),
+                        .heightIn(min = touch),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
-                        Modifier.heightIn(min = if (compactScreen) 32.dp else 48.dp).clip(CutSmall)
-                            .clickable { showModelSheet = true }.padding(horizontal = 4.dp),
+                        Modifier.heightIn(min = touch).clip(CutSmall)
+                            .semantics { contentDescription = "选择模型" }
+                            .clickable(role = Role.Button) { showModelSheet = true }.padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.widthIn(max = if (compactScreen) 116.dp else 220.dp)) {
@@ -574,7 +567,9 @@ internal fun ChatScreen(
                     }
                     Spacer(Modifier.weight(1f))
                     Box(
-                        Modifier.size(if (compactScreen) 36.dp else 48.dp).clip(CutSmall).clickable { drawerInstant = false; drawer = 1f },
+                        Modifier.size(touch).clip(CutSmall)
+                            .semantics { contentDescription = "打开菜单" }
+                            .clickable(role = Role.Button) { drawerInstant = false; drawer = 1f },
                         contentAlignment = Alignment.Center,
                     ) {
                         Canvas(Modifier.size(if (compactScreen) 15.dp else 18.dp)) {
@@ -635,7 +630,7 @@ internal fun ChatScreen(
                             Text("// READY", style = EyebrowStyle.copy(fontSize = 11.sp))
                             Spacer(Modifier.height(6.dp))
                             Text(
-                                if (projectId != null) "想做个什么小应用？" else "欢迎回来，想从哪里开始？",
+                                "欢迎回来，想从哪里开始？",
                                 style = TitleStyle.copy(fontSize = if (compactScreen) 15.sp else 22.sp),
                                 textAlign = TextAlign.Center, maxLines = 2,
                             )
@@ -749,7 +744,7 @@ internal fun ChatScreen(
                             if (sub.isNotBlank()) Text(sub, style = MetaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         if (tools.isNotEmpty()) {
-                            Text(tools.size.toString(), style = MetaStyle.copy(color = Ink, fontSize = 14.sp))
+                            EfScrambleText(tools.size.toString(), style = MetaStyle.copy(color = Ink, fontSize = 14.sp))
                         } else {
                             Text("进行中", style = MetaStyle.copy(color = Ink))
                         }
@@ -779,8 +774,9 @@ internal fun ChatScreen(
                 input, { input = it }, focus, keyboard, busy, sideInset = bottomInset, compact = compactScreen,
                 hasAttachments = pendingAttachments.isNotEmpty(),
                 thinkOn = prefs.thinkLevel > 0,
-                onToggleThink = { prefs.thinkLevel = if (prefs.thinkLevel > 0) 0 else 2 },
-                searchOn = prefs.webSearch,
+                thinkLabel = if (prefs.thinkLevel > 0) "思考 " + thinkLevelLabel(prefs.thinkLevel) else "思考",
+                onToggleThink = { prefs.thinkLevel = if (prefs.thinkLevel > 0) 0 else prefs.thinkLevelResume },
+                searchOn = prefs.webSearch && prefs.provider == "deepseek",
                 onToggleSearch = {
                     if (prefs.provider == "deepseek") prefs.webSearch = !prefs.webSearch
                     else Toast.makeText(ctx, "联网搜索仅 DeepSeek 支持", Toast.LENGTH_SHORT).show()
@@ -817,11 +813,12 @@ internal fun ChatScreen(
                 contentAlignment = Alignment.BottomEnd,
             ) {
                 Box(
-                    Modifier.size(if (compactScreen) 36.dp else 48.dp).clip(CutSmall).background(Card).border(1.dp, Rule, CutSmall).testTag(Tags.SCROLL_DOWN)
-                        .pointerInput(Unit) { detectTapGestures {
-                            autoFollow = true
+                    Modifier.size(touch).clip(CutSmall).background(Card).border(1.dp, Rule, CutSmall).testTag(Tags.SCROLL_DOWN)
+                        .semantics { contentDescription = "回到底部" }
+                        .clickable(role = Role.Button) {
+                            if (prefs.autoFollow) autoFollow = true
                             scope.launch { runCatching { scrollToBottom(listState, animate = false) } }
-                        } },
+                        },
                     contentAlignment = Alignment.Center,
                 ) { IconDown() }
             }
@@ -890,7 +887,7 @@ internal fun ChatScreen(
         val span = maxWidth * (if (compactScreen) 0.94f else 0.82f)
         AnimatedVisibility(
             visible = drawerOpen,
-            enter = fadeIn(if (motion.enabled) springSpec else tween(100)),
+            enter = fadeIn(if (motion.enabled) springSpec else tween(0)),
             exit = fadeOut(if (motion.enabled) springSpec else tween(80)),
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -933,7 +930,7 @@ internal fun ChatScreen(
         // 模型切换面板：画在当前页面里（系统底部弹层比手表屏幕还高）
         AnimatedVisibility(
             visible = showModelSheet,
-            enter = fadeIn(if (motion.enabled) springSpec else tween(100)),
+            enter = fadeIn(if (motion.enabled) springSpec else tween(0)),
             exit = fadeOut(if (motion.enabled) springSpec else tween(80)),
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -954,36 +951,28 @@ internal fun ChatScreen(
                 })
             }
         }
-        if (projectId != null && showPreview) {
-            ProjectPreview(
-                projectId = projectId,
-                onClose = { showPreview = false },
-                onFix = { err ->
-                    input = "预览报错了：\n" + err + "\n请检查项目文件并修复。"
-                    showPreview = false
-                },
-            )
-        }
     }
 }
 
 @Composable
 internal fun DrawerCard(index: String, title: String, sub: String, current: Boolean = false, onClick: () -> Unit) {
     val compact = LocalEnv.current.compact
+    val motion = LocalMotion.current
+    val touch = minTouchDp()
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val bar by animateFloatAsState(if (pressed) 1f else 0f, tween(200, easing = SnapEasing), label = "drawerBar")
+    val bar by animateFloatAsState(if (pressed) 1f else 0f, tween(if (motion.enabled) 200 else 0, easing = SnapEasing), label = "drawerBar")
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = if (compact) 38.dp else 48.dp).clip(CutSmall)
+            Modifier.fillMaxWidth().heightIn(min = touch).clip(CutSmall)
                 .background(if (current) Signal else Color.Transparent)
                 .drawBehind { if (!current && bar > 0f) drawRect(Signal, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * bar)) }
                 .graphicsLayer { translationX = if (pressed) 6.dp.toPx() else 0f }
-                .clickable(interactionSource = source, indication = LocalIndication.current) { onClick() }
+                .clickable(interactionSource = source, indication = LocalIndication.current, role = Role.Button) { onClick() }
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(index, style = NumStyle.copy(color = if (current) OnSignal else CommandBarText.copy(alpha = 0.5f)), modifier = Modifier.width(24.dp))
+            EfScrambleText(index, style = NumStyle.copy(color = if (current) OnSignal else CommandBarText.copy(alpha = 0.5f)), modifier = Modifier.width(24.dp))
             Text(
                 title, style = TextStyle(fontSize = if (compact) 13.sp else 15.sp, lineHeight = if (compact) 16.sp else 20.sp, fontWeight = FontWeight.Bold,
                     color = if (current) OnSignal else CommandBarText), modifier = Modifier.weight(1f),
@@ -1009,12 +998,18 @@ internal fun friendlyError(raw: String): String {
 }
 
 @Composable
-internal fun IconBtn(size: androidx.compose.ui.unit.Dp = 48.dp, icon: @Composable () -> Unit, onClick: () -> Unit) {
+internal fun IconBtn(
+    icon: @Composable () -> Unit,
+    contentDescription: String,
+    size: androidx.compose.ui.unit.Dp = minTouchDp(),
+    onClick: () -> Unit,
+) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     Box(Modifier.size(size).clip(CutSmall)
+        .semantics { this.contentDescription = contentDescription }
         .graphicsLayer { translationY = if (pressed) 1.dp.toPx() else 0f }
-        .clickable(interactionSource = source, indication = LocalIndication.current) { onClick() }, contentAlignment = Alignment.Center) { icon() }
+        .clickable(interactionSource = source, indication = LocalIndication.current, role = Role.Button) { onClick() }, contentAlignment = Alignment.Center) { icon() }
 }
 
 @Composable
@@ -1081,9 +1076,9 @@ private fun ProcessThinkingRow(e: ProcessEvent, compact: Boolean, defaultOpen: B
             .clip(CutSmall).background(Card).border(1.dp, Hairline, CutSmall)
             .padding(horizontal = 8.dp, vertical = 5.dp),
     ) {
-        Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = minTouchDp()).clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
             Text("思考", style = MetaStyle.copy(color = Ink, fontSize = 12.sp), modifier = Modifier.weight(1f))
-            Text("第 ${e.round + 1} 轮", style = MetaStyle)
+            EfScrambleText("第 ${e.round + 1} 轮", style = MetaStyle)
             Spacer(Modifier.width(4.dp))
             Text(if (open) "▾" else "▸", fontSize = 10.sp, color = Dim)
         }
@@ -1113,7 +1108,7 @@ internal fun ToolCallCards(records: List<ToolCallRecord>, compact: Boolean) {
     LaunchedEffect(Unit) { shown = true }
     val appear by animateFloatAsState(
         targetValue = if (shown) 1f else 0f,
-        animationSpec = if (motion.enabled) springSpec else tween(120),
+        animationSpec = if (motion.enabled) springSpec else tween(0),
         label = "toolCardsAppear",
     )
     val ok = records.count { it.status == "success" }
@@ -1125,21 +1120,21 @@ internal fun ToolCallCards(records: List<ToolCallRecord>, compact: Boolean) {
             .graphicsLayer { alpha = appear }
             .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
-        Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = minTouchDp()).clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
             val searchCount = records.count { it.name == "deepseek_web_search" || it.name == "deepseek_read_url" }
             val localCount = records.size - searchCount
             val header = when {
                 searchCount > 0 && localCount == 0 -> "联网搜索 $searchCount 次"
-                searchCount > 0 -> "工具 $localCount 次 · 联网 $searchCount 次"
+                searchCount > 0 -> "工具 $localCount 次 │ 联网 $searchCount 次"
                 else -> "工具 $localCount 次"
             }
-            Text(header, style = MetaStyle.copy(color = Ink, fontSize = 12.sp), modifier = Modifier.weight(1f))
+            EfScrambleText(header, style = MetaStyle.copy(color = Ink, fontSize = 12.sp), modifier = Modifier.weight(1f))
             val summary = buildString {
                 if (run > 0) append("运行 ").append(run).append(" ")
                 if (ok > 0) append("成功 ").append(ok).append(" ")
                 if (bad > 0) append("异常 ").append(bad).append(" ")
             }.trim()
-            if (summary.isNotBlank()) Text(summary, style = MetaStyle)
+            if (summary.isNotBlank()) EfScrambleText(summary, style = MetaStyle)
             Spacer(Modifier.width(4.dp))
             Text(if (open) "▾" else "▸", fontSize = 10.sp, color = Dim)
         }
@@ -1176,9 +1171,12 @@ private fun ToolCallRow(rec: ToolCallRecord, compact: Boolean, prefix: String = 
             .background(Panel).border(1.dp, Hairline, R)
             .padding(horizontal = 8.dp, vertical = 5.dp),
     ) {
-        Row(Modifier.fillMaxWidth().clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
-            Text(prefix + " · " + when (rec.name) { "deepseek_web_search" -> "联网搜索"; "deepseek_read_url" -> "阅读链接"; else -> rec.name }, fontSize = 10.sp, color = Ink, maxLines = 1,
-                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth().heightIn(min = minTouchDp()).clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
+            EfScrambleText(
+                prefix + " │ " + when (rec.name) { "deepseek_web_search" -> "联网搜索"; "deepseek_read_url" -> "阅读链接"; else -> rec.name },
+                style = TextStyle(fontSize = 10.sp, color = Ink),
+                modifier = Modifier.weight(1f),
+            )
             Text(statusText, style = MetaStyle.copy(color = statusColor))
             Spacer(Modifier.width(3.dp))
             Text(if (open) "▾" else "▸", fontSize = 9.sp, color = Dim)
@@ -1192,8 +1190,10 @@ private fun ToolCallRow(rec: ToolCallRecord, compact: Boolean, prefix: String = 
         ) {
             Column {
                 Spacer(Modifier.height(3.dp))
-                Text((if (rec.risk == "read") "只读" else rec.risk) + if (rec.durationMs > 0) " · " + rec.durationMs + "ms" else "",
-                    style = MetaStyle)
+                EfScrambleText(
+                    (if (rec.risk == "read") "只读" else rec.risk) + if (rec.durationMs > 0) " │ " + rec.durationMs + "ms" else "",
+                    style = MetaStyle,
+                )
                 Spacer(Modifier.height(2.dp))
                 Text("参数", style = MetaStyle)
                 SelectionContainer {
@@ -1253,6 +1253,13 @@ internal fun StreamingBubble(
     )
 }
 
+/** 用一次测量代替 BoxWithConstraints，避免每条消息都建立一套子组合。 */
+private fun Modifier.fractionMaxWidth(fraction: Float): Modifier = layout { measurable, constraints ->
+    val maxW = (constraints.maxWidth * fraction).roundToInt().coerceAtLeast(0)
+    val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = maxW))
+    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
+
 @Composable
 internal fun Bubble(
     m: Msg,
@@ -1275,16 +1282,14 @@ internal fun Bubble(
     var menuOpen by remember(m.id) { mutableStateOf(false) }
     val padH = if (compact) 9.dp else 12.dp
     val padV = if (densityCompact) 5.dp else if (compact) 7.dp else 9.dp
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val userMax = maxWidth * 0.86f
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m.role == "user") Arrangement.End else Arrangement.Start) {
-            Column(
-                Modifier.then(if (m.role == "user") Modifier.widthIn(max = userMax) else Modifier.fillMaxWidth()),
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m.role == "user") Arrangement.End else Arrangement.Start) {
+        Column(
+            Modifier.then(if (m.role == "user") Modifier.fractionMaxWidth(0.86f) else Modifier.fillMaxWidth()),
                 horizontalAlignment = if (m.role == "user") Alignment.End else Alignment.Start,
             ) {
                 if (m.role == "user") {
                     Column(
-                        Modifier.background(Ink, CutButton).padding(horizontal = padH, vertical = padV),
+                        Modifier.background(Ink, R).padding(horizontal = padH, vertical = padV),
                         horizontalAlignment = Alignment.End,
                     ) {
                         if (m.content.isNotBlank()) {
@@ -1314,8 +1319,9 @@ internal fun Bubble(
                                     .border(1.dp, Hairline, R)
                                     .padding(horizontal = 8.dp, vertical = 6.dp),
                             ) {
-                                Row(Modifier.fillMaxWidth().clickable { thinkOpen = !thinkOpen }, verticalAlignment = Alignment.CenterVertically) {
+                                Row(Modifier.fillMaxWidth().heightIn(min = minTouchDp()).clickable { thinkOpen = !thinkOpen }, verticalAlignment = Alignment.CenterVertically) {
                                     Text("// THINKING", style = EyebrowStyle.copy(fontSize = 9.sp), modifier = Modifier.weight(1f))
+                                    Text("思考过程", style = MetaStyle.copy(fontSize = 10.sp), modifier = Modifier.padding(end = 4.dp))
                                     Text(if (thinkOpen) "▾" else "▸", fontSize = 11.sp, color = Dim)
                                 }
                                 AnimatedVisibility(
@@ -1355,13 +1361,12 @@ internal fun Bubble(
                         if (onSpeak != null || showTime || moreMenu != null) {
                             Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (onSpeak != null && m.content.isNotBlank()) {
-                                    val actionSize = 48.dp
-                                    IconBtn(icon = { IconSpeaker() }, size = actionSize) { onSpeak() }
-                                    IconBtn(icon = { IconCopy() }, size = actionSize) {
+                                    IconBtn(icon = { IconSpeaker() }, contentDescription = "朗读回答") { onSpeak() }
+                                    IconBtn(icon = { IconCopy() }, contentDescription = "复制回答") {
                                         clip.setText(AnnotatedString(m.content))
                                         Toast.makeText(ctx, "已复制", Toast.LENGTH_SHORT).show()
                                     }
-                                    IconBtn(icon = { IconShare() }, size = actionSize) {
+                                    IconBtn(icon = { IconShare() }, contentDescription = "分享回答") {
                                         runCatching {
                                             ctx.startActivity(
                                                 android.content.Intent.createChooser(
@@ -1387,10 +1392,10 @@ internal fun Bubble(
                                     Text("完成", style = MetaStyle.copy(color = Ink))
                                     Spacer(Modifier.width(4.dp))
                                 }
-                                if (showTime) Text(SimpleDateFormat("HH:mm", Locale.US).format(Date(m.time)), style = MetaStyle)
+                                if (showTime) EfScrambleText(SimpleDateFormat("HH:mm", Locale.US).format(Date(m.time)), style = MetaStyle)
                                 if (moreMenu != null) {
                                     Box {
-                                        IconBtn(icon = { IconMore() }, size = 48.dp) { menuOpen = true }
+                                        IconBtn(icon = { IconMore() }, contentDescription = "更多操作") { menuOpen = true }
                                         DropdownMenu(
                                             expanded = menuOpen,
                                             onDismissRequest = { menuOpen = false },
@@ -1409,7 +1414,6 @@ internal fun Bubble(
                 }
             }
         }
-    }
 }
 
 @Composable
@@ -1418,7 +1422,7 @@ internal fun InputBar(
     keyboard: androidx.compose.ui.platform.SoftwareKeyboardController?,
     busy: Boolean,
     hasAttachments: Boolean = false,
-    thinkOn: Boolean = false, onToggleThink: () -> Unit = {},
+    thinkOn: Boolean = false, thinkLabel: String = "思考", onToggleThink: () -> Unit = {},
     searchOn: Boolean = false, onToggleSearch: () -> Unit = {},
     onPickCamera: () -> Unit = {},
     onPickGallery: () -> Unit = {},
@@ -1430,7 +1434,8 @@ internal fun InputBar(
     var showAttach by remember { mutableStateOf(false) }
     var focused by remember { mutableStateOf(false) }
     val focusBorder by animateColorAsState(if (focused) Trace else Hairline, tween(if (motion.enabled) 160 else 0, easing = MechEasing), label = "inputFocus")
-    val buttonSize = if (compact) 32.dp else 40.dp
+    val touch = minTouchDp()
+    val buttonSize = touch
     Column(
         Modifier.fillMaxWidth().testTag(Tags.INPUT_BAR)
             .padding(
@@ -1486,7 +1491,7 @@ internal fun InputBar(
             ) {
             BasicTextField(
                 value = input, onValueChange = onChange,
-                modifier = Modifier.fillMaxWidth().heightIn(min = if (compact) 18.dp else 22.dp, max = if (compact) 40.dp else 54.dp)
+                modifier = Modifier.fillMaxWidth().heightIn(min = touch)
                     .onFocusChanged { focused = it.isFocused }
                     .focusRequester(focus).testTag(Tags.INPUT),
                 textStyle = LocalTextStyle.current.copy(fontSize = if (compact) 11.sp else 13.sp, lineHeight = if (compact) 14.sp else 16.sp, color = Ink),
@@ -1511,14 +1516,15 @@ internal fun InputBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    FeaturePill("深度思考", thinkOn, compact = compact) { onToggleThink() }
-                    FeaturePill("智能搜索", searchOn, compact = compact) { onToggleSearch() }
+                    FeaturePill(thinkLabel, thinkOn, compact = compact) { onToggleThink() }
+                    FeaturePill("联网搜索", searchOn, compact = compact) { onToggleSearch() }
                 }
                 Spacer(Modifier.width(4.dp))
                 CircleIconButton(
                     modifier = Modifier.size(buttonSize).testTag(Tags.ATTACH),
                     background = Chip,
                     onClick = { showAttach = !showAttach },
+                    contentDescription = "添加附件",
                 ) { IconComposerPlus() }
                 AnimatedVisibility(
                     visible = busy || input.isNotBlank() || hasAttachments,
@@ -1528,11 +1534,11 @@ internal fun InputBar(
                         slideOutHorizontally(tween(if (motion.enabled) 140 else 0, easing = MechEasing)) { it / 2 },
                 ) {
                     if (busy) {
-                        CircleIconButton(Modifier.size(buttonSize), background = Signal, onClick = onStop) {
+                        CircleIconButton(Modifier.size(buttonSize), background = Signal, onClick = onStop, contentDescription = "停止生成") {
                             Text("■", fontSize = if (compact) 11.sp else 13.sp, color = OnSignal)
                         }
                     } else {
-                        CircleIconButton(Modifier.size(buttonSize), background = Signal, onClick = onSend) {
+                        CircleIconButton(Modifier.size(buttonSize), background = Signal, onClick = onSend, contentDescription = "发送") {
                             Text("↑", fontSize = 15.sp, color = OnSignal)
                         }
                     }
@@ -1545,21 +1551,23 @@ internal fun InputBar(
 
 @Composable
 private fun FeaturePill(label: String, active: Boolean, compact: Boolean = false, onClick: () -> Unit) {
+    val motion = LocalMotion.current
+    val touch = minTouchDp()
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val wipe by animateFloatAsState(
         if (pressed) 1f else 0f,
-        tween(if (pressed) 100 else 280, easing = MechEasing),
+        tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
         label = "pillWipe",
     )
     Row(
-        Modifier.heightIn(min = if (compact) 26.dp else 34.dp).clip(CutSmall)
+        Modifier.heightIn(min = touch).clip(CutSmall)
             .drawBehind {
                 drawRect(if (active) Signal else Chip)
                 if (pressed && !active) drawRect(Signal, size = androidx.compose.ui.geometry.Size(size.width * wipe, size.height))
             }
             .graphicsLayer { translationY = if (pressed) 1.dp.toPx() else 0f }
-            .clickable(interactionSource = source, indication = null) { onClick() }
+            .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1568,21 +1576,29 @@ private fun FeaturePill(label: String, active: Boolean, compact: Boolean = false
 }
 
 @Composable
-private fun CircleIconButton(modifier: Modifier = Modifier, background: Color, onClick: () -> Unit, content: @Composable () -> Unit) {
+private fun CircleIconButton(
+    modifier: Modifier = Modifier,
+    background: Color,
+    onClick: () -> Unit,
+    contentDescription: String? = null,
+    content: @Composable () -> Unit,
+) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     Box(
         modifier = modifier.clip(CutSmall).background(background)
+            .then(if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier)
             .graphicsLayer { translationY = if (pressed) 1.dp.toPx() else 0f }
-            .clickable(interactionSource = source, indication = LocalIndication.current) { onClick() },
+            .clickable(interactionSource = source, indication = LocalIndication.current, role = Role.Button) { onClick() },
         contentAlignment = Alignment.Center,
     ) { content() }
 }
 
 @Composable
 private fun AttachTile(label: String, modifier: Modifier, icon: @Composable () -> Unit, onClick: () -> Unit) {
+    val touch = minTouchDp()
     Column(
-        modifier.height(54.dp).clip(CutSmall).background(Card).clickable { onClick() },
+        modifier.heightIn(min = touch).clip(CutSmall).background(Card).clickable(role = Role.Button) { onClick() },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -1696,33 +1712,4 @@ internal fun IconAttach() = Canvas(Modifier.size(17.dp)) {
         CornerRadius(w * 0.08f),
         style = Stroke(st),
     )
-}
-
-@Composable
-internal fun MicButton(onClick: () -> Unit, compact: Boolean = false) {
-    val btnSize = if (compact) 36.dp else 46.dp
-    Box(
-        Modifier.size(btnSize)
-            .background(Card, CutButton)
-            .pointerInput(Unit) { detectTapGestures { onClick() } },
-        contentAlignment = Alignment.Center,
-    ) {
-        Canvas(Modifier.size(18.dp)) {
-            val w = size.width
-            val h = size.height
-            drawRoundRect(
-                color = Ink,
-                topLeft = androidx.compose.ui.geometry.Offset(w * 0.38f, h * 0.08f),
-                size = androidx.compose.ui.geometry.Size(w * 0.24f, h * 0.48f),
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(w * 0.12f),
-            )
-            drawArc(
-                color = Ink, startAngle = 0f, sweepAngle = 180f, useCenter = false,
-                topLeft = androidx.compose.ui.geometry.Offset(w * 0.24f, h * 0.28f),
-                size = androidx.compose.ui.geometry.Size(w * 0.52f, h * 0.44f),
-                style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
-            )
-            drawLine(Ink, androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.72f), androidx.compose.ui.geometry.Offset(w * 0.5f, h * 0.86f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
-        }
-    }
 }

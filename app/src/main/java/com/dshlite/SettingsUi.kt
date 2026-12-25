@@ -157,6 +157,11 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -173,7 +178,6 @@ import com.dshlite.ui.CommandBarRaised
 import com.dshlite.ui.CommandBarText
 import com.dshlite.ui.CommandBar
 import com.dshlite.ui.NumStyle
-import com.dshlite.ui.EfTag
 import com.dshlite.ui.EfReveal
 import com.dshlite.ui.EaseEasing
 import com.dshlite.ui.EfTriStrip
@@ -222,6 +226,7 @@ import com.dshlite.ui.LabelStyle
 import com.dshlite.ui.TitleStyle
 import com.dshlite.ui.LiteMotion
 import com.dshlite.ui.LocalMotion
+import com.dshlite.ui.minTouchDp
 import com.dshlite.runtime.ApprovalDecision
 import com.dshlite.runtime.ChatRuntimeManager
 import com.dshlite.runtime.ToolCallRecord
@@ -342,8 +347,9 @@ internal fun SetupScreen(prefs: Prefs, showSkip: Boolean, onBack: () -> Unit, on
 /** 供应商预设：横向可滚动的一行胶囊，避免手表上 2×2 占掉半屏。 */
 @Composable
 internal fun ProviderRow(selected: String, onPick: (String) -> Unit) {
+    val touch = minTouchDp()
     Row(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         listOf(
@@ -354,8 +360,9 @@ internal fun ProviderRow(selected: String, onPick: (String) -> Unit) {
         ).forEach { (id, label) ->
             val sel = selected == id
             Box(
-                Modifier.weight(1f).heightIn(min = 44.dp).clip(CutSmall).background(if (sel) Ink else Chip)
-                    .clickable { onPick(id) }.padding(horizontal = 4.dp),
+                Modifier.widthIn(min = touch).heightIn(min = touch).clip(CutSmall).background(if (sel) Ink else Chip)
+                    .semantics { this.selected = sel }
+                    .clickable(role = Role.Tab) { onPick(id) }.padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(label, style = TextStyle(fontSize = 11.sp, color = if (sel) Paper else Ink), maxLines = 1) }
         }
@@ -365,6 +372,7 @@ internal fun ProviderRow(selected: String, onPick: (String) -> Unit) {
 @Composable
 internal fun ModelFields(prefs: Prefs, onSaved: () -> Unit = {}, showSaveButton: Boolean = false) {
     val ctx = LocalContext.current
+    val touch = minTouchDp()
     var base by remember { mutableStateOf(prefs.baseUrl) }
     var key by remember { mutableStateOf(prefs.apiKey) }
     var model by remember { mutableStateOf(prefs.model) }
@@ -423,22 +431,33 @@ internal fun ModelFields(prefs: Prefs, onSaved: () -> Unit = {}, showSaveButton:
         }
     }
 
+    val previewModel = when {
+        model.trim().isNotEmpty() && !(isDeepSeek && model.trim() in retired) -> model.trim()
+        isDeepSeek -> "deepseek-flash"
+        else -> prefs.effectiveModel()
+    }
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth().background(Chip, R).border(1.dp, Hairline, R).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("// CURRENT", style = EyebrowStyle.copy(fontSize = 9.sp))
                 Spacer(Modifier.height(4.dp))
-                Text(prefs.effectiveModel(), style = TitleStyle.copy(fontSize = 16.sp))
+                Text("当前模型", style = LabelStyle)
+                Spacer(Modifier.height(2.dp))
+                Text(previewModel, style = TitleStyle.copy(fontSize = 16.sp))
             }
             MiniAction("恢复默认", Dim) { model = if (provider == "deepseek") "deepseek-flash" else "" }
         }
-        Text("接口 " + prefs.baseUrl, style = MetaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
+        Text("接口 " + base, style = MetaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 4.dp))
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("搜索 " + if (prefs.webSearch) "开" else "关", style = MetaStyle)
-            Text(" ｜ ", style = MetaStyle)
-            Text("思考 " + prefs.thinkLevel, style = MetaStyle)
+            Text("搜索 " + when {
+                !isDeepSeek -> "不支持"
+                prefs.webSearch -> "开"
+                else -> "关"
+            }, style = MetaStyle)
+            Text(" │ ", style = MetaStyle)
+            Text("思考 " + thinkLevelLabel(prefs.thinkLevel), style = MetaStyle)
             Spacer(Modifier.weight(1f))
-            Text("工具 " + ToolAccess.mountedTools(prefs).size, style = MetaStyle)
+            EfScrambleText("工具 " + ToolAccess.mountedTools(prefs).size, style = MetaStyle)
         }
         Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(4.dp).efHatch(Ink.copy(alpha = 0.16f)))
         Spacer(Modifier.height(8.dp))
@@ -481,22 +500,23 @@ internal fun ModelFields(prefs: Prefs, onSaved: () -> Unit = {}, showSaveButton:
                         res.onSuccess { models = it; msg = if (it.isEmpty()) "没有返回模型" else "读到 " + it.size + " 个" }
                             .onFailure { msg = "读取失败：" + (it.message ?: "") }
                     }
-                }, enabled = !loading, shape = R,
+                }, enabled = !loading, shape = R, modifier = Modifier.heightIn(min = touch),
                     colors = ButtonDefaults.buttonColors(containerColor = Card, contentColor = Blue)) {
                     Text(if (loading) "读取中…" else "读取模型列表", fontSize = 12.sp)
                 }
-                if (msg.isNotBlank()) Text(msg, style = MetaStyle)
+                if (msg.isNotBlank()) EfScrambleText(msg, style = MetaStyle)
             }
         } else if (msg.isNotBlank()) {
-            Text(msg, style = MetaStyle)
+            EfScrambleText(msg, style = MetaStyle)
         }
         if (models.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 models.forEach { m ->
-                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(CutSmall)
+                    Row(Modifier.fillMaxWidth().heightIn(min = touch).clip(CutSmall)
                         .background(if (m == model) Ink else Chip)
-                        .clickable { model = m }
+                        .semantics { selected = m == model }
+                        .clickable(role = Role.Tab) { model = m }
                         .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(m, style = LabelStyle.copy(color = if (m == model) Paper else Ink),
                             maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -530,16 +550,16 @@ private fun GenerationFields(prefs: Prefs) {
     DisposableEffect(Unit) { onDispose { latestCommit.value() } }
     Column(Modifier.fillMaxWidth()) {
         Spacer(Modifier.height(10.dp))
-        Text("温度 " + String.format(java.util.Locale.US, "%.1f", temp), style = LabelStyle)
+        EfScrambleText("温度 " + String.format(java.util.Locale.US, "%.1f", temp), style = LabelStyle)
         LiteSlider(temp, 0f..1.5f) { temp = it }
         Spacer(Modifier.height(6.dp))
-        Text("核采样 " + String.format(java.util.Locale.US, "%.2f", topP), style = LabelStyle)
+        EfScrambleText("核采样 " + String.format(java.util.Locale.US, "%.2f", topP), style = LabelStyle)
         LiteSlider(topP, 0.1f..1f) { topP = it }
         Spacer(Modifier.height(6.dp))
-        Text("最大回复长度 " + maxTok, style = LabelStyle)
+        EfScrambleText("最大回复长度 " + maxTok, style = LabelStyle)
         LiteSlider(maxTok.toFloat(), 512f..8192f) { maxTok = it.toInt() }
         Spacer(Modifier.height(6.dp))
-        Text("思考深度 " + listOf("不思考", "低", "高", "最高")[think.coerceIn(0, 3)], style = LabelStyle)
+        EfScrambleText("思考强度 " + thinkLevelLabel(think), style = LabelStyle)
         SegRow(listOf("0" to "不思考", "1" to "低", "2" to "高", "3" to "最高"), think.coerceIn(0, 3).toString()) { think = it.toInt() }
     }
 }
@@ -548,6 +568,7 @@ private fun GenerationFields(prefs: Prefs) {
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () -> Unit, onBack: () -> Unit, onDelete: (Session) -> Unit) {
     BackHandler { onBack() }
+    val touch = minTouchDp()
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var q by remember { mutableStateOf("") }
@@ -560,7 +581,7 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
     val clip = LocalClipboardManager.current
 
     val rev = Store.revision
-    val all = Store.ordered().filterNot { ProjectStore.isProjectSession(ctx, it.id) }
+    val all = Store.ordered()
     val list = if (q.isBlank()) all else all.filter { s ->
         s.title.contains(q, true) || s.messages.any { it.content.contains(q, true) }
     }
@@ -634,23 +655,30 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
         meta = list.size.toString() + " 个",
         actions = {
             Box(
-                Modifier.size(48.dp).clip(CutSmall).background(Signal).semantics { contentDescription = "新对话" }
-                    .clickable { onNew() }.testTag(Tags.NEW_SESSION),
+                Modifier.size(touch).clip(CutSmall).background(Signal).semantics { contentDescription = "新对话" }
+                    .clickable(role = Role.Button) { onNew() }.testTag(Tags.NEW_SESSION),
                 contentAlignment = Alignment.Center,
             ) { IconPlus() }
         },
     ) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(CutSmall).background(Panel).border(1.dp, Hairline, CutSmall).padding(horizontal = 12.dp),
+            Modifier.fillMaxWidth().heightIn(min = touch).clip(CutSmall).background(Panel).border(1.dp, Hairline, CutSmall).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BasicTextField(
                 value = q, onValueChange = { q = it }, singleLine = true,
                 textStyle = TextStyle(color = Ink, fontSize = 13.sp),
-                modifier = Modifier.weight(1f).testTag(Tags.SEARCH),
+                modifier = Modifier.weight(1f).heightIn(min = touch).testTag(Tags.SEARCH),
                 decorationBox = { inner -> if (q.isBlank()) Text("搜索会话", fontSize = 13.sp, color = Dim); inner() },
             )
-            if (q.isNotBlank()) Text("×", fontSize = 16.sp, color = Dim, modifier = Modifier.clickable { q = "" })
+            if (q.isNotBlank()) {
+                Box(
+                    Modifier.size(touch)
+                        .semantics { contentDescription = "清空搜索" }
+                        .clickable(role = Role.Button) { q = "" },
+                    contentAlignment = Alignment.Center,
+                ) { Text("×", fontSize = 16.sp, color = Dim) }
+            }
         }
         Spacer(Modifier.height(6.dp))
         LazyColumn(Modifier.fillMaxSize().testTag(Tags.SESSION_LIST), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -662,9 +690,11 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
                 val lastTime = s.messages.lastOrNull { it.time > 0L }?.time ?: 0L
                 val date = if (lastTime > 0L) SimpleDateFormat("yyyy.MM.dd", Locale.US).format(Date(lastTime)) else "—"
                 Row(
-                    Modifier.fillMaxWidth().animateItem().heightIn(min = if (LocalEnv.current.compact) 46.dp else 56.dp).clip(CutSmall)
+                    Modifier.fillMaxWidth().animateItem()
+                        .heightIn(min = if (LocalEnv.current.compact) touch else maxOf(touch.value, 56f).dp)
+                        .clip(CutSmall)
                         .background(if (selected) Ink else Chip)
-                        .clickable { onOpen(s.id) }
+                        .clickable(role = Role.Button) { onOpen(s.id) }
                         .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -672,25 +702,37 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
                         Modifier.clip(CutSmall).background(if (selected) Signal else Ink)
                             .padding(horizontal = 5.dp, vertical = 2.dp),
                     ) {
-                        Text(
+                        EfScrambleText(
                             String.format(Locale.US, "No.%02d", idx + 1),
                             style = NumStyle.copy(color = if (selected) OnSignal else Paper, fontSize = 10.sp),
-                            maxLines = 1,
                         )
                     }
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (s.pinned) Text("置顶", style = MetaStyle.copy(color = if (selected) Signal else Ink), modifier = Modifier.padding(end = 5.dp))
+                            if (s.pinned) {
+                                val marker = Modifier.background(if (selected) Signal else Color.Transparent, CutSmall).padding(horizontal = 4.dp, vertical = 1.dp)
+                                Text("置顶", style = MetaStyle.copy(color = if (selected) OnSignal else Ink), modifier = marker.padding(end = 5.dp))
+                            }
                             Text(s.title, style = TextStyle(fontSize = 14.sp, color = if (selected) Paper else Ink, fontWeight = FontWeight.Medium, lineHeight = 18.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Text(date + " ｜ " + s.messages.size + " 条消息", style = MetaStyle.copy(color = if (selected) Paper.copy(alpha = 0.72f) else Dim))
+                        EfScrambleText(
+                            date + " │ " + s.messages.size + " 条消息",
+                            style = MetaStyle.copy(color = if (selected) Paper.copy(alpha = 0.72f) else Dim),
+                        )
                     }
-                    if (selected) Text("当前", style = MetaStyle.copy(color = Signal))
+                    if (selected) {
+                        Text(
+                            "当前",
+                            style = MetaStyle.copy(color = OnSignal, fontWeight = FontWeight.SemiBold),
+                            modifier = Modifier.background(Signal, CutSmall).padding(horizontal = 4.dp, vertical = 1.dp),
+                        )
+                    }
                     Spacer(Modifier.width(4.dp))
                     Box(
-                        Modifier.size(if (LocalEnv.current.compact) 32.dp else 40.dp).clip(CutSmall)
-                            .clickable { menuFor = s },
+                        Modifier.size(touch).clip(CutSmall)
+                            .semantics { contentDescription = "会话操作" }
+                            .clickable(role = Role.Button) { menuFor = s },
                         contentAlignment = Alignment.Center,
                     ) { IconMore() }
                 }
@@ -738,6 +780,7 @@ internal fun PageScaffold(
     body: @Composable ColumnScope.() -> Unit,
 ) {
     val env = LocalEnv.current
+    val touch = minTouchDp()
     val inset = roundInset(env, 34f)
     val eyebrow = when (title) {
         "设置" -> "SETTINGS"; "模型与接口" -> "MODEL"; "对话选项" -> "CONVERSATION"
@@ -748,11 +791,14 @@ internal fun PageScaffold(
     }
     Column(Modifier.fillMaxSize().background(Paper)) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = if (env.compact) 40.dp else 56.dp).padding(start = 2.dp + inset, end = 4.dp + inset),
+            Modifier.fillMaxWidth().heightIn(min = maxOf(touch.value, if (env.compact) 40f else 56f).dp)
+                .padding(start = 2.dp + inset, end = 4.dp + inset),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                Modifier.size(if (env.compact) 32.dp else 48.dp).clip(CutSmall).clickable { onBack() }.testTag(Tags.BACK),
+                Modifier.size(touch).clip(CutSmall)
+                    .semantics { contentDescription = "返回" }
+                    .clickable(role = Role.Button) { onBack() }.testTag(Tags.BACK),
                 contentAlignment = Alignment.Center,
             ) { IconBack() }
             Column(Modifier.weight(1f).padding(start = if (env.compact) 2.dp else 4.dp)) {
@@ -775,18 +821,34 @@ internal fun PageScaffold(
 @Composable
 private fun HomeSection(text: String, count: Int) {
     val en = when (text) { "对话" -> "CHAT"; "扩展" -> "MORE"; "系统" -> "SYSTEM"; else -> null }
-    Column(Modifier.padding(start = 4.dp, top = 14.dp, bottom = 4.dp)) {
+    Column(Modifier.padding(start = 4.dp, top = 8.dp, bottom = 2.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 if (en != null) Text("// $en", style = EyebrowStyle.copy(fontSize = 10.sp))
                 Text(text, style = TitleStyle.copy(fontSize = 15.sp))
             }
-            Text(count.toString() + " 项", style = NumStyle.copy(color = Dim))
+            EfScrambleText(count.toString() + " 项", style = NumStyle.copy(color = Dim))
         }
         Spacer(Modifier.height(4.dp))
         Box(Modifier.fillMaxWidth().height(6.dp).efHatch(Ink.copy(alpha = 0.16f)))
     }
 }
+
+private data class HomeItem(
+    val title: String,
+    val value: String,
+    val icon: String,
+    val index: String,
+    val page: SettingsPage,
+)
+
+private data class UsageSnapshot(
+    val selected: Usage.Stats,
+    val all: Usage.Stats,
+    val contextTokens: Int,
+    val daily: Double,
+    val monthly: Double,
+)
 
 @Composable
 private fun HomeGlyph(kind: String) {
@@ -853,27 +915,29 @@ private fun HomeGlyph(kind: String) {
 @Composable
 private fun HomeRow(title: String, value: String, icon: String, index: String = "", onClick: () -> Unit) {
     val env = LocalEnv.current
+    val motion = LocalMotion.current
+    val touch = minTouchDp()
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val bg by animateColorAsState(if (pressed) Chip else Color.Transparent, tween(100, easing = SnapEasing), label = "homeRowBg")
-    val bar by animateFloatAsState(if (pressed) 1f else 0f, tween(200, easing = SnapEasing), label = "homeRowBar")
+    val bg by animateColorAsState(if (pressed) Chip else Color.Transparent, tween(if (motion.enabled) 100 else 0, easing = SnapEasing), label = "homeRowBg")
+    val bar by animateFloatAsState(if (pressed) 1f else 0f, tween(if (motion.enabled) 200 else 0, easing = SnapEasing), label = "homeRowBar")
     EfReveal(index = index.toIntOrNull() ?: 0, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = if (env.compact) 38.dp else 48.dp).testTag(Tags.row(title)).background(bg)
+            Modifier.fillMaxWidth().heightIn(min = touch).testTag(Tags.row(title)).background(bg)
                 .drawBehind { if (bar > 0f) drawRect(Signal, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * bar)) }
                 .graphicsLayer { translationX = if (pressed) 6.dp.toPx() else 0f }
-                .clickable(interactionSource = source, indication = null) { onClick() }
+                .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (index.isNotBlank()) {
-                Text(index, style = NumStyle, modifier = Modifier.width(24.dp))
+                EfScrambleText(index, style = NumStyle, modifier = Modifier.width(24.dp))
             }
             HomeGlyph(icon)
             Spacer(Modifier.width(10.dp))
             Text(title, style = BodyStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (value.isNotBlank()) Text(value, style = MetaStyle, maxLines = 1)
+            if (value.isNotBlank()) EfScrambleText(value, style = MetaStyle)
             Spacer(Modifier.width(6.dp))
             Text("›", fontSize = 16.sp, color = Dim)
         }
@@ -1004,17 +1068,31 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
             Column(Modifier.fillMaxSize().background(Paper).verticalScroll(scroll)) {
             when (curPage) {
                 SettingsPage.Home -> {
-                    HomeSection("对话", 4)
-                    HomeRow("模型", prefs.effectiveModel(), "model", "01") { onPage(SettingsPage.Model) }
-                    HomeRow("对话选项", "", "chat", "02") { onPage(SettingsPage.ChatOpt) }
-                    HomeRow("显示", listOf("标准", "小", "大", "特大")[prefs.fontScale.coerceIn(0, 3)], "display", "03") { onPage(SettingsPage.Display) }
-                    HomeRow("语音", if (prefs.readAloud) "开" else "关", "voice", "04") { onPage(SettingsPage.Voice) }
-                    HomeSection("扩展", 3)
-                    HomeRow("可用工具", if (prefs.localTools) "开" else "关", "tools", "05") { onPage(SettingsPage.Tools) }
-                    HomeRow("记忆", if (prefs.memoryPlugin) "开" else "关", "memory", "06") { onPage(SettingsPage.Memory) }
-                    HomeRow("性能", "", "perf", "07") { onPage(SettingsPage.Perf) }
-                    HomeSection("系统", 1)
-                    HomeRow("关于", BuildConfig.VERSION_NAME, "info", "08") { onPage(SettingsPage.About) }
+                    val quiet = com.dshlite.runtime.PerfMonitor.last
+                    val chatRows = listOf(
+                        HomeItem("模型", prefs.effectiveModel(), "model", "01", SettingsPage.Model),
+                        HomeItem("对话选项", when (prefs.lang) {
+                            "zh" -> "中文"
+                            "en" -> "English"
+                            else -> "跟随系统"
+                        }, "chat", "02", SettingsPage.ChatOpt),
+                        HomeItem("显示", listOf("标准", "小", "大", "特大")[prefs.fontScale.coerceIn(0, 3)], "display", "03", SettingsPage.Display),
+                        HomeItem("语音", if (prefs.readAloud) "开" else "关", "voice", "04", SettingsPage.Voice),
+                    )
+                    val moreRows = listOf(
+                        HomeItem("可用工具", if (prefs.localTools) "开" else "关", "tools", "05", SettingsPage.Tools),
+                        HomeItem("记忆", if (prefs.memoryPlugin) "开" else "关", "memory", "06", SettingsPage.Memory),
+                        HomeItem("性能", if (quiet.totalMs > 0L) "首字 " + quiet.firstTokenMs + " ms" else "无记录", "perf", "07", SettingsPage.Perf),
+                    )
+                    val systemRows = listOf(
+                        HomeItem("关于", BuildConfig.VERSION_NAME, "info", "08", SettingsPage.About),
+                    )
+                    HomeSection("对话", chatRows.size)
+                    chatRows.forEach { item -> HomeRow(item.title, item.value, item.icon, item.index) { onPage(item.page) } }
+                    HomeSection("扩展", moreRows.size)
+                    moreRows.forEach { item -> HomeRow(item.title, item.value, item.icon, item.index) { onPage(item.page) } }
+                    HomeSection("系统", systemRows.size)
+                    systemRows.forEach { item -> HomeRow(item.title, item.value, item.icon, item.index) { onPage(item.page) } }
                     Spacer(Modifier.height(10.dp))
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp),
@@ -1022,11 +1100,11 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                     ) {
                         Text("工具 ", style = MetaStyle)
                         EfScrambleNumber(ToolAccess.mountedTools(prefs).size.toLong(), style = MetaStyle.copy(color = Ink))
-                        Text(" ｜ ", style = MetaStyle)
+                        Text(" │ ", style = MetaStyle)
                         Text("会话 ", style = MetaStyle)
                         EfScrambleNumber(Store.sessions.size.toLong(), style = MetaStyle.copy(color = Ink))
                         Spacer(Modifier.weight(1f))
-                        Text("v" + BuildConfig.VERSION_NAME, style = NumStyle.copy(color = Dim))
+                    EfScrambleText("v" + BuildConfig.VERSION_NAME, style = NumStyle.copy(color = Dim))
                     }
                     Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(6.dp).efHatch(Ink.copy(alpha = 0.16f)))
                 }
@@ -1058,16 +1136,37 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                     GenerationFields(prefs)
                 }
                 SettingsPage.Display -> {
+                    val current = Store.current()
+                    val ordered = Store.ordered()
+                    val sessionNo = (ordered.indexOfFirst { it.id == current.id }.coerceAtLeast(0) + 1)
+                    val latest = current.messages.lastOrNull { it.content.isNotBlank() }
+                    val previewLine = when (prefs.density) {
+                        "compact" -> 18.sp
+                        "comfortable" -> 25.sp
+                        else -> 21.sp
+                    }
+                    val previewPad = when (prefs.density) {
+                        "compact" -> 4.dp
+                        "comfortable" -> 10.dp
+                        else -> 7.dp
+                    }
                     Column(Modifier.fillMaxWidth().clip(R).background(Card).border(1.dp, Hairline, R).padding(10.dp)) {
                         Text("// PREVIEW", style = EyebrowStyle.copy(fontSize = 9.sp))
                         Spacer(Modifier.height(3.dp))
-                        Text("示例消息：看看字号和行距是否舒服。", style = BodyStyle, lineHeight = 19.sp)
+                        Text("显示预览", style = TitleStyle.copy(fontSize = 14.sp))
+                        Spacer(Modifier.height(previewPad))
+                        Text(
+                            latest?.content?.take(120) ?: "当前会话还没有消息",
+                            style = BodyStyle.copy(lineHeight = previewLine),
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         Spacer(Modifier.height(6.dp))
                         Row(Modifier.fillMaxWidth().clip(CutSmall).background(Chip).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text("No.01", style = NumStyle.copy(color = Ink))
+                            EfScrambleText(String.format(Locale.US, "No.%02d", sessionNo), style = NumStyle.copy(color = Ink))
                             Spacer(Modifier.width(8.dp))
-                            Text("示例记录", style = SmallStyle.copy(color = Ink), modifier = Modifier.weight(1f))
-                            Text("完成", style = MetaStyle)
+                            Text(current.title.ifBlank { "当前会话" }, style = SmallStyle.copy(color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            EfScrambleText(current.messages.size.toString() + " 条", style = MetaStyle)
                         }
                     }
                     Spacer(Modifier.height(10.dp))
@@ -1084,7 +1183,7 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                     SegRow(listOf("comfortable" to "宽松", "standard" to "标准", "compact" to "紧凑"), prefs.density) { prefs.density = it }
                     Spacer(Modifier.height(8.dp))
                     ToggleRow("显示回答时间", prefs.showAssistantTime) { prefs.showAssistantTime = it }
-                    ToggleRow("精简动效", !prefs.animations) { prefs.animations = !it }
+                    ToggleRow("减少动画", !prefs.animations) { prefs.animations = !it }
                     ToggleRow("聊天时保持常亮", prefs.keepScreenOn) { prefs.keepScreenOn = it }
                     ToggleRow("自动跟随最新输出", prefs.autoFollow) { prefs.autoFollow = it }
                 }
@@ -1101,25 +1200,25 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                     MemoryPluginSection(prefs)
                 }
                 SettingsPage.Perf -> {
-                    val cur = Store.current()
-                    val st = Usage.stats(cur)
-                    Text("流式刷新间隔 " + prefs.streamIntervalMs + " ms", style = LabelStyle)
+                    EfScrambleText("流式刷新间隔 " + prefs.streamIntervalMs + " ms", style = LabelStyle)
                     LiteSlider(prefs.streamIntervalMs.toFloat(), 32f..200f) { prefs.streamIntervalMs = it.toInt() }
-                    Spacer(Modifier.height(8.dp))
                     Spacer(Modifier.height(6.dp))
-                    Text("工具循环上限 " + prefs.toolMaxSteps + " 轮", style = LabelStyle)
-                    LiteSlider(prefs.toolMaxSteps.toFloat(), 1f..10f) { prefs.toolMaxSteps = it.toInt().coerceIn(1, 10) }
-                    Spacer(Modifier.height(8.dp))
                     val perf = com.dshlite.runtime.PerfMonitor.last
                     val heapMb = (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / 1048576L
-                    val cacheMb = sctx.cacheDir.walkTopDown().filter { it.isFile }.sumOf { it.length() } / 1048576L
+                    var cacheMb by remember { mutableStateOf<Long?>(null) }
+                    val perfScope = rememberCoroutineScope()
+                    LaunchedEffect(Unit) {
+                        cacheMb = withContext(Dispatchers.IO) {
+                            sctx.cacheDir.walkTopDown().filter { it.isFile }.sumOf { it.length() } / 1048576L
+                        }
+                    }
                     Spacer(Modifier.height(4.dp))
                     Text("最近一次运行", style = LabelStyle)
                     if (perf.totalMs == 0L) {
                         Text("还没有请求数据", style = MetaStyle)
                     } else {
                         StatRow("耗时（首字 / 总）", perf.firstTokenMs.toString() + " / " + perf.totalMs + " ms")
-                        StatRow("模型 / 接口", perf.provider + " · " + perf.model)
+                        StatRow("模型 / 接口", perf.provider + " │ " + perf.model)
                         StatRow("轮次 / 工具 / 重试", perf.rounds.toString() + " / " + perf.toolCount + " / " + perf.retries)
                         StatRow("工具耗时", perf.toolMs.toString() + " ms")
                         StatRow("输入 / 输出 token", perf.inputTokens.toString() + " / " + perf.outputTokens.toString())
@@ -1128,18 +1227,23 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                     }
                     Spacer(Modifier.height(6.dp))
                     StatRow("堆内存", heapMb.toString() + " MB")
-                    StatRow("缓存目录", cacheMb.toString() + " MB")
+                    StatRow("缓存目录", cacheMb?.let { it.toString() + " MB" } ?: "计算中…")
                     MiniAction("清理缓存", Dim) {
-                        runCatching { sctx.cacheDir.listFiles()?.forEach { it.deleteRecursively() } }
-                        Toast.makeText(sctx, "缓存已清理", Toast.LENGTH_SHORT).show()
+                        perfScope.launch {
+                            withContext(Dispatchers.IO) {
+                                runCatching { sctx.cacheDir.listFiles()?.forEach { it.deleteRecursively() } }
+                            }
+                            cacheMb = 0L
+                            Toast.makeText(sctx, "缓存已清理", Toast.LENGTH_SHORT).show()
+                        }
                     }
                 }
                 SettingsPage.Voice -> {
                     ToggleRow("回答后自动朗读", prefs.readAloud) { prefs.readAloud = it }
                     Spacer(Modifier.height(10.dp))
-                    Text("语速 " + String.format(java.util.Locale.US, "%.1f", prefs.ttsRate), style = LabelStyle)
+        EfScrambleText("语速 " + String.format(java.util.Locale.US, "%.1f", prefs.ttsRate), style = LabelStyle)
                     LiteSlider(prefs.ttsRate, 0.5f..2f) { prefs.ttsRate = it }
-                    Text("音调 " + String.format(java.util.Locale.US, "%.1f", prefs.ttsPitch), style = LabelStyle)
+        EfScrambleText("音调 " + String.format(java.util.Locale.US, "%.1f", prefs.ttsPitch), style = LabelStyle)
                     LiteSlider(prefs.ttsPitch, 0.5f..2f) { prefs.ttsPitch = it }
                 }
                 SettingsPage.Usage -> {
@@ -1148,11 +1252,11 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                 SettingsPage.About -> {
                     Text("// DSH LITE", style = EyebrowStyle.copy(fontSize = 10.sp))
                     Spacer(Modifier.height(2.dp))
-                    Text("DSH LITE " + BuildConfig.VERSION_NAME, style = DisplayStyle.copy(fontSize = 26.sp))
+                    EfScrambleText("DSH LITE " + BuildConfig.VERSION_NAME, style = DisplayStyle.copy(fontSize = 26.sp))
                     Spacer(Modifier.height(12.dp))
                     Text("更新说明", style = LabelStyle)
                     Spacer(Modifier.height(4.dp))
-                    Text("4.0.0-beta.6\n· 修复 ShizukuProvider 导出标记导致的启动闪退；启动回归测试覆盖\n· Shizuku shell 同时读取 stdout/stderr 并加超时，避免大输出卡死\n\n4.0.0-beta.5\n· 增加 Agent 运行期前台保活服务与通知；任务结束/停止后自动结束\n· 补齐 StatRow 数字动画与图标按钮按压反馈\n\n4.0.0-beta.4\n· 所有 StatRow 真实数字统一落定动画；图标按钮接入黄色擦入按压反馈\n· 按 skill 清理遗留圆角；验证完成绿/失败红产品覆盖\n\n4.0.0-beta.3\n· 模型页补搜索/思考/工具真实状态字段；显示页补记录行预览\n· Shizuku API/provider/aidl/shared 接入，R8 缺失类修复\n\n4.0.0-beta.2\n· 尝试加入真实 Shizuku 授权与 shizuku_shell 工具；无授权失败，不伪造权限\n· 不使用 Shizuku 时保持原有 App shell 路径\n\n4.0.0-beta.1\n· 4.0 统一终版：日志拆分、DSH 式过程事件、错误/流式修复、真实性能监测、动画与交互收尾\n· 移除性能页上下文上限展示、WiFi SSID 工具与权限、高级调试入口；供应商按钮等宽\n· 修复长 Markdown 显示星号：长文本改用后台解析，不再原样输出\n· 欢迎页高亮条独立于文字扫出；输入框去掉无效 0 字计数\n\n3.10.0\n· 日志从聊天导出拆开：会话只导 MD+JSON，日志独立导出\n· 修流式思维链默认收起点不开；性能页改为真实请求/工具/上下文/内存指标，删除重复统计\n· 会话列表长按菜单改显式点击入口；高级调试页删掉局域网配对与云端构建\n· Markdown 缓存与选择优化；记忆显示来源时间；数字落定覆盖页头字段与费用；按压反馈加重\n\n3.9.0\n· 记忆支持手动添加/编辑；滚动手势清除选择焦点；联网搜索文案与工具能力同步修正\n· 3.8.0：DSH 式过程事件、错误修复、手表动画、下载/安装工具、导出日志合并、R8\n\n3.8.0\n· 消息过程按 DSH 方式有序保存：思考 / 运行 / 联网搜索分开，流式和导出同步\n· 修复错误双写、空助手消息、重试与截断问题；完成=绿、失败=红\n· 手表恢复完整动画：页面返回、设置通电、数字滚动、工具扫描；取消搜索强制 Flash\n· 导出合并日志；可用工具加下载/安装；性能页加入真实指标；启用 R8 缩小包体\n\n3.7.0\n· 上下文固定 1M，移除 16k/32k/64k 选项\n· 非聊天页继续补：设置行逐行亮起恢复；会话页头眉标；上下文 24 段真实使用条\n· 欢迎页高亮条擦入、三色条扫过；对话框通电裁剪；主要按钮轻触感；按压擦入更明显\n\n3.6.0\n· 导出前二次确认（抽屉/会话列表/快捷命令）；导出结果可复制路径\n· 聊天输入区重做：MESSAGE 标识、实时字数、黄色状态块、细线；统一对话框斜线纹头、标题细线和右对齐操作\n· 设置进场通电展开加跟进运行线；欢迎页三色条扫过；按压擦入增强；行黄条 4dp\n\n3.5.0\n· 会话导出：抽屉新增“导出”入口；同时生成完整 Markdown 与排障 JSON（时间、模型、思考、工具参数/结果、用量、附件名），写入 Download/DSH-Lite/exports/，可复制路径\n· 设置页进场：整页无滑动、无逐行，只做一次内容通电展开（大屏）；手表短淡入；根页面切换直接切换\n· 非聊天页补工业元素：设置页头显示真实版本字段，分组标题带条目数与斜线纹带，会话行改为 No./日期/消息数记录行；会话页头显示会话总数\n\n3.4.0\n· 手表：整机 dp/字号整体收紧，隐藏系统状态/导航栏；聊天顶栏、输入栏、设置栏、抽屉、置底按钮按手表重排\n· 抽屉去上下留白与头尾占位，内容贴满高度；设置首页逐行动画只在非手表使用\n· 换页：手表直接切换，大屏只在短距离滑动；删除整屏斜切快门和双重运动\n· 统一拉丁/数字字体为 Saira，中文回退系统字体；收紧行高；按压出现黄色擦入与行左侧色条\n· 首屏入场、忙碌扫描、数字落定保留于大屏，手表减少重动效\n\n3.3.0\n· 宣传片动效：按压黄色擦入、单层斜切快门换页、首屏入场、处理中扫描条、置底按钮进退、设置逐行亮起、用量数字落定\n· 流式期间联网搜索以工具卡实时出现；历史消息时间由系统提示提供\n· 仍修复置底/跟随、READY 区域清理、会话空白占位、工具卡点击范围\n\n3.2.2\n· 流式输出时逐字强制贴底；移除 READY 左侧等高线装饰\n\n3.2.1\n· 修复置底/自动跟随：流式输出与忙碌条高度变化时持续贴底，移除消息入场动画；置底按钮立即到底\n· 思考链/工具卡只有标题栏可展开，点内容不再误折叠；联网搜索以工具卡展示（服务端工具记录）\n· 空白新对话切走即删、发首条消息才保留；删除 READY 上方斜线图案；输入栏按钮缩小并补按压反馈\n· 系统提示告知模型联网搜索服务端工具；不要猜测历史消息时间；移除页面双重转场\n\n3.2.0\n· 侧边栏打开改为右半屏从左往右滑，去掉边缘滑动和右往左关闭；抽屉改深色编号导航，当前项黄块\n· 联网搜索改用官方 deepseek_web_search；开启搜索时实际请求使用 deepseek-flash\n· 聊天顶栏当前区黄块、空状态斜线纹/等高线、欢迎页实心+空心字标、设置记录行编号；Flash/Pro 文案去快强和点\n· 新消息、忙碌条、发送/停止按钮、输入框聚焦、按钮/记录行按压反馈、页面斜切快门、空状态入场等动效补齐\n\n3.1.0\n· 移除顶部三色条；收窄模型名点击区域；中文统一系统字体，Saira 只留给英文眉标/模型名/数字\n· 思考、工具和可用工具「详情」改为机械展开收起；消息 ⋯ 菜单改为贴在按钮旁的锚点弹出；模型选择去掉勾\n· 显示页新增主题（跟随系统/浅色/深色）、字号（小/标准/大/特大）、消息密度（宽松/标准/紧凑）\n\n3.0.0\n· 终末地风格 UI：纸/墨底、单一荧光黄、切角与直角、Saira 字体、机械动效、自动明暗\n· 聊天 / 抽屉 / 设置全部页面改版；移除旧项目入口；对话框加入退场动画\n\n2.9.1\n· 网络首包失败自动重试一次；语音滑条改为固定尺寸 thumb，按住不再变扁\n\n2.9.0\n· 单一蓝色强调、设置页图标分组、显示页预览；补上若干选中 / 弹窗 / 折叠动画", style = MetaStyle, lineHeight = 15.sp)
+                    Text("4.0.0-beta.7\n· 触控热区统一到物理 48dp（手表整体缩放后仍达标）；主要数字接入落定动画\n· 设置冲突/口径修正：只读自动允许、思考强度持久化、显示页真实会话预览、首页真实计数、模型页编辑中状态\n· 长会话：Markdown 解析移出主线程、缓存改文本键并限内存、流式节流、缩略图缓存；后台完成/失败与等待确认通知\n· 修复双击返回、自动跟随开关、删除会话释放运行层、登录 token 加密保存；移除工作区/旧调试死代码\n· 本轮为开发版，未跑全量自动测试，先按 beta.7 体验验证\n\n4.0.0-beta.6\n· 修复 ShizukuProvider 导出标记导致的启动闪退；启动回归测试覆盖\n· Shizuku shell 同时读取 stdout/stderr 并加超时，避免大输出卡死\n\n4.0.0-beta.5\n· 增加 Agent 运行期前台保活服务与通知；任务结束/停止后自动结束\n· 补齐 StatRow 数字动画与图标按钮按压反馈\n\n4.0.0-beta.4\n· 所有 StatRow 真实数字统一落定动画；图标按钮接入黄色擦入按压反馈\n· 按 skill 清理遗留圆角；验证完成绿/失败红产品覆盖\n\n4.0.0-beta.3\n· 模型页补搜索/思考/工具真实状态字段；显示页补记录行预览\n· Shizuku API/provider/aidl/shared 接入，R8 缺失类修复\n\n4.0.0-beta.2\n· 尝试加入真实 Shizuku 授权与 shizuku_shell 工具；无授权失败，不伪造权限\n· 不使用 Shizuku 时保持原有 App shell 路径\n\n4.0.0-beta.1\n· 4.0 统一终版：日志拆分、DSH 式过程事件、错误/流式修复、真实性能监测、动画与交互收尾\n· 移除性能页上下文上限展示、WiFi SSID 工具与权限、高级调试入口；供应商按钮等宽\n· 修复长 Markdown 显示星号：长文本改用后台解析，不再原样输出\n· 欢迎页高亮条独立于文字扫出；输入框去掉无效 0 字计数\n\n3.10.0\n· 日志从聊天导出拆开：会话只导 MD+JSON，日志独立导出\n· 修流式思维链默认收起点不开；性能页改为真实请求/工具/上下文/内存指标，删除重复统计\n· 会话列表长按菜单改显式点击入口；高级调试页删掉局域网配对与云端构建\n· Markdown 缓存与选择优化；记忆显示来源时间；数字落定覆盖页头字段与费用；按压反馈加重\n\n3.9.0\n· 记忆支持手动添加/编辑；滚动手势清除选择焦点；联网搜索文案与工具能力同步修正\n· 3.8.0：DSH 式过程事件、错误修复、手表动画、下载/安装工具、导出日志合并、R8\n\n3.8.0\n· 消息过程按 DSH 方式有序保存：思考 / 运行 / 联网搜索分开，流式和导出同步\n· 修复错误双写、空助手消息、重试与截断问题；完成=绿、失败=红\n· 手表恢复完整动画：页面返回、设置通电、数字滚动、工具扫描；取消搜索强制 Flash\n· 导出合并日志；可用工具加下载/安装；性能页加入真实指标；启用 R8 缩小包体\n\n3.7.0\n· 上下文固定 1M，移除 16k/32k/64k 选项\n· 非聊天页继续补：设置行逐行亮起恢复；会话页头眉标；上下文 24 段真实使用条\n· 欢迎页高亮条擦入、三色条扫过；对话框通电裁剪；主要按钮轻触感；按压擦入更明显\n\n3.6.0\n· 导出前二次确认（抽屉/会话列表/快捷命令）；导出结果可复制路径\n· 聊天输入区重做：MESSAGE 标识、实时字数、黄色状态块、细线；统一对话框斜线纹头、标题细线和右对齐操作\n· 设置进场通电展开加跟进运行线；欢迎页三色条扫过；按压擦入增强；行黄条 4dp\n\n3.5.0\n· 会话导出：抽屉新增“导出”入口；同时生成完整 Markdown 与排障 JSON（时间、模型、思考、工具参数/结果、用量、附件名），写入 Download/DSH-Lite/exports/，可复制路径\n· 设置页进场：整页无滑动、无逐行，只做一次内容通电展开（大屏）；手表短淡入；根页面切换直接切换\n· 非聊天页补工业元素：设置页头显示真实版本字段，分组标题带条目数与斜线纹带，会话行改为 No./日期/消息数记录行；会话页头显示会话总数\n\n3.4.0\n· 手表：整机 dp/字号整体收紧，隐藏系统状态/导航栏；聊天顶栏、输入栏、设置栏、抽屉、置底按钮按手表重排\n· 抽屉去上下留白与头尾占位，内容贴满高度；设置首页逐行动画只在非手表使用\n· 换页：手表直接切换，大屏只在短距离滑动；删除整屏斜切快门和双重运动\n· 统一拉丁/数字字体为 Saira，中文回退系统字体；收紧行高；按压出现黄色擦入与行左侧色条\n· 首屏入场、忙碌扫描、数字落定保留于大屏，手表减少重动效\n\n3.3.0\n· 宣传片动效：按压黄色擦入、单层斜切快门换页、首屏入场、处理中扫描条、置底按钮进退、设置逐行亮起、用量数字落定\n· 流式期间联网搜索以工具卡实时出现；历史消息时间由系统提示提供\n· 仍修复置底/跟随、READY 区域清理、会话空白占位、工具卡点击范围\n\n3.2.2\n· 流式输出时逐字强制贴底；移除 READY 左侧等高线装饰\n\n3.2.1\n· 修复置底/自动跟随：流式输出与忙碌条高度变化时持续贴底，移除消息入场动画；置底按钮立即到底\n· 思考链/工具卡只有标题栏可展开，点内容不再误折叠；联网搜索以工具卡展示（服务端工具记录）\n· 空白新对话切走即删、发首条消息才保留；删除 READY 上方斜线图案；输入栏按钮缩小并补按压反馈\n· 系统提示告知模型联网搜索服务端工具；不要猜测历史消息时间；移除页面双重转场\n\n3.2.0\n· 侧边栏打开改为右半屏从左往右滑，去掉边缘滑动和右往左关闭；抽屉改深色编号导航，当前项黄块\n· 联网搜索改用官方 deepseek_web_search；开启搜索时实际请求使用 deepseek-flash\n· 聊天顶栏当前区黄块、空状态斜线纹/等高线、欢迎页实心+空心字标、设置记录行编号；Flash/Pro 文案去快强和点\n· 新消息、忙碌条、发送/停止按钮、输入框聚焦、按钮/记录行按压反馈、页面斜切快门、空状态入场等动效补齐\n\n3.1.0\n· 移除顶部三色条；收窄模型名点击区域；中文统一系统字体，Saira 只留给英文眉标/模型名/数字\n· 思考、工具和可用工具「详情」改为机械展开收起；消息 ⋯ 菜单改为贴在按钮旁的锚点弹出；模型选择去掉勾\n· 显示页新增主题（跟随系统/浅色/深色）、字号（小/标准/大/特大）、消息密度（宽松/标准/紧凑）\n\n3.0.0\n· 终末地风格 UI：纸/墨底、单一荧光黄、切角与直角、Saira 字体、机械动效、自动明暗\n· 聊天 / 抽屉 / 设置全部页面改版；移除旧项目入口；对话框加入退场动画\n\n2.9.1\n· 网络首包失败自动重试一次；语音滑条改为固定尺寸 thumb，按住不再变扁\n\n2.9.0\n· 单一蓝色强调、设置页图标分组、显示页预览；补上若干选中 / 弹窗 / 折叠动画", style = MetaStyle, lineHeight = 15.sp)
                     Spacer(Modifier.height(10.dp))
                     Text("界面字体 Saira 由 SIL Open Font License 1.1 授权，许可证已包含在应用内。", style = SmallStyle)
                     Spacer(Modifier.height(8.dp))
@@ -1169,6 +1273,7 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
 @Composable
 internal fun MemoryPluginSection(prefs: Prefs) {
     val ctx = LocalContext.current
+    val touch = minTouchDp()
     var rev by remember { mutableIntStateOf(0) }
     var draft by remember { mutableStateOf("") }
     var editing by remember { mutableIntStateOf(-1) }
@@ -1213,12 +1318,21 @@ internal fun MemoryPluginSection(prefs: Prefs) {
                 } else {
                     Column(Modifier.weight(1f)) {
                         Text(factText, fontSize = 12.sp, color = Ink, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        if (fact.at > 0L) Text(java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(fact.at)), style = MetaStyle)
+                        val whenText = if (fact.at > 0L) {
+                            java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(fact.at))
+                        } else "—"
+                        EfScrambleText(MemoryPlugin.sourceLabel(fact.source) + " │ " + whenText, style = MetaStyle)
                     }
-                    Text("编辑", fontSize = 11.sp, color = Ink,
-                        modifier = Modifier.clickable { editing = fact.index; editText = fact.text }.padding(6.dp))
-                    Text("删除", fontSize = 11.sp, color = DangerColor,
-                        modifier = Modifier.clickable { MemoryPlugin.remove(ctx, fact.index); rev++ }.padding(6.dp))
+                    Box(
+                        Modifier.size(touch).clickable(role = Role.Button) { editing = fact.index; editText = fact.text },
+                        contentAlignment = Alignment.Center,
+                    ) { Text("编辑", fontSize = 11.sp, color = Ink) }
+                    Box(
+                        Modifier.size(touch).clickable(role = Role.Button) {
+                            MemoryPlugin.remove(ctx, fact.index); rev++
+                        },
+                        contentAlignment = Alignment.Center,
+                    ) { Text("删除", fontSize = 11.sp, color = DangerColor) }
                 }
             }
         }
@@ -1233,6 +1347,29 @@ internal fun UsageSection(prefs: Prefs) {
     Store.revision
     var selectedId by remember { mutableStateOf(Store.currentId) }
     val selected = Store.sessions.firstOrNull { it.id == selectedId } ?: Store.current()
+    val selectedCopy = remember(selected.id, Store.revision) { selected.messages.toList() }
+    val allGroups = remember(Store.revision) { Store.sessions.map { it.messages.toList() } }
+    var usageSnapshot by remember { mutableStateOf<UsageSnapshot?>(null) }
+    LaunchedEffect(selected.id, Store.revision) {
+        var cal = java.util.Calendar.getInstance()
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 0); cal.set(java.util.Calendar.MINUTE, 0)
+        cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0)
+        val dayStart = cal.timeInMillis
+        cal = java.util.Calendar.getInstance()
+        cal.set(java.util.Calendar.DAY_OF_MONTH, 1)
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 0); cal.set(java.util.Calendar.MINUTE, 0)
+        cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0)
+        val monthStart = cal.timeInMillis
+        usageSnapshot = withContext(Dispatchers.Default) {
+            UsageSnapshot(
+                selected = Usage.statsMessages(listOf(selectedCopy)),
+                all = Usage.statsMessages(allGroups),
+                contextTokens = com.dshlite.runtime.ContextManager.estimateTokens(selectedCopy),
+                daily = Usage.costSinceMessages(allGroups, dayStart),
+                monthly = Usage.costSinceMessages(allGroups, monthStart),
+            )
+        }
+    }
     var picker by remember { mutableStateOf(false) }
     if (picker) {
         AppDialog(onDismiss = { picker = false }, title = "选择会话", text = "") { close, _ ->
@@ -1251,10 +1388,12 @@ internal fun UsageSection(prefs: Prefs) {
     }
     SettingRow("当前会话", selected.title) { picker = true }
     Spacer(Modifier.height(6.dp))
-    val st = Usage.stats(selected)
-    val contextTokens = com.dshlite.runtime.ContextManager.estimateTokens(selected.messages)
-    val contextRatio = (contextTokens.toFloat() / prefs.contextLimit.coerceAtLeast(1)).coerceIn(0f, 1f)
-    val contextBlocks = if (contextTokens > 0) maxOf(1, kotlin.math.round(contextRatio * 24f).toInt()) else 0
+    val snap = usageSnapshot
+    if (snap == null) {
+        Text("统计中…", style = MetaStyle)
+        return
+    }
+    val st = snap.selected
     Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(if (st.hasRealUsage) "真实用量" else "估算用量", style = LabelStyle)
@@ -1268,40 +1407,19 @@ internal fun UsageSection(prefs: Prefs) {
             EfScrambleText(String.format(Locale.US, "¥%.4f", st.estCostYuan), style = DisplayStyle.copy(fontSize = 22.sp))
         }
     }
-    Text("上下文使用", style = LabelStyle, modifier = Modifier.padding(horizontal = 4.dp))
-    Spacer(Modifier.height(4.dp))
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        repeat(24) { i ->
-            Box(Modifier.weight(1f).height(8.dp).background(if (i < contextBlocks) Signal else Chip))
-        }
-    }
-    Text(
-        com.dshlite.runtime.ContextManager.estimateTokens(selected.messages).toString() + " / " + prefs.contextLimit,
-        style = MetaStyle,
-        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
-    )
     StatRow("数据来源", if (st.hasRealUsage) "接口真实用量" else "本地估算")
     if (st.hasRealUsage) StatRow("输入 / 输出", st.inputTokens.toString() + " / " + st.outputTokens.toString())
     StatRow("token", st.estTokens.toString())
     StatRow("费用", String.format(Locale.US, "¥%.4f", st.estCostYuan))
-    StatRow("上下文", com.dshlite.runtime.ContextManager.estimateTokens(selected.messages).toString() + " / " + prefs.contextLimit)
+    StatRow("上下文估算", snap.contextTokens.toString())
     Spacer(Modifier.height(8.dp))
     Text("全部会话合计", style = LabelStyle)
-    val all = Usage.stats(Store.sessions)
+    val all = snap.all
     StatRow("会话 / 消息", all.sessions.toString() + " / " + all.messages.toString())
     StatRow(if (all.hasRealUsage) "token" else "估算 token", all.estTokens.toString())
     StatRow("费用", String.format(Locale.US, "¥%.4f", all.estCostYuan))
-    val cal = java.util.Calendar.getInstance()
-    cal.set(java.util.Calendar.HOUR_OF_DAY, 0); cal.set(java.util.Calendar.MINUTE, 0)
-    cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0)
-    val dayStart = cal.timeInMillis
-    cal.set(java.util.Calendar.DAY_OF_MONTH, 1)
-    val monthStart = cal.timeInMillis
-    val daily = Usage.costSince(Store.sessions, dayStart)
-    val monthly = Usage.costSince(Store.sessions, monthStart)
+    val daily = snap.daily
+    val monthly = snap.monthly
     StatRow("今日费用", String.format(Locale.US, "¥%.4f", daily))
     StatRow("本月费用", String.format(Locale.US, "¥%.4f", monthly))
     Spacer(Modifier.height(6.dp))
@@ -1318,31 +1436,41 @@ internal fun UsageSection(prefs: Prefs) {
         prefs.monthlyBudgetYuan = it.toFloat()
     }
     if (prefs.dailyBudgetYuan > 0f && daily > prefs.dailyBudgetYuan) {
-        Text("今日已超过预算", style = SmallStyle.copy(color = DangerColor))
+        Text(
+            "今日已超过预算",
+            style = SmallStyle.copy(color = OnSignal, fontWeight = FontWeight.SemiBold),
+            modifier = Modifier.fillMaxWidth().background(Signal, CutSmall).padding(horizontal = 10.dp, vertical = 6.dp),
+        )
     }
     if (prefs.monthlyBudgetYuan > 0f && monthly > prefs.monthlyBudgetYuan) {
-        Text("本月已超过预算", style = SmallStyle.copy(color = DangerColor))
+        Text(
+            "本月已超过预算",
+            style = SmallStyle.copy(color = OnSignal, fontWeight = FontWeight.SemiBold),
+            modifier = Modifier.fillMaxWidth().background(Signal, CutSmall).padding(horizontal = 10.dp, vertical = 6.dp),
+        )
     }
 }
 
 @Composable
 internal fun SettingRow(title: String, value: String, onClick: () -> Unit) {
     val env = LocalEnv.current
+    val motion = LocalMotion.current
+    val touch = minTouchDp()
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
-    val bg by animateColorAsState(if (pressed) Chip else Color.Transparent, tween(100, easing = SnapEasing), label = "settingRowBg")
-    val bar by animateFloatAsState(if (pressed) 1f else 0f, tween(200, easing = SnapEasing), label = "settingRowBar")
+    val bg by animateColorAsState(if (pressed) Chip else Color.Transparent, tween(if (motion.enabled) 100 else 0, easing = SnapEasing), label = "settingRowBg")
+    val bar by animateFloatAsState(if (pressed) 1f else 0f, tween(if (motion.enabled) 200 else 0, easing = SnapEasing), label = "settingRowBar")
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = if (env.compact) 38.dp else 48.dp).testTag(Tags.row(title)).background(bg)
+            Modifier.fillMaxWidth().heightIn(min = touch).testTag(Tags.row(title)).background(bg)
                 .drawBehind { if (bar > 0f) drawRect(Signal, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * bar)) }
                 .graphicsLayer { translationX = if (pressed) 6.dp.toPx() else 0f }
-                .clickable(interactionSource = source, indication = null) { onClick() }.padding(horizontal = 4.dp),
+                .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }.padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(title, style = BodyStyle.copy(lineHeight = if (env.compact) 18.sp else 27.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (value.isNotBlank()) {
-                Text(value, style = MetaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(end = 6.dp))
+                EfScrambleText(value, style = MetaStyle, modifier = Modifier.padding(end = 6.dp))
             }
             Text("›", fontSize = 15.sp, color = Dim)
         }
@@ -1361,13 +1489,22 @@ internal fun SectionHeader(text: String) {
 @Composable
 private fun LiteSlider(value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
     var widthPx by remember { mutableStateOf(1f) }
+    val touch = minTouchDp()
     fun update(x: Float) {
         val f = (x / widthPx.coerceAtLeast(1f)).coerceIn(0f, 1f)
         onChange(range.start + f * (range.endInclusive - range.start))
     }
     Box(
-        Modifier.fillMaxWidth().height(48.dp)
+        Modifier.fillMaxWidth().height(touch)
             .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
+            .semantics {
+                progressBarRangeInfo = ProgressBarRangeInfo(value, range)
+                contentDescription = "滑块"
+                setProgress { target ->
+                    onChange(target.coerceIn(range.start, range.endInclusive))
+                    true
+                }
+            }
             .pointerInput(range) { detectTapGestures { update(it.x) } }
             .pointerInput(range) { detectHorizontalDragGestures { change, _ -> change.consume(); update(change.position.x) } },
         contentAlignment = Alignment.CenterStart,
@@ -1387,18 +1524,28 @@ private fun LiteSlider(value: Float, range: ClosedFloatingPointRange<Float>, onC
 @Composable
 internal fun SegRow(options: List<Pair<String, String>>, selected: String, onPick: (String) -> Unit) {
     val env = LocalEnv.current
+    val touch = minTouchDp()
     @Composable
     fun chip(id: String, label: String, modifier: Modifier) {
         val sel = id == selected
-        val bg by animateColorAsState(if (sel) Ink else Chip, tween(280, easing = MechEasing), label = "segBg")
-        val fg by animateColorAsState(if (sel) Paper else Ink, tween(280, easing = MechEasing), label = "segFg")
+        val animate = LocalMotion.current.enabled
+        val bg by animateColorAsState(if (sel) Ink else Chip, tween(if (animate) 280 else 0, easing = MechEasing), label = "segBg")
+        val fg by animateColorAsState(if (sel) Paper else Ink, tween(if (animate) 280 else 0, easing = MechEasing), label = "segFg")
         Box(
-            modifier.heightIn(min = 48.dp).clip(CutSmall).background(bg)
-                .clickable { onPick(id) },
+            modifier.heightIn(min = touch).clip(CutSmall).background(bg)
+                .semantics { this.selected = sel }
+                .clickable(role = Role.Tab) { onPick(id) },
             contentAlignment = Alignment.Center,
         ) {
-            Text(label, style = TextStyle(fontSize = if (env.compact) 12.sp else 13.sp, color = fg, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal),
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(horizontal = 8.dp))
+            EfScrambleText(
+                label,
+                style = TextStyle(
+                    fontSize = if (env.compact) 12.sp else 13.sp,
+                    color = fg,
+                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
+                ),
+                modifier = Modifier.padding(horizontal = 8.dp),
+            )
         }
     }
     if (options.size > 3) {
@@ -1420,12 +1567,13 @@ internal fun SegRow(options: List<Pair<String, String>>, selected: String, onPic
 @Composable
 internal fun ToggleRow(title: String, value: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     val env = LocalEnv.current
+    val touch = minTouchDp()
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp),
+        Modifier.fillMaxWidth().heightIn(min = touch).padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, style = BodyStyle.copy(fontSize = if (env.compact) 14.sp else 16.sp, color = if (enabled) Ink else Dim), modifier = Modifier.weight(1f))
-        EfSwitch(checked = value, onCheckedChange = onChange, enabled = enabled)
+        EfSwitch(checked = value, onCheckedChange = onChange, enabled = enabled, contentDescription = title)
     }
 }
 
@@ -1442,19 +1590,31 @@ internal fun StatRow(label: String, value: String) {
 internal fun ToolGroupRow(prefs: Prefs, id: String, title: String, enabled: Boolean, onToggle: (Boolean) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     val motion = LocalMotion.current
+    val touch = minTouchDp()
     val tools = com.dshlite.net.LocalTools.GROUP_OF.filterValues { it == id }.keys.toList()
     val risky = id in setOf("write", "device", "exec", "watch")
     Column(Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(R).background(Card, R).border(1.dp, Hairline, R)) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 38.dp)
+            Modifier.fillMaxWidth().heightIn(min = touch)
                 .padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(title + " · " + tools.size + "个" + if (risky) " · 高风险" else "",
-                fontSize = 13.sp, color = if (enabled) (if (risky) WarnColor else Ink) else Dim,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                EfScrambleText(
+                    title + " │ " + tools.size + " 个",
+                    style = TextStyle(fontSize = 13.sp, color = if (enabled) Ink else Dim),
+                    modifier = Modifier.weight(1f),
+                )
+                if (risky) {
+                    Text(
+                        "高风险",
+                        style = MetaStyle.copy(color = OnSignal, fontWeight = FontWeight.SemiBold),
+                        modifier = Modifier.background(Signal, CutSmall).padding(horizontal = 4.dp, vertical = 1.dp),
+                    )
+                }
+            }
             MiniAction(if (expanded) "收起" else "详情", Dim, small = true) { expanded = !expanded }
-            EfSwitch(checked = prefs.groupOn(id), onCheckedChange = onToggle, enabled = enabled)
+            EfSwitch(checked = prefs.groupOn(id), onCheckedChange = onToggle, enabled = enabled, contentDescription = title)
         }
         AnimatedVisibility(
             visible = expanded,
@@ -1480,6 +1640,8 @@ internal fun ToolGroupRow(prefs: Prefs, id: String, title: String, enabled: Bool
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                     Box(
                         Modifier.clip(R).background(CardHi)
+                            .heightIn(min = touch)
+                            .semantics { contentDescription = tool + " 策略" }
                             .clickable {
                                 val next = when (policy) {
                                     "allow" -> "ask"
@@ -1568,7 +1730,7 @@ internal fun ToolSection(prefs: Prefs, onAdvanced: () -> Unit) {
     val mounted = ToolAccess.mountedTools(prefs)
     val shownGroups = ToolAccess.effectiveGroups(prefs)
     val groupNames = com.dshlite.net.LocalTools.GROUP_LABELS.filterKeys { it in shownGroups }.values.joinToString("、")
-    Text(
+    EfScrambleText(
         if (mounted.isEmpty()) "会发给模型：无"
         else "会发给模型：${mounted.size} 个工具" + if (groupNames.isNotBlank()) "（" + groupNames + "）" else "",
         style = MetaStyle, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -1577,7 +1739,6 @@ internal fun ToolSection(prefs: Prefs, onAdvanced: () -> Unit) {
     SectionHeader("工具分组")
     val writePerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     com.dshlite.net.LocalTools.GROUP_LABELS.forEach { (id, label) ->
-        if (id == "project") return@forEach
         val usable = prefs.localTools && (id !in setOf("device", "exec") || prefs.androidOps)
         ToolGroupRow(prefs, id, label, usable) { on ->
             if (on && id == "write" && Build.VERSION.SDK_INT < 29 &&
@@ -1590,20 +1751,19 @@ internal fun ToolSection(prefs: Prefs, onAdvanced: () -> Unit) {
         }
     }
 
-    Text("项目工作区工具只在项目会话里自动发送，普通聊天不会带上。", style = MetaStyle, maxLines = 2)
     SectionHeader("调用策略")
     SegRow(
-        listOf("ask" to "逐次确认", "auto" to "全自动", "deny" to "全部禁止"),
+        listOf("ask" to "逐次确认", "auto" to "自动允许只读", "deny" to "全部禁止"),
         prefs.toolPolicyGlobal,
     ) { prefs.toolPolicyGlobal = it; Logx.log("tools", "policy=" + it) }
     if (prefs.toolPolicyGlobal == "auto") {
-        Text("全自动会跳过确认：写文件、屏幕操控、shell 会直接执行。", style = SmallStyle.copy(color = WarnColor),
+        Text("只读工具自动允许；写文件、屏幕操控和命令仍会逐次确认。", style = SmallStyle.copy(color = WarnColor),
             modifier = Modifier.padding(top = 4.dp))
     }
     Spacer(Modifier.height(4.dp))
-    Text("最多调用轮数", style = LabelStyle)
+    EfScrambleText("最多调用轮数 " + prefs.toolMaxSteps + " 轮", style = LabelStyle)
     Spacer(Modifier.height(4.dp))
-    SegRow(listOf("3" to "3", "5" to "5", "10" to "10"), prefs.toolMaxSteps.toString()) { prefs.toolMaxSteps = it.toInt() }
+    LiteSlider(prefs.toolMaxSteps.toFloat(), 1f..10f) { prefs.toolMaxSteps = it.toInt().coerceIn(1, 10) }
     Spacer(Modifier.height(6.dp))
     Spacer(Modifier.height(10.dp))
 }
@@ -1621,14 +1781,9 @@ private fun AdvancedGroup(title: String, content: @Composable androidx.compose.f
 @Composable
 internal fun AdvancedToolsSection(prefs: Prefs) {
     val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val touch = minTouchDp()
     var preview by remember { mutableStateOf<String?>(null) }
     var cmdOut by remember { mutableStateOf("") }
-    var pairStatus by remember { mutableStateOf(if (Pairing.running) "配对进行中" else "未启动") }
-    var buildStatus by remember { mutableStateOf("未触发") }
-    var owner by remember { mutableStateOf("") }
-    var repo by remember { mutableStateOf("") }
-    var token by remember { mutableStateOf("") }
     val files = remember(Store.revision) { ToolKit.listFiles(ctx, 5) }
 
     preview?.let { path ->
@@ -1639,10 +1794,6 @@ internal fun AdvancedToolsSection(prefs: Prefs) {
             MiniAction("关闭", Blue) { cancel() }
         }
     }
-
-
-    var cloudOpen by remember { mutableStateOf(false) }
-
     AdvancedGroup("本地文件 · 只读") {
         if (files.isEmpty()) {
             Text("Download/DSH-Lite 里还没有文件", style = MetaStyle)
@@ -1650,11 +1801,11 @@ internal fun AdvancedToolsSection(prefs: Prefs) {
         files.forEachIndexed { i, f ->
             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 36.dp).clickable { preview = f.path },
+                Modifier.fillMaxWidth().heightIn(min = touch).clickable(role = Role.Button) { preview = f.path },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(f.name, fontSize = 12.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text((f.size / 1024).toString() + " KB", style = MetaStyle)
+                EfScrambleText((f.size / 1024).toString() + " KB", style = MetaStyle)
             }
         }
     }
@@ -1715,7 +1866,7 @@ internal fun BoxScope.ModelSheet(prefs: Prefs, onClose: () -> Unit, onManage: ()
             }
         }
         Spacer(Modifier.height(if (compact) 10.dp else 18.dp))
-        Text("思考深度", fontSize = 12.sp, color = Dim)
+        Text("思考强度", fontSize = 12.sp, color = Dim)
         Spacer(Modifier.height(8.dp))
         SegRow(listOf("0" to "不思考", "1" to "低", "2" to "高", "3" to "最高"), prefs.thinkLevel.coerceIn(0, 3).toString()) { prefs.thinkLevel = it.toInt() }
         Spacer(Modifier.height(10.dp))
@@ -1725,32 +1876,18 @@ internal fun BoxScope.ModelSheet(prefs: Prefs, onClose: () -> Unit, onManage: ()
 
 @Composable
 internal fun ModelRow(name: String, hint: String, selected: Boolean, onClick: () -> Unit) {
+    val touch = minTouchDp()
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(Tags.modelRow(name)).clip(CutSmall)
+        Modifier.fillMaxWidth().heightIn(min = touch).testTag(Tags.modelRow(name)).clip(CutSmall)
             .background(if (selected) Ink else Chip)
-            .clickable { onClick() }
+            .semantics { this.selected = selected }
+            .clickable(role = Role.Tab) { onClick() }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(name, style = TextStyle(fontFamily = saira(600, 112f), fontSize = 13.sp, color = if (selected) Paper else Ink), maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Text(hint, style = MetaStyle.copy(color = if (selected) Paper else Dim))
-    }
-}
-
-@Composable
-internal fun ModelCard(title: String, sub: String, selected: Boolean, modifier: Modifier, compact: Boolean = false, onClick: () -> Unit) {
-    Column(
-        modifier
-            .background(if (selected) Chip else Card, R).border(1.dp, if (selected) Ink else Hairline, R)
-            .padding(1.dp)
-            .background(if (selected) Chip else Card, R)
-            .pointerInput(title) { detectTapGestures { onClick() } }
-            .padding(horizontal = if (compact) 10.dp else 14.dp, vertical = if (compact) 10.dp else 14.dp),
-    ) {
-        Text(title, fontSize = if (compact) 12.sp else 14.sp, color = Ink, fontWeight = FontWeight.Medium, maxLines = 2)
-        Spacer(Modifier.height(4.dp))
-        Text(sub, fontSize = 10.sp, color = Dim)
     }
 }
 
@@ -1771,7 +1908,7 @@ internal fun AccountPage(prefs: Prefs) {
     }
 
     Column(Modifier.fillMaxWidth()) {
-        Row(Modifier.fillMaxWidth().clip(CutSmall).background(Card).border(1.dp, Hairline, CutSmall).padding(16.dp),
+        Row(Modifier.fillMaxWidth().clip(R).background(Card).border(1.dp, Hairline, R).padding(16.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(52.dp).clip(CutSmall).background(if (token.isNotBlank()) Signal else CardHi), contentAlignment = Alignment.Center) {
                 val av = AccountCache.avatar
@@ -1798,15 +1935,17 @@ internal fun AccountPage(prefs: Prefs) {
         }
         if (token.isNotBlank()) {
             Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth().clip(CutSmall).background(Card).border(1.dp, Hairline, CutSmall).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().clip(R).background(Card).border(1.dp, Hairline, R).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("// BALANCE", style = EyebrowStyle.copy(fontSize = 9.sp))
                     Spacer(Modifier.height(4.dp))
-                    Text(
+                    Text("账号余额", style = LabelStyle)
+                    Spacer(Modifier.height(2.dp))
+                    EfScrambleText(
                         AccountCache.balance?.let {
                             it + if (AccountCache.currency == "CNY") " 元" else " " + AccountCache.currency
                         } ?: if (AccountCache.loading) "获取中…" else "—",
-                        fontSize = 20.sp, color = Ink, fontWeight = FontWeight.SemiBold,
+                        style = TextStyle(fontSize = 20.sp, color = Ink, fontWeight = FontWeight.SemiBold),
                     )
                 }
                 val scope = rememberCoroutineScope()
@@ -1832,11 +1971,13 @@ internal fun AccountPage(prefs: Prefs) {
 @Composable
 internal fun AccountCard(prefs: Prefs, onClick: () -> Unit) {
     val token = prefs.dsToken
+    val touch = minTouchDp()
     LaunchedEffect(token) { if (token.isNotBlank()) AccountCache.ensure(token) }
     Row(
-        Modifier.fillMaxWidth()
+        Modifier.fillMaxWidth().heightIn(min = touch)
             .background(CommandBarRaised, CutSmall).border(1.dp, CommandBarText.copy(alpha = 0.18f), CutSmall)
-            .pointerInput(token) { detectTapGestures { onClick() } }
+            .semantics { contentDescription = "DeepSeek 账号" }
+            .clickable(role = Role.Button) { onClick() }
             .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1862,29 +2003,11 @@ internal fun AccountCard(prefs: Prefs, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(AccountCache.name ?: if (token.isNotBlank()) "DeepSeek 用户" else "未登录", fontSize = 13.sp, color = CommandBarText)
             Spacer(Modifier.height(3.dp))
-            Text(
+            EfScrambleText(
                 if (token.isNotBlank()) "余额：" + (AccountCache.balance?.let { it + if (AccountCache.currency == "CNY") " 元" else " " + AccountCache.currency } ?: "获取中…")
                 else "点这里登录 DeepSeek",
-                fontSize = 10.sp, color = CommandBarText.copy(alpha = 0.58f),
+                style = TextStyle(fontSize = 10.sp, color = CommandBarText.copy(alpha = 0.58f)),
             )
         }
-    }
-}
-
-@Composable
-internal fun AccountCardPlaceholder() {
-    Row(Modifier.fillMaxWidth().clip(CutSmall).background(Card).border(1.dp, Hairline, CutSmall).padding(horizontal = 14.dp, vertical = 14.dp)) {
-        Box(Modifier.size(38.dp).clip(CutSmall).background(CardHi))
-        Spacer(Modifier.size(10.dp))
-        Text("DeepSeek 账号", style = SmallStyle)
-    }
-}
-
-@Composable
-internal fun ToolRow(name: String, state: String, dim: Boolean = false) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(R).background(Card).padding(horizontal = 16.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Text(name, fontSize = 13.sp, color = if (dim) Dim else Ink, modifier = Modifier.weight(1f))
-        Text(state, fontSize = 10.sp, color = if (dim) Dim else Blue)
     }
 }

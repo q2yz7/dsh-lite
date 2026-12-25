@@ -39,11 +39,17 @@ class Prefs(ctx: Context) {
 
     var thinkLevel: Int
         get() { read(); return sp.getInt("thinkLevel", 0) }
-        set(v) { sp.edit().putInt("thinkLevel", v).apply(); bump() }
+        set(v) {
+            val next = v.coerceIn(0, 3)
+            val edit = sp.edit().putInt("thinkLevel", next)
+            if (next > 0) edit.putInt("thinkLevelResume", next)
+            edit.apply()
+            bump()
+        }
 
-    var think: Boolean
-        get() { read(); return sp.getBoolean("think", false) }
-        set(v) { sp.edit().putBoolean("think", v).apply(); bump() }
+    /** 关闭“思考”后再次打开时恢复的强度；默认“高”。 */
+    val thinkLevelResume: Int
+        get() { read(); return sp.getInt("thinkLevelResume", 2).coerceIn(1, 3) }
 
     var webSearch: Boolean
         get() { read(); return sp.getBoolean("web", false) }
@@ -250,3 +256,5 @@ class Prefs(ctx: Context) {
     val ready: Boolean
         get() { read(); return apiKey.isNotBlank() && baseUrl.isNotBlank() && model.isNotBlank() }
 }
+
+fun thinkLevelLabel(level: Int): String = listOf("不思考", "低", "高", "最高")[level.coerceIn(0, 3)]

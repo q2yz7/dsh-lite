@@ -151,7 +151,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -202,6 +204,7 @@ import com.dshlite.ui.LabelStyle
 import com.dshlite.ui.TitleStyle
 import com.dshlite.ui.LiteMotion
 import com.dshlite.ui.LocalMotion
+import com.dshlite.ui.minTouchDp
 import com.dshlite.runtime.ApprovalDecision
 import com.dshlite.runtime.ChatRuntimeManager
 import com.dshlite.runtime.ToolCallRecord
@@ -363,14 +366,35 @@ internal fun AppDialog(
 internal fun MiniAction(label: String, color: Color, small: Boolean = false, onClick: () -> Unit) {
     val primary = color == Blue
     val danger = color == DangerColor
-    val bg = if (primary) Signal else Chip
-    val fg = if (primary) OnSignal else if (danger) DangerColor else Ink
+    val motion = LocalMotion.current
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
+    val touch = minTouchDp()
+    val wipe by androidx.compose.animation.core.animateFloatAsState(
+        if (pressed) 1f else 0f,
+        tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
+        label = "miniActionWipe",
+    )
+    val bg = if (primary) Signal else Chip
+    val fill = when {
+        primary -> Ink.copy(alpha = 0.12f)
+        danger -> DangerColor
+        else -> Signal
+    }
+    val fg = when {
+        primary -> OnSignal
+        danger && pressed -> Paper
+        danger -> DangerColor
+        else -> Ink
+    }
     Box(
-        Modifier.heightIn(min = 48.dp).clip(CutSmall).background(bg)
+        Modifier.heightIn(min = touch).clip(CutSmall)
+            .drawBehind {
+                drawRect(bg)
+                if (wipe > 0f) drawRect(fill, size = size.copy(width = size.width * wipe))
+            }
             .graphicsLayer { translationY = if (pressed) 1.dp.toPx() else 0f }
-            .clickable(interactionSource = source, indication = null) { onClick() }
+            .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }
             .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -383,19 +407,41 @@ internal fun MiniAction(label: String, color: Color, small: Boolean = false, onC
 internal fun DialogOption(label: String, color: Color, onClick: () -> Unit) {
     val primary = color == Blue
     val danger = color == DangerColor
+    val motion = LocalMotion.current
+    val touch = minTouchDp()
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
+    val wipe by androidx.compose.animation.core.animateFloatAsState(
+        if (pressed) 1f else 0f,
+        tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
+        label = "dialogOptionWipe",
+    )
+    val bg = if (primary) Signal else Chip
+    val fill = when {
+        primary -> Ink.copy(alpha = 0.12f)
+        danger -> DangerColor
+        else -> Signal
+    }
+    val fg = when {
+        primary -> OnSignal
+        danger && pressed -> Paper
+        danger -> DangerColor
+        else -> Ink
+    }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(CutSmall)
-            .background(if (primary) Signal else Chip)
+        Modifier.fillMaxWidth().heightIn(min = touch).clip(CutSmall)
+            .drawBehind {
+                drawRect(bg)
+                if (wipe > 0f) drawRect(fill, size = size.copy(width = size.width * wipe))
+            }
             .graphicsLayer { translationY = if (pressed) 1.dp.toPx() else 0f }
-            .clickable(interactionSource = source, indication = null) { onClick() }
+            .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             label, style = TextStyle(fontSize = 13.sp,
-                color = if (primary) OnSignal else if (danger) DangerColor else Ink, fontWeight = FontWeight.SemiBold),
+                color = fg, fontWeight = FontWeight.SemiBold),
         )
     }
 }
@@ -436,6 +482,7 @@ internal suspend fun PointerInputScope.awaitRightHalfSwipe(onOpen: () -> Unit) {
 class MainActivity : ComponentActivity() {
     private lateinit var prefs: Prefs
     private var onVoice: ((String) -> Unit)? = null
+    private var openSessionRequest by mutableStateOf<String?>(null)
 
     private val voiceLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
         if (res.resultCode == Activity.RESULT_OK) {
@@ -484,6 +531,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
         Store.init(this)
+        handleOpenIntent(intent)
         Logx.init(this)
         com.dshlite.net.LocalTools.appContext = applicationContext
         Logx.log("app", "start v" + BuildConfig.VERSION_NAME + " sdk=" + android.os.Build.VERSION.SDK_INT)
@@ -546,6 +594,15 @@ class MainActivity : ComponentActivity() {
                                 // 子页返回回上一级，首页返回才回对话
                                 val settingsNav = remember { SettingsNav() }
                                 var settingsPage by remember { mutableStateOf(SettingsPage.Home) }
+                                LaunchedEffect(openSessionRequest) {
+                                    val id = openSessionRequest ?: return@LaunchedEffect
+                                    if (Store.sessions.any { it.id == id }) {
+                                        if (Store.currentId != id) Store.openSession(id)
+                                        settingsPage = SettingsPage.Home
+                                        screen = Screen.Chat
+                                    }
+                                    openSessionRequest = null
+                                }
                                 // 打开应用/切换页面时不要自动弹输入法；只有用户点输入框才显示。
                                 LaunchedEffect(screen, settingsPage) {
                                     Logx.log("nav", "screen=" + screen + " settings=" + settingsPage)
@@ -630,6 +687,30 @@ class MainActivity : ComponentActivity() {
                 }
             }
             }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        AppVisibility.isForeground = true
+    }
+
+    override fun onStop() {
+        AppVisibility.isForeground = false
+        super.onStop()
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleOpenIntent(intent)
+    }
+
+    private fun handleOpenIntent(intent: android.content.Intent?) {
+        val id = intent?.getStringExtra(TaskNotifier.EXTRA_OPEN_SESSION) ?: return
+        if (id.isNotBlank()) {
+            openSessionRequest = id
+            intent.removeExtra(TaskNotifier.EXTRA_OPEN_SESSION)
         }
     }
 }

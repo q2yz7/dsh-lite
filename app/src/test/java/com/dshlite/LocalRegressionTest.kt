@@ -115,22 +115,18 @@ class LocalRegressionTest {
         assertFalse(LocalTools.GROUP_LABELS.containsKey("mem"))
     }
 
-    @Test fun projectToolsDoNotLeakIntoNormalChat() {
+    @Test fun projectWorkspaceFeatureIsCompletelyRemoved() {
         val prefs = Prefs(ApplicationProvider.getApplicationContext()).apply {
             localTools = true
             toolGroups = "info,read,write,project"
         }
-        ProjectStore.activeId = null
-        val normal = ToolAccess.effectiveGroups(prefs)
-        assertFalse("project" in normal)
-        assertTrue("read" in normal)
-        // 项目入口已移除：即使残留 activeId，project 工具组也不能重新挂载。
-        ProjectStore.activeId = "test-project"
         val project = ToolAccess.effectiveGroups(prefs)
         assertFalse("project" in project)
         assertTrue("read" in project)
         assertTrue("write" in project)
-        ProjectStore.activeId = null
+        assertFalse("project" in ToolAccess.mountedTools(prefs).joinToString())
+        assertFalse(LocalTools.ALL.any { it.startsWith("project_") })
+        assertFalse(LocalTools.GROUP_LABELS.containsKey("project"))
     }
 
     @Test fun segmentedButtonsFitAtWatchWidth() {

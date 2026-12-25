@@ -26,6 +26,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,7 +49,7 @@ fun AttachmentStrip(attachments: List<Attachment>, onRemove: (Attachment) -> Uni
     ) {
         attachments.forEach { a ->
             Row(
-                Modifier.heightIn(min = 30.dp).background(CardHi, CutSmall)
+                Modifier.heightIn(min = 30.dp).background(CardHi, R)
                     .padding(start = 10.dp, end = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -55,7 +58,12 @@ fun AttachmentStrip(attachments: List<Attachment>, onRemove: (Attachment) -> Uni
                     fontSize = 10.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 96.dp),
                 )
-                Box(Modifier.size(30.dp).clickable { onRemove(a) }, contentAlignment = Alignment.Center) {
+                Box(
+                    Modifier.size(minTouchDp())
+                        .semantics { contentDescription = "移除附件 " + a.name }
+                        .clickable(role = Role.Button) { onRemove(a) },
+                    contentAlignment = Alignment.Center,
+                ) {
                     Text("×", fontSize = 14.sp, color = Dim)
                 }
             }
@@ -76,7 +84,7 @@ fun AttachmentList(attachments: List<Attachment>) {
                 ImageAttachment(a)
             } else {
                 Row(
-                    Modifier.fillMaxWidth().background(CardHi, CutSmall)
+                    Modifier.fillMaxWidth().background(CardHi, R)
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -91,8 +99,14 @@ fun AttachmentList(attachments: List<Attachment>) {
 
 @Composable
 private fun ImageAttachment(a: Attachment) {
-    val bmp by produceState<Bitmap?>(initialValue = null, a.path) {
-        value = withContext(Dispatchers.IO) { AttachmentStore.decodeThumbnail(a) }
+    val bmp by produceState<Bitmap?>(initialValue = ThumbCache.get(a.path), a.path) {
+        if (value == null) {
+            val loaded = withContext(Dispatchers.IO) {
+                ThumbCache.get(a.path) ?: AttachmentStore.decodeThumbnail(a)
+            }
+            if (loaded != null) ThumbCache.put(a.path, loaded)
+            value = loaded
+        }
     }
     Column(Modifier.fillMaxWidth()) {
         val b = bmp
@@ -102,14 +116,34 @@ private fun ImageAttachment(a: Attachment) {
                 contentDescription = "图片 " + a.name,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxWidth().height(110.dp)
-                    .background(CardHi, CutSmall),
+                    .background(CardHi, R),
             )
         } else {
             Box(
-                Modifier.fillMaxWidth().height(56.dp).background(CardHi, CutSmall),
+                Modifier.fillMaxWidth().height(56.dp).background(CardHi, R),
                 contentAlignment = Alignment.Center,
             ) { Text("图片 " + a.name, fontSize = 10.sp, color = Dim) }
         }
-        Text("图片 · " + a.name, fontSize = 10.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("图片 │ " + a.name, fontSize = 10.sp, color = Dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** 历史消息滚动时避免同一张缩略图反复从磁盘解码。不做 recycle，交给 GC。 */
+private object ThumbCache {
+    private const val MAX_ENTRIES = 24
+    private val map = LinkedHashMap<String, Bitmap>(MAX_ENTRIES, 0.75f, true)
+
+    @Synchronized
+    fun get(path: String): Bitmap? = map[path]
+
+    @Synchronized
+    fun put(path: String, bitmap: Bitmap) {
+        map[path] = bitmap
+        while (map.size > MAX_ENTRIES) {
+            val it = map.entries.iterator()
+            if (!it.hasNext()) break
+            it.next()
+            it.remove()
+        }
     }
 }

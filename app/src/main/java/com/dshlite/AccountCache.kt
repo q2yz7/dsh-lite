@@ -44,6 +44,7 @@ object AccountCache {
                 Triple(p, b, bytes)
             }
         }.onSuccess { (p, b, bytes) ->
+            error = ""
             name = p.name
             masked = p.masked
             balance = b?.let { String.format(java.util.Locale.US, "%.2f", it.amount.toDoubleOrNull() ?: 0.0) }

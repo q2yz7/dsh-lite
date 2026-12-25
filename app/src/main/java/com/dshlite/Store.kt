@@ -20,6 +20,7 @@ class Session(val id: String, title: String, msgs: List<Msg>, pinned: Boolean = 
         put("messages", JSONArray().apply {
             messages.forEach { m ->
                 put(JSONObject().apply {
+                    put("id", m.id)
                     put("role", m.role)
                     put("content", m.content)
                     put("reasoning", m.reasoning)
@@ -55,6 +56,7 @@ class Session(val id: String, title: String, msgs: List<Msg>, pinned: Boolean = 
                 if (ea != null) for (j in 0 until ea.length()) ea.optJSONObject(j)?.let { events.add(com.dshlite.runtime.ProcessEvent.fromJson(it)) }
                 val usage = m.optJSONObject("usage")?.let { com.dshlite.runtime.TokenUsage.fromJson(it) }
                 list.add(Msg(m.optString("role"), m.optString("content"), m.optString("reasoning"),
+                    id = m.optString("id").ifBlank { java.util.UUID.randomUUID().toString() },
                     time = m.optLong("time", 0L), attachments = atts,
                     model = m.optString("model"), toolCalls = tools, events = events, usage = usage))
             }
@@ -70,6 +72,7 @@ object Store {
     private lateinit var sp: android.content.SharedPreferences
     private lateinit var appCtx: android.content.Context
     private var db: com.dshlite.data.SessionDb? = null
+    private var dbLoadFailed = false
     val sessions = mutableStateListOf<Session>()
     var currentId by mutableStateOf("")
     /** 任何写入 +1，用于让列表页订阅到变化。 */
@@ -84,7 +87,10 @@ object Store {
         db = com.dshlite.data.SessionDb(ctx)
         sp = ctx.getSharedPreferences("dshlite", Context.MODE_PRIVATE)
         sessions.clear()
-        val stored = runCatching { db?.loadAllJson().orEmpty() }.getOrDefault(emptyList())
+        val loaded = runCatching { db?.loadAllJson().orEmpty() }
+        dbLoadFailed = loaded.isFailure
+        if (dbLoadFailed) Logx.log("store", "session DB load failed; keep old DB untouched")
+        val stored = loaded.getOrDefault(emptyList())
         if (stored.isNotEmpty()) {
             stored.forEach { json ->
                 runCatching { sessions.add(Session.fromJson(JSONObject(json))) }
@@ -95,7 +101,7 @@ object Store {
                 val arr = JSONArray(sp.getString("sessions", "[]") ?: "[]")
                 for (i in 0 until arr.length()) sessions.add(Session.fromJson(arr.optJSONObject(i) ?: continue))
             }
-            if (sessions.isNotEmpty()) {
+            if (sessions.isNotEmpty() && !dbLoadFailed) {
                 save()
                 sp.edit().remove("sessions").apply()
             }
@@ -110,9 +116,27 @@ object Store {
     }
 
     fun save() {
+        if (dbLoadFailed) {
+            // 读库失败时宁可本轮不落盘，也不能用空列表覆盖旧数据。
+            sp.edit().putString("currentId", currentId).apply()
+            revision++
+            return
+        }
         val rows = sessions.map { it.id to it.toJson().toString() }
         runCatching { db?.replaceAll(rows) }
         sp.edit().putString("currentId", currentId).remove("sessions").apply()
+        revision++
+    }
+
+    /** 生成过程中只改当前会话：避免每轮都把所有会话重新序列化并整库重写。 */
+    fun saveOne(session: Session) {
+        if (dbLoadFailed) {
+            sp.edit().putString("currentId", currentId).apply()
+            revision++
+            return
+        }
+        runCatching { db?.upsert(session.id, session.toJson().toString()) }
+        sp.edit().putString("currentId", currentId).apply()
         revision++
     }
 
@@ -153,16 +177,6 @@ object Store {
         return NewSessionResult.Created
     }
 
-    /** 给 Vibe Coding 项目建一个独立会话（不会被普通“新对话”复用）。 */
-    fun createNamedSession(title: String): String {
-        val s = Session(java.util.UUID.randomUUID().toString(), title, emptyList())
-        sessions.add(0, s)
-        currentId = s.id
-        save()
-        Logx.log("session", "created named session for project")
-        return s.id
-    }
-
     private fun createSession(source: String): Session {
         val s = Session(java.util.UUID.randomUUID().toString(), "新对话", emptyList())
         sessions.add(0, s)
@@ -184,6 +198,7 @@ object Store {
     fun ordered(): List<Session> = sessions.sortedByDescending { it.pinned }
 
     fun delete(id: String) {
+        com.dshlite.runtime.ChatRuntimeManager.remove(id)
         sessions.removeAll { it.id == id }
         runCatching { AttachmentStore.deleteSession(appCtx, id) }
         if (sessions.isEmpty()) createSession("delete-last")

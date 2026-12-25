@@ -12,6 +12,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
@@ -23,7 +27,19 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+
+private val HEADING_RE = Regex("^#{1,6}\\s+.*")
+private val BULLET_RE = Regex("^[-*+]\\s+.*")
+private val RULE_RE = Regex("^_{3,}$|^-{3,}$|^\\*{3,}$")
+private val QUOTE_RE = Regex("^>\\s?.*")
+private val HEADING_PREFIX = Regex("^#{1,6}\\s+")
+private val BULLET_PREFIX = Regex("^[-*+]\\s+")
+private val QUOTE_PREFIX = Regex("^>\\s?")
+private val BLANKS_RE = Regex("\\n{3,}")
+private val TABLE_SEP_RE = Regex("^:?-{1,}:?$")
 
 /** 去掉行首的 Markdown 记号，避免界面上出现一堆 # 和 -。 */
 fun normalizeMarkdown(src: String): String {
@@ -31,18 +47,18 @@ fun normalizeMarkdown(src: String): String {
     for (raw in src.split("\n")) {
         var line = raw.trimEnd()
         when {
-            line.matches(Regex("^#{1,6}\\s+.*")) -> line = "**" + line.replace(Regex("^#{1,6}\\s+"), "") + "**"
-            line.matches(Regex("^[-*+]\\s+.*")) -> line = "• " + line.replace(Regex("^[-*+]\\s+"), "")
-            line.matches(Regex("^_{3,}$|^-{3,}$|^\\*{3,}$")) -> line = "──────"
-            line.matches(Regex("^>\\s?.*")) -> line = "▎ " + line.replace(Regex("^>\\s?"), "")
+            line.matches(HEADING_RE) -> line = "**" + line.replace(HEADING_PREFIX, "") + "**"
+            line.matches(BULLET_RE) -> line = "• " + line.replace(BULLET_PREFIX, "")
+            line.matches(RULE_RE) -> line = "──────"
+            line.matches(QUOTE_RE) -> line = "▎ " + line.replace(QUOTE_PREFIX, "")
         }
         out.append(line).append("\n")
     }
-    return out.toString().replace(Regex("\n{3,}"), "\n\n").trim()
+    return out.toString().replace(BLANKS_RE, "\n\n").trim()
 }
 
 /** 极简 Markdown：**粗体**、*斜体*、`行内码`、~~删除线~~。 */
-fun mdAnnotated(src: String, baseSize: Float): AnnotatedString = buildAnnotatedString {
+fun mdAnnotated(src: String): AnnotatedString = buildAnnotatedString {
     var i = 0
     val n = src.length
     while (i < n) {
@@ -107,15 +123,15 @@ private fun tableCells(line: String): List<String> {
 }
 
 private fun isTableSeparator(cells: List<String>): Boolean =
-    cells.isNotEmpty() && cells.all { it.matches(Regex("^:?-{1,}:?$")) }
+    cells.isNotEmpty() && cells.all { it.matches(TABLE_SEP_RE) }
 
-private fun parseMarkdownSegment(seg: String, fontSize: Float): List<MdBlock> {
+private fun parseMarkdownSegment(seg: String): List<MdBlock> {
     val out = ArrayList<MdBlock>()
     val lines = seg.split("\n")
     val textBuf = StringBuilder()
     fun flushText() {
         val t = textBuf.toString().trim()
-        if (t.isNotEmpty()) out.add(MdBlock.TextBlock(mdAnnotated(t, fontSize)))
+        if (t.isNotEmpty()) out.add(MdBlock.TextBlock(mdAnnotated(t)))
         textBuf.clear()
     }
     var i = 0
@@ -148,7 +164,7 @@ private fun parseMarkdownSegment(seg: String, fontSize: Float): List<MdBlock> {
     return out
 }
 
-fun parseMdBlocks(text: String, fontSize: Float = 14f): List<MdBlock> {
+fun parseMdBlocks(text: String): List<MdBlock> {
     val parts = normalizeMarkdown(text).split("```")
     val blocks = ArrayList<MdBlock>()
     parts.forEachIndexed { idx, seg ->
@@ -156,7 +172,7 @@ fun parseMdBlocks(text: String, fontSize: Float = 14f): List<MdBlock> {
             val body = seg.removePrefix("kotlin").removePrefix("java").removePrefix("python").removePrefix("sh").trim('\n')
             blocks.add(MdBlock.CodeBlock(body))
         } else if (seg.isNotBlank()) {
-            blocks.addAll(parseMarkdownSegment(seg, fontSize))
+            blocks.addAll(parseMarkdownSegment(seg))
         }
     }
     return blocks
@@ -218,34 +234,90 @@ private fun RenderBlocks(blocks: List<MdBlock>, fontSize: Float, lineHeight: Flo
 }
 
 private object MdCache {
-    private val map = object : LinkedHashMap<String, List<MdBlock>>(32, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<MdBlock>>?): Boolean = size > 48
+    private const val MAX_ENTRIES = 96
+    private const val MAX_CHARS = 512_000
+    private val map = LinkedHashMap<String, List<MdBlock>>(32, 0.75f, true)
+    private var chars = 0
+
+    @Synchronized
+    fun get(text: String): List<MdBlock>? = map[text]
+
+    @Synchronized
+    fun put(text: String, blocks: List<MdBlock>) {
+        if (text.length > MAX_CHARS / 2) return
+        map.remove(text)?.let { chars -= text.length }
+        map[text] = blocks
+        chars += text.length
+        val it = map.entries.iterator()
+        while ((map.size > MAX_ENTRIES || chars > MAX_CHARS) && it.hasNext()) {
+            val entry = it.next()
+            it.remove()
+            chars -= entry.key.length
+        }
     }
-    fun get(text: String, fontSize: Float): List<MdBlock> {
-        val key = fontSize.toString() + "\u0000" + text
-        synchronized(this) { map[key]?.let { return it } }
-        val parsed = parseMdBlocks(text, fontSize)
-        synchronized(this) { map[key] = parsed }
+
+    @Synchronized
+    fun getOrParse(text: String): List<MdBlock> {
+        map[text]?.let { return it }
+        val parsed = parseMdBlocks(text)
+        put(text, parsed)
         return parsed
     }
 }
 
 @Composable
 fun MdText(text: String, fontSize: Float = 14f, lineHeight: Float = 22f) {
-    if (text.length > 20000) {
-        StreamingMdText(text, fontSize, lineHeight)
+    if (text.isBlank()) return
+    val cached = remember(text) { MdCache.get(text) }
+    if (cached != null) {
+        RenderBlocks(cached, fontSize, lineHeight)
         return
     }
-    val blocks = remember(text, fontSize) { MdCache.get(text, fontSize) }
-    RenderBlocks(blocks, fontSize, lineHeight)
+    if (text.length <= 1_400) {
+        val blocks = remember(text) { MdCache.getOrParse(text) }
+        RenderBlocks(blocks, fontSize, lineHeight)
+        return
+    }
+    val blocks by produceState<List<MdBlock>?>(initialValue = null, text) {
+        val parsed = withContext(Dispatchers.Default) {
+            runCatching { parseMdBlocks(text) }.getOrNull()
+        }
+        if (parsed != null) {
+            MdCache.put(text, parsed)
+            value = parsed
+        }
+    }
+    val b = blocks
+    if (b == null) {
+        // 后台解析中：先显示纯文本，解析完成后自动换成排版结果。
+        Text(text, color = Ink, fontSize = fontSize.sp, lineHeight = lineHeight.sp)
+    } else {
+        RenderBlocks(b, fontSize, lineHeight)
+    }
 }
 
-/** 流式专用：解析放到后台线程，内容更新时取消上一次解析，避免每个字都卡主线程。 */
+/**
+ * 流式专用：后台节流解析最近一版文本，避免每个字/每个 tick 都重解析全文。
+ * 解析中保留上一版排版结果，首次解析完成前显示纯文本。
+ */
 @Composable
 fun StreamingMdText(text: String, fontSize: Float = 14f, lineHeight: Float = 22f) {
-    val blocks by produceState<List<MdBlock>?>(initialValue = null, text, fontSize, lineHeight) {
-        value = withContext(Dispatchers.Default) {
-            runCatching { parseMdBlocks(text, fontSize) }.getOrDefault(emptyList())
+    val latest = rememberUpdatedState(text)
+    var blocks by remember { mutableStateOf<List<MdBlock>?>(null) }
+    LaunchedEffect(fontSize, lineHeight) {
+        var last = ""
+        while (isActive) {
+            val current = latest.value
+            if (current.isNotBlank() && current != last) {
+                val parsed = withContext(Dispatchers.Default) {
+                    runCatching { parseMdBlocks(current) }.getOrNull()
+                }
+                if (parsed != null) {
+                    blocks = parsed
+                    last = current
+                }
+            }
+            delay(if (current.length > 4_000) 220 else 140)
         }
     }
     val b = blocks

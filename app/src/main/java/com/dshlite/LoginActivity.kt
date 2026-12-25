@@ -83,8 +83,9 @@ class LoginActivity : Activity() {
         Thread {
             try {
                 val token = DeepSeekAuth.exchange(code, verifier, deviceId)
-                getSharedPreferences("dshlite", MODE_PRIVATE).edit().putString("dsToken", token).apply()
                 runOnUiThread {
+                    // 走 Prefs/SecretBox，避免登录后先明文落盘。
+                    Prefs(applicationContext).dsToken = token
                     setResult(RESULT_OK)
                     Toast.makeText(this, "登录成功", Toast.LENGTH_SHORT).show()
                     finish()

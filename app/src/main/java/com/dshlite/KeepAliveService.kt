@@ -40,9 +40,11 @@ class KeepAliveService : Service() {
     object Control {
         fun start(ctx: Context) {
             runCatching { ContextCompat.startForegroundService(ctx, Intent(ctx, KeepAliveService::class.java)) }
+                .onFailure { Logx.log("keepalive", "start failed: " + (it.message ?: it.javaClass.simpleName)) }
         }
         fun stop(ctx: Context) {
             runCatching { ctx.stopService(Intent(ctx, KeepAliveService::class.java)) }
+                .onFailure { Logx.log("keepalive", "stop failed: " + (it.message ?: it.javaClass.simpleName)) }
         }
     }
 }

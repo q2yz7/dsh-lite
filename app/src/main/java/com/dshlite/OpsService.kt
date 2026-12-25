@@ -96,10 +96,13 @@ class OpsService : AccessibilityService() {
                 runCatching {
                     p.inputStream.bufferedReader().use { r ->
                         val buf = CharArray(1024)
-                        while (out.length < 1600) {
+                        while (synchronized(out) { out.length } < 1600) {
                             val n = r.read(buf)
                             if (n < 0) break
-                            out.append(buf, 0, n)
+                            synchronized(out) {
+                                val room = 1600 - out.length
+                                if (room > 0) out.append(buf, 0, minOf(n, room))
+                            }
                         }
                     }
                 }

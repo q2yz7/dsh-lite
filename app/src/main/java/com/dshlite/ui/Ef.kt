@@ -60,14 +60,21 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import com.dshlite.R as AppR
 
@@ -220,12 +227,19 @@ fun EfTheme(dark: Boolean, content: @Composable () -> Unit) {
 }
 
 @Composable
-fun EfSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, enabled: Boolean = true, modifier: Modifier = Modifier) {
+fun EfSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, enabled: Boolean = true, modifier: Modifier = Modifier, contentDescription: String? = null) {
     val motion = LocalMotion.current
+    val touch = minTouchDp()
     val bg by animateColorAsState(if (checked) Signal else EfRuntime.colors.chip, tween(if (motion.enabled) 280 else 0, easing = MechEasing), label = "efSwitchBg")
     val offset by animateDpAsState(if (checked) 22.dp else 4.dp, tween(if (motion.enabled) 280 else 0, easing = MechEasing), label = "efSwitchThumb")
     Box(
-        modifier.size(width = 52.dp, height = 48.dp).clickable(enabled = enabled, role = Role.Switch) { onCheckedChange(!checked) },
+        modifier
+            .size(width = maxOf(52f, touch.value).dp, height = touch)
+            .semantics {
+                if (contentDescription != null) this.contentDescription = contentDescription
+                stateDescription = if (checked) "开启" else "关闭"
+            }
+            .clickable(enabled = enabled, role = Role.Switch) { onCheckedChange(!checked) },
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.width(42.dp).height(22.dp).clip(CutSmall).background(bg)) {
@@ -239,6 +253,7 @@ fun EfButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
     val c = LocalEf.current
     val motion = LocalMotion.current
     val view = LocalView.current
+    val touch = minTouchDp()
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val wipe by animateFloatAsState(if (pressed) 1f else 0f, tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing), label = "efWipe")
@@ -246,7 +261,7 @@ fun EfButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
     val fill = when { danger -> c.danger; primary -> c.ink.copy(alpha = 0.12f); else -> Signal }
     val fg = when { pressed && danger -> c.panel; pressed || primary -> OnSignal; danger -> c.danger; else -> c.ink }
     Box(
-        modifier.heightIn(min = 48.dp).clip(CutButton)
+        modifier.heightIn(min = touch).clip(CutButton)
             .graphicsLayer { translationY = if (pressed) 1.dp.toPx() else 0f }
             .drawBehind { drawRect(rest); drawRect(fill, size = size.copy(width = size.width * wipe)) }
             .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = {
@@ -260,14 +275,17 @@ fun EfButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
     }
 }
 
+/**
+ * 当前界面可能整体缩小过 dpScale（手表/小屏），这里反算一个布局尺寸，
+ * 使点击区域在真实屏幕上仍然是至少 48 物理 dp。
+ */
 @Composable
-fun EfTag(text: String, current: Boolean = false, modifier: Modifier = Modifier) {
-    val c = LocalEf.current
-    androidx.compose.material3.Text(
-        text,
-        style = TextStyle(fontSize = 12.sp, color = if (current) OnSignal else c.tagFg, fontWeight = FontWeight.SemiBold),
-        modifier = modifier.clip(CutSmall).background(if (current) Signal else c.tagBg, CutSmall).padding(start = 7.dp, end = 10.dp, top = 3.dp, bottom = 3.dp),
-    )
+fun minTouchDp(): Dp {
+    val scaled = LocalDensity.current.density
+    val base = LocalContext.current.resources.displayMetrics.density
+    if (scaled <= 0f || base <= 0f) return 48.dp
+    val ratio = (scaled / base).coerceIn(0.5f, 2f)
+    return (48f / ratio).dp
 }
 
 @Composable
@@ -382,7 +400,13 @@ fun EfScrambleNumber(value: Long, style: TextStyle, modifier: Modifier = Modifie
 
 /** 任意含数字的文本：首次出现时数字乱码落定，非数字部分保持不变。 */
 @Composable
-fun EfScrambleText(value: String, style: TextStyle, modifier: Modifier = Modifier) {
+fun EfScrambleText(
+    value: String,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    maxLines: Int = 1,
+    overflow: TextOverflow = TextOverflow.Clip,
+) {
     val motion = LocalMotion.current
     var text by remember(value) { mutableStateOf(value) }
     LaunchedEffect(value) {
@@ -395,7 +419,7 @@ fun EfScrambleText(value: String, style: TextStyle, modifier: Modifier = Modifie
         }
         text = value
     }
-    androidx.compose.material3.Text(text, style = style, modifier = modifier, maxLines = 1)
+    androidx.compose.material3.Text(text, style = style, modifier = modifier, maxLines = maxLines, overflow = overflow)
 }
 
 val CutSmall = CutCornerShape(bottomEnd = 7.dp)

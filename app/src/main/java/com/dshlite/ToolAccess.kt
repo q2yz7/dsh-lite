@@ -12,9 +12,8 @@ object ToolAccess {
 
     fun effectiveGroups(prefs: Prefs): Set<String> {
         if (!prefs.localTools) return emptySet()
-        // 项目会话自动挂上 project 工具组，普通聊天不会看到这些 schema。
         var selected = prefs.toolGroups.split(',').map { it.trim() }
-            .filter { it.isNotBlank() && LocalTools.GROUP_LABELS.containsKey(it) && it != "project" }
+            .filter { it.isNotBlank() && LocalTools.GROUP_LABELS.containsKey(it) }
             .toSet()
         if (!prefs.androidOps) return selected - phoneGroups
         return selected

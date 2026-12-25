@@ -230,11 +230,11 @@ class WatchUiCheckTest {
             val d = density()
             val w = node.boundsInRoot.width / d
             val h = node.boundsInRoot.height / d
-            assertTrue("紧凑屏按钮应为 36dp 见方，实际 " + w + "×" + h + "dp", w in 35f..37f && h in 35f..37f)
+            assertTrue("按钮应保持物理 48dp 热区，实际 " + w + "×" + h + "dp", w in 47f..49f && h in 47f..49f)
 
             val bar = rule.onNodeWithTag(Tags.INPUT_BAR).fetchSemanticsNode().boundsInRoot
             assertFalse("「↓」不应与输入栏相交", node.boundsInRoot.overlaps(bar))
-            Report.check(5, "回到底部按钮", true, "36×36dp，滚上去才出现，与输入栏不相交")
+            Report.check(5, "回到底部按钮", true, "48×48dp，滚上去才出现，与输入栏不相交")
         } catch (t: Throwable) {
             Report.check(5, "回到底部按钮", false, "失败：" + (t.message ?: t.javaClass.simpleName))
             failure = t
@@ -496,8 +496,8 @@ class WatchUiCheckTest {
             val lines = UiProbe.dump(rule, density())
             Report.screen("气泡结构", lines)
             val joined = lines.joinToString("\n")
-            assertTrue("应出现思考块英文眉标「// THINKING」且没有重复中文标题，实际：\n" + joined,
-                joined.contains("// THINKING") && !joined.contains("「思考」"))
+            assertTrue("应出现思考块英文眉标「// THINKING」和中文配对，实际：\n" + joined,
+                joined.contains("// THINKING") && joined.contains("思考过程"))
             assertTrue("应有时间 HH:mm，实际：\n" + joined, Regex("\\d{2}:\\d{2}").containsMatchIn(joined))
             assertTrue("正文应在", joined.contains("答案是 9.8 更大。"))
             Report.check(15, "气泡结构", true, "浅色思考块 + 正文 + 贴右下时间")
@@ -570,7 +570,7 @@ class WatchUiCheckTest {
             assertTrue("info 组应只有 5 个，实际 " + names, names.size == 5)
             assertTrue("不应包含 shell", names.none { it == "android_shell" })
             val all = LocalTools.specsOpenAi(LocalTools.GROUP_OF.values.toSet())
-            assertTrue("全开应是 36 个，实际 " + all.length(), all.length() == 36)
+            assertTrue("删除项目工作区后全开应是 31 个，实际 " + all.length(), all.length() == 31)
             val u = LocalTools.execute(ToolCall("6", "unit_convert", "{\"value\":37,\"from\":\"c\",\"to\":\"f\"}"))
             assertTrue("37C 应约 98.6F，实际 " + u, u.startsWith("98.6"))
             val bad = LocalTools.execute(ToolCall("7", "http_fetch", "{\"url\":\"file:///etc/passwd\"}"))
@@ -623,7 +623,7 @@ class WatchUiCheckTest {
             rule.waitForIdle()
             val joined = UiProbe.dump(rule, density()).joinToString("\n")
             assertTrue("用户消息不应再显示时间", !Regex("\\d{2}:\\d{2}").containsMatchIn(joined))
-            assertTrue("思考块只保留英文眉标，没有重复中文标题", joined.contains("// THINKING") && !joined.contains("「思考」"))
+            assertTrue("思考块有英文眉标和中文配对", joined.contains("// THINKING") && joined.contains("思考过程"))
             rule.onNodeWithText("第一行思考内容", substring = true, useUnmergedTree = true).assertDoesNotExist()
             rule.onNodeWithText("// THINKING").performClick()
             rule.waitForIdle()

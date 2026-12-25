@@ -1,7 +1,6 @@
 package com.dshlite.net
 
 import android.content.Context
-import com.dshlite.ProjectStore
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -36,8 +35,6 @@ object LocalTools {
         "android_shell" to "exec", "shizuku_shell" to "exec",
         "network_probe" to "diag", "device_status" to "diag",
         "vibrate" to "watch", "copy" to "watch", "share_text" to "watch", "open_url" to "watch",
-        "project_list" to "project", "project_read" to "project", "project_write" to "project",
-        "project_patch" to "project", "project_delete" to "project",
     )
 
     val ALL: List<String> get() = GROUP_OF.keys.toList()
@@ -45,7 +42,7 @@ object LocalTools {
     val GROUP_LABELS = linkedMapOf(
         "info" to "信息与计算", "net" to "联网", "read" to "文件读取",
         "write" to "文件写入", "device" to "屏幕操控", "exec" to "执行 shell",
-        "diag" to "网络与设备", "watch" to "手表交互", "project" to "项目工作区",
+        "diag" to "网络与设备", "watch" to "手表交互",
     )
 
     fun defaultPolicy(name: String): String = when (GROUP_OF[name]) {
@@ -98,11 +95,6 @@ object LocalTools {
         addIf("copy", "把文字复制到剪贴板", props("text"))
         addIf("share_text", "打开系统分享面板分享文字", props("text"))
         addIf("open_url", "用系统浏览器或应用打开链接", props("url"))
-        addIf("project_list", "列出当前 Vibe Coding 项目的文件", emptyProps())
-        addIf("project_read", "读取当前项目文件（最多 6KB）", props("path"))
-        addIf("project_write", "写入/新建当前项目文件（会覆盖，自动快照）", twoProps("path", "content"))
-        addIf("project_patch", "把当前项目文件里的 old 替换成 new（自动快照）", threeProps("path", "old", "new"))
-        addIf("project_delete", "删除当前项目文件（自动快照）", props("path"))
     }
 
     /** 同一份工具定义转成 Anthropic 兼容端点的格式（name / description / input_schema）。 */
@@ -287,72 +279,9 @@ object LocalTools {
             "copy" -> copyText(a.optString("text"))
             "share_text" -> shareText(a.optString("text"))
             "open_url" -> openUrl(a.optString("url"))
-            "project_list" -> projectList()
-            "project_read" -> projectRead(a.optString("path"))
-            "project_write" -> projectWrite(a.optString("path"), a.optString("content"))
-            "project_patch" -> projectPatch(a.optString("path"), a.optString("old"), a.optString("new"))
-            "project_delete" -> projectDelete(a.optString("path"))
             else -> "未知工具：" + call.name
         }
     }.getOrElse { "工具执行失败：" + (it.message ?: "未知错误") }.take(4000).ifBlank { "（空结果）" }
-
-    private fun projectCtx(): Pair<Context, String>? {
-        val ctx = appContext ?: return null
-        val id = ProjectStore.activeId ?: return null
-        ProjectStore.ensure(ctx)
-        return if (ProjectStore.get(ctx, id) == null) null else ctx to id
-    }
-
-    private fun projectList(): String {
-        val (ctx, id) = projectCtx() ?: return "当前不在 Vibe Coding 项目里"
-        val root = ProjectStore.projectDir(ctx, id)
-        val files = root.walkTopDown().maxDepth(3)
-            .filter { it.isFile && !it.path.contains("/.history/") }
-            .take(30).map { it.relativeTo(root).path + " (" + it.length() + "B)" }.toList()
-        return files.joinToString("\n").ifBlank { "项目是空的" }
-    }
-
-    private fun projectRead(path: String): String {
-        val (ctx, id) = projectCtx() ?: return "当前不在 Vibe Coding 项目里"
-        val f = ProjectStore.resolve(ctx, id, path) ?: return "路径不合法"
-        if (!f.isFile) return "文件不存在"
-        if (f.length() > 256 * 1024) return "文件太大（" + f.length() / 1024 + " KB）"
-        return f.readText().take(6000)
-    }
-
-    private fun projectWrite(path: String, content: String): String {
-        val (ctx, id) = projectCtx() ?: return "当前不在 Vibe Coding 项目里"
-        val f = ProjectStore.resolve(ctx, id, path) ?: return "路径不合法"
-        if (f.isDirectory) return "目标是目录"
-        if (content.length > 60_000) return "内容太长，请分块写入或精简"
-        if (f.isFile) ProjectStore.snapshot(ctx, id, path, f)
-        f.parentFile?.mkdirs()
-        f.writeText(content)
-        ProjectStore.get(ctx, id)?.let { ProjectStore.touch(ctx, it) }
-        return "已写入 " + path + "（" + content.length + " 字符），记得预览检查"
-    }
-
-    private fun projectPatch(path: String, old: String, new: String): String {
-        val (ctx, id) = projectCtx() ?: return "当前不在 Vibe Coding 项目里"
-        val f = ProjectStore.resolve(ctx, id, path) ?: return "路径不合法"
-        if (!f.isFile) return "文件不存在"
-        if (old.isBlank()) return "old 不能为空"
-        val text = f.readText()
-        if (!text.contains(old)) return "没找到要替换的内容，请先 project_read 确认"
-        if (new.length > 60_000) return "内容太长"
-        ProjectStore.snapshot(ctx, id, path, f)
-        f.writeText(text.replace(old, new))
-        ProjectStore.get(ctx, id)?.let { ProjectStore.touch(ctx, it) }
-        return "已替换 " + path + "，记得预览检查"
-    }
-
-    private fun projectDelete(path: String): String {
-        val (ctx, id) = projectCtx() ?: return "当前不在 Vibe Coding 项目里"
-        val f = ProjectStore.resolve(ctx, id, path) ?: return "路径不合法"
-        if (!f.exists()) return "文件不存在"
-        if (f.isFile) ProjectStore.snapshot(ctx, id, path, f)
-        return if (f.deleteRecursively()) "已删除 " + path else "删除失败"
-    }
 
     private fun memoryFile(): File? {
         val ctx = appContext ?: return null

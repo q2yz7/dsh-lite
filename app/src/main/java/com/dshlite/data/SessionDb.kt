@@ -38,6 +38,13 @@ class SessionDb(context: Context) : SQLiteOpenHelper(context.applicationContext,
         }
     }
 
+    fun upsert(id: String, json: String) {
+        writableDatabase.insertWithOnConflict("sessions", null, ContentValues().apply {
+            put("id", id)
+            put("json", json)
+        }, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
     fun remove(id: String) {
         writableDatabase.delete("sessions", "id = ?", arrayOf(id))
     }

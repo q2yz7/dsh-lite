@@ -1,6 +1,5 @@
 package com.dshlite.runtime
 
-import com.dshlite.ProjectStore
 import com.dshlite.MemoryPlugin
 import android.os.Handler
 import android.os.Looper
@@ -9,11 +8,13 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.dshlite.Attachment
+import com.dshlite.AppVisibility
 import com.dshlite.Logx
 import com.dshlite.Prefs
 import com.dshlite.Session
 import com.dshlite.Store
 import com.dshlite.StreamUiState
+import com.dshlite.TaskNotifier
 import com.dshlite.ToolAccess
 import com.dshlite.net.AnthropicApi
 import com.dshlite.net.ChatApi
@@ -24,6 +25,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -43,7 +45,6 @@ class ChatSessionRuntime(val sessionId: String) {
     var busy by mutableStateOf(false)
     var interrupted by mutableStateOf(false)
     var pendingApproval by mutableStateOf<PendingApproval?>(null)
-    var contextInfo by mutableStateOf("")
     var onSpeak: ((String) -> Unit)? = null
 
     private var loaded = false
@@ -64,7 +65,7 @@ class ChatSessionRuntime(val sessionId: String) {
     fun persist(session: Session) {
         session.messages.clear()
         session.messages.addAll(messages)
-        Store.save()
+        Store.saveOne(session)
     }
 
     fun clear(session: Session) {
@@ -72,8 +73,32 @@ class ChatSessionRuntime(val sessionId: String) {
         persist(session)
     }
 
+    /** 删除会话时释放运行层；若它正在生成，先停止网络/审批并释放保活通知。 */
+    fun dispose() {
+        val wasBusy = busy
+        stopped = true
+        requestId++
+        if (wasBusy) {
+            ChatApi.cancel()
+            AnthropicApi.cancel()
+            LocalTools.appContext?.let { com.dshlite.KeepAliveService.Control.stop(it) }
+        }
+        pendingApproval = null
+        approvalDeferred?.complete(ApprovalDecision.DENY)
+        approvalDeferred = null
+        stream.clear()
+        activeTools.clear()
+        busy = false
+        LocalTools.appContext?.let {
+            TaskNotifier.cancelApproval(it)
+            TaskNotifier.cancelResult(it, sessionId)
+        }
+        scope.cancel()
+    }
+
     fun resolveApproval(decision: ApprovalDecision) {
         pendingApproval = null
+        LocalTools.appContext?.let { TaskNotifier.cancelApproval(it) }
         approvalDeferred?.complete(decision)
         approvalDeferred = null
     }
@@ -98,6 +123,7 @@ class ChatSessionRuntime(val sessionId: String) {
         activeTools.clear()
         busy = false
         LocalTools.appContext?.let { com.dshlite.KeepAliveService.Control.stop(it) }
+        LocalTools.appContext?.let { TaskNotifier.cancelApproval(it) }
         interrupted = true
         pendingApproval = null
         approvalDeferred?.complete(ApprovalDecision.DENY)
@@ -134,6 +160,7 @@ class ChatSessionRuntime(val sessionId: String) {
         stopped = false
         interrupted = false
         busy = true
+        LocalTools.appContext?.let { TaskNotifier.cancelResult(it, sessionId) }
         persist(session)
 
         val useTools = ToolAccess.useTools(prefs)
@@ -179,8 +206,6 @@ class ChatSessionRuntime(val sessionId: String) {
             (ToolAccess.specsOpenAi(prefs).toString().length + 1) / 2
         } else 0
         val built = ContextManager.build(prefs, messages, sysText, toolSpecTokens)
-        contextInfo = "上下文 ~" + built.estimatedInputTokens + " / " + prefs.contextLimit +
-            if (built.trimmedCount > 0) "（已省略 " + built.trimmedCount + " 条旧消息）" else ""
         if (built.trimmedCount > 0) {
             Logx.log("context", "trimmed=" + built.trimmedCount + " estimated=" + built.estimatedInputTokens +
                 " limit=" + prefs.contextLimit)
@@ -358,8 +383,14 @@ class ChatSessionRuntime(val sessionId: String) {
                                 withContext(Dispatchers.Main.immediate) {
                                     approvalDeferred = d
                                     pendingApproval = PendingApproval(c, rec, policy, risk)
+                                    if (!AppVisibility.isForeground) {
+                                        LocalTools.appContext?.let { ctx ->
+                                            TaskNotifier.approval(ctx, sessionId, session.title, c.name)
+                                        }
+                                    }
                                 }
                                 decision = d.await()
+                                LocalTools.appContext?.let { TaskNotifier.cancelApproval(it) }
                             }
                             result = when (decision) {
                                 ApprovalDecision.DENY -> "用户拒绝执行：" + c.name
@@ -448,6 +479,14 @@ class ChatSessionRuntime(val sessionId: String) {
                     activeTools.clear()
                     busy = false
                     LocalTools.appContext?.let { com.dshlite.KeepAliveService.Control.stop(it) }
+                    LocalTools.appContext?.let { ctx ->
+                        if (!AppVisibility.isForeground) {
+                            val hasOutput = snap.isNotBlank() || finalRecords.isNotEmpty() || finalEvents.isNotEmpty()
+                            val ok = !failed && hasOutput
+                            val detail = if (ok) "" else if (failed) friendlyError(perfError) else "没有返回内容"
+                            TaskNotifier.result(ctx, sessionId, session.title, ok, detail)
+                        }
+                    }
                     if (!stopped) persist(session)
                     Logx.log("done", "chars=" + snap.length + " reason=" + rs.length +
                         " tokens=" + finalUsage.total + (if (finalUsage.estimated) "(est)" else ""))
@@ -476,6 +515,6 @@ object ChatRuntimeManager {
     fun busyOther(sessionId: String): Boolean = runtimes.values.any { it.sessionId != sessionId && it.busy }
 
     fun remove(sessionId: String) {
-        runtimes.remove(sessionId)
+        runtimes.remove(sessionId)?.dispose()
     }
 }
