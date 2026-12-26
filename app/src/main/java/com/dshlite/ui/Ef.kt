@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import kotlin.random.Random
 import kotlin.math.abs
 import kotlinx.coroutines.delay
@@ -20,7 +21,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,6 +33,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,10 +59,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -286,6 +292,84 @@ fun minTouchDp(): Dp {
     if (scaled <= 0f || base <= 0f) return 48.dp
     val ratio = (scaled / base).coerceIn(0.5f, 2f)
     return (48f / ratio).dp
+}
+
+/** 表单控件用：把 Material 默认高度补到物理 48dp。 */
+@Composable
+fun Modifier.minTouchHeight(): Modifier = heightIn(min = minTouchDp())
+
+/** 终末地看板：白板，顶边 5dp 粗墨页签，右下切角。 */
+@Composable
+fun EfPanel(
+    modifier: Modifier = Modifier,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier.fillMaxWidth().clip(CutPanel).background(Card).border(1.dp, Hairline, CutPanel),
+    ) {
+        Box(Modifier.fillMaxWidth().height(5.dp).background(Card)) {
+            Box(Modifier.fillMaxWidth(0.14f).fillMaxHeight().background(Ink))
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), content = content)
+    }
+}
+
+/** 设置页的英文分区眉标，后接一条细线。 */
+@Composable
+fun EfSectionTitle(text: String, modifier: Modifier = Modifier) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        androidx.compose.material3.Text(text, style = EyebrowStyle)
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.weight(1f).height(1.dp).background(Hairline))
+    }
+}
+
+/** 方角输入框：标签在上，白底细线，聚焦时底边 2dp trace。 */
+@Composable
+fun EfTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = true,
+    maxLines: Int = 1,
+) {
+    var focused by remember { mutableStateOf(false) }
+    val touch = minTouchDp()
+    Column(modifier) {
+        androidx.compose.material3.Text(label, style = LabelStyle.copy(fontSize = 13.sp))
+        Spacer(Modifier.height(4.dp))
+        Box(Modifier.fillMaxWidth().heightIn(min = touch).background(Card).border(1.dp, Hairline, R)) {
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                modifier = Modifier.fillMaxWidth().heightIn(min = touch)
+                    .onFocusChanged { focused = it.isFocused }
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                singleLine = singleLine,
+                maxLines = maxLines,
+                textStyle = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, color = Ink),
+                cursorBrush = SolidColor(Ink),
+            )
+            if (focused) {
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp).background(Trace))
+            }
+        }
+    }
+}
+
+/** 提示：白底细框，前面一面黄色小旗。错误/注意都用这个，不用红色。 */
+@Composable
+fun EfNotice(text: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().background(Card).border(1.dp, Hairline, R)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(8.dp).background(Signal))
+        Spacer(Modifier.width(8.dp))
+        androidx.compose.material3.Text(text, style = MetaStyle.copy(color = Ink))
+    }
 }
 
 @Composable

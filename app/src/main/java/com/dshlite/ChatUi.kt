@@ -773,6 +773,7 @@ internal fun ChatScreen(
             InputBar(
                 input, { input = it }, focus, keyboard, busy, sideInset = bottomInset, compact = compactScreen,
                 hasAttachments = pendingAttachments.isNotEmpty(),
+                showThink = prefs.provider == "deepseek",
                 thinkOn = prefs.thinkLevel > 0,
                 thinkLabel = if (prefs.thinkLevel > 0) "思考 " + thinkLevelLabel(prefs.thinkLevel) else "思考",
                 onToggleThink = { prefs.thinkLevel = if (prefs.thinkLevel > 0) 0 else prefs.thinkLevelResume },
@@ -1424,6 +1425,7 @@ internal fun InputBar(
     keyboard: androidx.compose.ui.platform.SoftwareKeyboardController?,
     busy: Boolean,
     hasAttachments: Boolean = false,
+    showThink: Boolean = true,
     thinkOn: Boolean = false, thinkLabel: String = "思考", onToggleThink: () -> Unit = {},
     searchOn: Boolean = false, onToggleSearch: () -> Unit = {},
     onPickCamera: () -> Unit = {},
@@ -1518,7 +1520,7 @@ internal fun InputBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    FeaturePill(thinkLabel, thinkOn, compact = compact) { onToggleThink() }
+                    if (showThink) FeaturePill(thinkLabel, thinkOn, compact = compact) { onToggleThink() }
                     FeaturePill("联网搜索", searchOn, compact = compact) { onToggleSearch() }
                 }
                 Spacer(Modifier.width(4.dp))
