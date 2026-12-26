@@ -58,6 +58,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -65,6 +67,9 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -188,11 +193,31 @@ private object EfPressIndication : Indication {
             tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
             label = "efIndicationWipe",
         )
-        return remember(wipe) {
+        val press by animateFloatAsState(
+            if (pressed) 1f else 0f,
+            tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
+            label = "efIndicationPress",
+        )
+        return remember(wipe, press) {
             object : IndicationInstance {
                 override fun ContentDrawScope.drawIndication() {
-                    drawContent()
-                    if (wipe > 0f) drawRect(Signal.copy(alpha = 0.72f), size = androidx.compose.ui.geometry.Size(size.width * wipe, size.height))
+                    val shrink = 1f - 0.015f * press
+                    val sink = 1.dp.toPx() * press
+                    val pivot = center
+                    withTransform({
+                        scale(shrink, shrink, pivot)
+                        translate(0f, sink)
+                    }) {
+                        this@drawIndication.drawContent()
+                        if (wipe > 0f) drawRect(Signal.copy(alpha = 0.72f), size = androidx.compose.ui.geometry.Size(size.width * wipe, size.height))
+                        if (wipe > 0.02f && wipe < 0.995f) {
+                            drawRect(
+                                Color.White.copy(alpha = 0.8f),
+                                topLeft = androidx.compose.ui.geometry.Offset(size.width * wipe - 4.dp.toPx(), 0f),
+                                size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -233,7 +258,7 @@ fun EfTheme(dark: Boolean, content: @Composable () -> Unit) {
 }
 
 @Composable
-fun EfSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, enabled: Boolean = true, modifier: Modifier = Modifier, contentDescription: String? = null) {
+fun EfSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled: Boolean = true, modifier: Modifier = Modifier, contentDescription: String? = null) {
     val motion = LocalMotion.current
     val touch = minTouchDp()
     val bg by animateColorAsState(if (checked) Signal else EfRuntime.colors.chip, tween(if (motion.enabled) 280 else 0, easing = MechEasing), label = "efSwitchBg")
@@ -245,7 +270,10 @@ fun EfSwitch(checked: Boolean, onCheckedChange: (Boolean) -> Unit, enabled: Bool
                 if (contentDescription != null) this.contentDescription = contentDescription
                 stateDescription = if (checked) "开启" else "关闭"
             }
-            .clickable(enabled = enabled, role = Role.Switch) { onCheckedChange(!checked) },
+            .then(
+                if (onCheckedChange != null) Modifier.clickable(enabled = enabled, role = Role.Switch) { onCheckedChange(!checked) }
+                else Modifier,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         Box(Modifier.width(42.dp).height(22.dp).clip(CutSmall).background(bg)) {
@@ -268,17 +296,43 @@ fun EfButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
     val fg = when { pressed && danger -> c.panel; pressed || primary -> OnSignal; danger -> c.danger; else -> c.ink }
     Box(
         modifier.heightIn(min = touch).clip(CutButton)
-            .graphicsLayer { translationY = if (pressed) 1.dp.toPx() else 0f }
-            .drawBehind { drawRect(rest); drawRect(fill, size = size.copy(width = size.width * wipe)) }
+            .efPressGraphics(source)
+            .drawBehind {
+                drawRect(rest)
+                drawRect(fill, size = size.copy(width = size.width * wipe))
+                if (wipe > 0.02f && wipe < 0.995f) drawRect(Color.White.copy(alpha = 0.8f), topLeft = androidx.compose.ui.geometry.Offset(size.width * wipe - 4.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
+            }
             .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = {
                 runCatching { view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP) }
                 onClick()
             })
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 20.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         androidx.compose.material3.Text(label, style = TextStyle(fontSize = 13.sp, color = fg, fontWeight = FontWeight.Bold))
     }
+}
+
+/** 自定义按压控件共用：按下缩小 1.5% 并下沉 1px，松手恢复。 */
+@Composable
+fun Modifier.efPressGraphics(
+    source: InteractionSource,
+    sink: Boolean = true,
+    scaleDown: Float = 0.985f,
+): Modifier {
+    val motion = LocalMotion.current
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        if (pressed) scaleDown else 1f,
+        tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
+        label = "efPressScale",
+    )
+    val sinkDp by animateDpAsState(
+        if (pressed && sink) 1.dp else 0.dp,
+        tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
+        label = "efPressSink",
+    )
+    return graphicsLayer { scaleX = scale; scaleY = scale; translationY = sinkDp.toPx() }
 }
 
 /**
@@ -298,17 +352,40 @@ fun minTouchDp(): Dp {
 @Composable
 fun Modifier.minTouchHeight(): Modifier = heightIn(min = minTouchDp())
 
+/** 标题/字标从左向右推入：只裁切绘制，不改布局。 */
+fun Modifier.efDriveReveal(progress: Float): Modifier = drawWithContent {
+    val p = progress.coerceIn(0f, 1f)
+    if (p >= 1f) drawContent()
+    else if (p > 0f) clipRect(right = size.width * p) { this@drawWithContent.drawContent() }
+}
+
 /** 终末地看板：白板，顶边 5dp 粗墨页签，右下切角。 */
 @Composable
 fun EfPanel(
     modifier: Modifier = Modifier,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
+    val motion = LocalMotion.current
+    var touching by remember { mutableStateOf(false) }
+    val tab by animateFloatAsState(
+        if (touching) 1f else 0.14f,
+        tween(if (motion.enabled) 400 else 0, easing = MechEasing),
+        label = "panelTab",
+    )
     Column(
-        modifier.fillMaxWidth().clip(CutPanel).background(Card).border(1.dp, Hairline, CutPanel),
+        modifier.fillMaxWidth().clip(CutPanel).background(Card).border(1.dp, Hairline, CutPanel)
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val down = event.changes.any { it.pressed }
+                        if (touching != down) touching = down
+                    }
+                }
+            },
     ) {
         Box(Modifier.fillMaxWidth().height(5.dp).background(Card)) {
-            Box(Modifier.fillMaxWidth(0.14f).fillMaxHeight().background(Ink))
+            Box(Modifier.fillMaxWidth(tab).fillMaxHeight().background(Ink))
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), content = content)
     }
@@ -317,10 +394,31 @@ fun EfPanel(
 /** 设置页的英文分区眉标，后接一条细线。 */
 @Composable
 fun EfSectionTitle(text: String, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    val motion = LocalMotion.current
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val reveal by animateFloatAsState(
+        if (shown) 1f else 0f,
+        tween(if (motion.enabled) 360 else 0, easing = MechEasing),
+        label = "sectionReveal",
+    )
+    val shift by animateDpAsState(
+        if (shown) 0.dp else 8.dp,
+        tween(if (motion.enabled) 360 else 0, easing = MechEasing),
+        label = "sectionShift",
+    )
+    Row(
+        modifier.fillMaxWidth().graphicsLayer { alpha = reveal; translationX = shift.toPx() },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         androidx.compose.material3.Text(text, style = EyebrowStyle)
         Spacer(Modifier.width(8.dp))
-        Box(Modifier.weight(1f).height(1.dp).background(Hairline))
+        Box(
+            Modifier.weight(1f).height(1.dp).background(Hairline).graphicsLayer {
+                scaleX = reveal
+                transformOrigin = TransformOrigin(0f, 0.5f)
+            },
+        )
     }
 }
 
@@ -336,6 +434,12 @@ fun EfTextField(
 ) {
     var focused by remember { mutableStateOf(false) }
     val touch = minTouchDp()
+    val motion = LocalMotion.current
+    val focusLine by animateFloatAsState(
+        if (focused) 1f else 0f,
+        tween(if (motion.enabled) 180 else 0, easing = SnapEasing),
+        label = "fieldFocusLine",
+    )
     Column(modifier) {
         androidx.compose.material3.Text(label, style = LabelStyle.copy(fontSize = 13.sp))
         Spacer(Modifier.height(4.dp))
@@ -351,9 +455,12 @@ fun EfTextField(
                 textStyle = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, color = Ink),
                 cursorBrush = SolidColor(Ink),
             )
-            if (focused) {
-                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp).background(Trace))
-            }
+            Box(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp).background(Trace).graphicsLayer {
+                    scaleX = focusLine
+                    transformOrigin = TransformOrigin(0f, 0.5f)
+                },
+            )
         }
     }
 }
@@ -361,8 +468,18 @@ fun EfTextField(
 /** 提示：白底细框，前面一面黄色小旗。错误/注意都用这个，不用红色。 */
 @Composable
 fun EfNotice(text: String, modifier: Modifier = Modifier) {
+    val motion = LocalMotion.current
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val wipe by animateFloatAsState(
+        if (shown) 1f else 0f,
+        tween(if (motion.enabled) 280 else 0, easing = MechEasing),
+        label = "noticeWipe",
+    )
     Row(
-        modifier.fillMaxWidth().background(Card).border(1.dp, Hairline, R)
+        modifier.fillMaxWidth().drawWithContent {
+            clipRect(right = size.width * wipe) { this@drawWithContent.drawContent() }
+        }.background(Card).border(1.dp, Hairline, R)
             .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

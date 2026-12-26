@@ -1,9 +1,9 @@
 # 当前状态
-- 版本：4.0.0-beta.9（versionCode 71）
+- 版本：4.0.0-beta.10（versionCode 72）
 - 状态：开发版已编译并打包；本轮只跑过 `WatchUiCheckTest`（通过），全量测试和真机验收未做
 - 最新修复：物理 48dp 热区、主要数字动画、设置冲突/口径、显示页真实预览、长会话性能、后台通知、功能 bug 与死代码清理
-- 测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.9/DSH-Lite-4.0.0-beta.9-watch.apk`
-- SHA-256：4b46df22da5c21e8245883e5be34dbb06df2949b70d0821b1ad32b903ddd057e
+- 测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.10/DSH-Lite-4.0.0-beta.10-watch.apk`
+- SHA-256：2347c97bc79ae8915d1846df59ee2ae36a070aa5581657c20ffda28e30e9093b
 - 当前权威进度：见 `progress.md` / `HANDOVER.md`
 - 待真机验证：Shizuku 授权并调用 `shizuku_shell`、平板长会话滚动、安装后存储占用
 - 用户偏好：下回把逐页视觉美化与截图放在最高优先级，先于其它功能和测试

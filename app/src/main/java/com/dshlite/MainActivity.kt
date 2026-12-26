@@ -205,6 +205,7 @@ import com.dshlite.ui.TitleStyle
 import com.dshlite.ui.LiteMotion
 import com.dshlite.ui.LocalMotion
 import com.dshlite.ui.minTouchDp
+import com.dshlite.ui.efPressGraphics
 import com.dshlite.runtime.ApprovalDecision
 import com.dshlite.runtime.ChatRuntimeManager
 import com.dshlite.runtime.ToolCallRecord
@@ -392,8 +393,9 @@ internal fun MiniAction(label: String, color: Color, small: Boolean = false, onC
             .drawBehind {
                 drawRect(bg)
                 if (wipe > 0f) drawRect(fill, size = size.copy(width = size.width * wipe))
+                if (wipe > 0.02f && wipe < 0.995f) drawRect(Paper.copy(alpha = 0.8f), topLeft = androidx.compose.ui.geometry.Offset(size.width * wipe - 4.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
             }
-            .graphicsLayer { translationY = if (pressed) 1.dp.toPx() else 0f }
+            .efPressGraphics(source)
             .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }
             .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
@@ -433,8 +435,9 @@ internal fun DialogOption(label: String, color: Color, onClick: () -> Unit) {
             .drawBehind {
                 drawRect(bg)
                 if (wipe > 0f) drawRect(fill, size = size.copy(width = size.width * wipe))
+                if (wipe > 0.02f && wipe < 0.995f) drawRect(Paper.copy(alpha = 0.8f), topLeft = androidx.compose.ui.geometry.Offset(size.width * wipe - 4.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
             }
-            .graphicsLayer { translationY = if (pressed) 1.dp.toPx() else 0f }
+            .efPressGraphics(source)
             .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

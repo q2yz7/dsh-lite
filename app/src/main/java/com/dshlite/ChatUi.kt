@@ -206,6 +206,8 @@ import com.dshlite.ui.CommandBar
 import com.dshlite.ui.MdText
 import com.dshlite.ui.StreamingMdText
 import com.dshlite.ui.minTouchDp
+import com.dshlite.ui.efPressGraphics
+import com.dshlite.ui.EfReveal
 import com.dshlite.ui.AttachmentStrip
 import com.dshlite.ui.AttachmentList
 import com.dshlite.ui.DisplayStyle
@@ -711,7 +713,7 @@ internal fun ChatScreen(
                 enter = expandVertically(tween(if (motion.enabled) 180 else 0, easing = MechEasing)) +
                     fadeIn(tween(if (motion.enabled) 160 else 0, easing = MechEasing)),
                 exit = shrinkVertically(tween(if (motion.enabled) 140 else 0, easing = MechEasing)) +
-                    fadeOut(tween(if (motion.enabled) 120 else 0, easing = MechEasing)),
+                    fadeOut(tween(if (motion.enabled) 250 else 0, easing = MechEasing)),
             ) {
                 val pending = runtime.pendingApproval != null
                 val tools = runtime.activeTools
@@ -803,7 +805,7 @@ internal fun ChatScreen(
         AnimatedVisibility(
             visible = !atBottom,
             enter = fadeIn(tween(if (motion.enabled) 160 else 0)) + slideInVertically(tween(if (motion.enabled) 180 else 0, easing = SnapEasing)) { it / 4 },
-            exit = fadeOut(tween(if (motion.enabled) 120 else 0)) + slideOutVertically(tween(if (motion.enabled) 140 else 0, easing = MechEasing)) { it / 4 },
+            exit = fadeOut(tween(if (motion.enabled) 250 else 0)) + slideOutVertically(tween(if (motion.enabled) 140 else 0, easing = MechEasing)) { it / 4 },
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(
@@ -916,14 +918,14 @@ internal fun ChatScreen(
                     Text("// MENU", style = EyebrowStyle.copy(fontSize = 10.sp, color = CommandBarText.copy(alpha = 0.62f)))
                     Spacer(Modifier.height(8.dp))
                 }
-                AccountCard(prefs) { fromDrawer { onAccount() } }
+                EfReveal(0) { AccountCard(prefs) { fromDrawer { onAccount() } } }
                 Spacer(Modifier.height(8.dp))
-                DrawerCard("00", "对话", "当前", current = true) { drawer = 0f }
-                DrawerCard("01", "模型", prefs.activeModel()) { fromDrawer { onModel() } }
-                DrawerCard("02", "会话", "切换 / 管理") { fromDrawer { onSessions() } }
-                DrawerCard("03", "用量", "按会话统计") { fromDrawer { onUsage() } }
-                DrawerCard("04", "设置", "模型 / 显示 / 工具") { fromDrawer { onSettings() } }
-                DrawerCard("05", "导出", "会话 / 日志") { drawer = 0f; confirmExport = true }
+                EfReveal(1) { DrawerCard("00", "对话", "当前", current = true) { drawer = 0f } }
+                EfReveal(2) { DrawerCard("01", "模型", prefs.activeModel()) { fromDrawer { onModel() } } }
+                EfReveal(3) { DrawerCard("02", "会话", "切换 / 管理") { fromDrawer { onSessions() } } }
+                EfReveal(4) { DrawerCard("03", "用量", "按会话统计") { fromDrawer { onUsage() } } }
+                EfReveal(5) { DrawerCard("04", "设置", "模型 / 显示 / 工具") { fromDrawer { onSettings() } } }
+                EfReveal(6) { DrawerCard("05", "导出", "会话 / 日志") { drawer = 0f; confirmExport = true } }
                 Spacer(Modifier.height(if (compactScreen) 0.dp else 24.dp))
             }
         }
@@ -963,7 +965,7 @@ internal fun DrawerCard(index: String, title: String, sub: String, current: Bool
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val bar by animateFloatAsState(if (pressed) 1f else 0f, tween(if (motion.enabled) 200 else 0, easing = SnapEasing), label = "drawerBar")
-    val shift by animateDpAsState(if (pressed) 6.dp else 0.dp, tween(if (motion.enabled) 120 else 0, easing = SnapEasing), label = "drawerShift")
+    val shift by animateDpAsState(if (pressed) 6.dp else 0.dp, tween(if (motion.enabled) 250 else 0, easing = SnapEasing), label = "drawerShift")
     val barColor = Trace
     Column(Modifier.fillMaxWidth()) {
         Row(
@@ -1087,7 +1089,7 @@ private fun ProcessThinkingRow(e: ProcessEvent, compact: Boolean, defaultOpen: B
         AnimatedVisibility(
             visible = open,
             enter = expandVertically(tween(if (motion.enabled) 180 else 0, easing = MechEasing)) +
-                fadeIn(tween(if (motion.enabled) 120 else 0, easing = MechEasing)),
+                fadeIn(tween(if (motion.enabled) 250 else 0, easing = MechEasing)),
             exit = shrinkVertically(tween(if (motion.enabled) 140 else 0, easing = MechEasing)) +
                 fadeOut(tween(if (motion.enabled) 100 else 0, easing = MechEasing)),
         ) {
@@ -1142,7 +1144,7 @@ internal fun ToolCallCards(records: List<ToolCallRecord>, compact: Boolean) {
         AnimatedVisibility(
             visible = open,
             enter = expandVertically(tween(if (motion.enabled) 180 else 0, easing = MechEasing)) +
-                fadeIn(tween(if (motion.enabled) 120 else 0, easing = MechEasing)),
+                fadeIn(tween(if (motion.enabled) 250 else 0, easing = MechEasing)),
             exit = shrinkVertically(tween(if (motion.enabled) 140 else 0, easing = MechEasing)) +
                 fadeOut(tween(if (motion.enabled) 100 else 0, easing = MechEasing)),
         ) {
@@ -1187,7 +1189,7 @@ private fun ToolCallRow(rec: ToolCallRecord, compact: Boolean, prefix: String = 
         AnimatedVisibility(
             visible = open,
             enter = expandVertically(tween(if (motion.enabled) 180 else 0, easing = MechEasing)) +
-                fadeIn(tween(if (motion.enabled) 120 else 0, easing = MechEasing)),
+                fadeIn(tween(if (motion.enabled) 250 else 0, easing = MechEasing)),
             exit = shrinkVertically(tween(if (motion.enabled) 140 else 0, easing = MechEasing)) +
                 fadeOut(tween(if (motion.enabled) 100 else 0, easing = MechEasing)),
         ) {
@@ -1330,7 +1332,7 @@ internal fun Bubble(
                                 AnimatedVisibility(
                                     visible = thinkOpen,
                                     enter = expandVertically(tween(if (motion.enabled) 180 else 0, easing = MechEasing)) +
-                                        fadeIn(tween(if (motion.enabled) 120 else 0, easing = MechEasing)),
+                                        fadeIn(tween(if (motion.enabled) 250 else 0, easing = MechEasing)),
                                     exit = shrinkVertically(tween(if (motion.enabled) 140 else 0, easing = MechEasing)) +
                                         fadeOut(tween(if (motion.enabled) 100 else 0, easing = MechEasing)),
                                 ) {
@@ -1534,7 +1536,7 @@ internal fun InputBar(
                     visible = busy || input.isNotBlank() || hasAttachments,
                     enter = fadeIn(tween(if (motion.enabled) 140 else 0, easing = SnapEasing)) +
                         slideInHorizontally(tween(if (motion.enabled) 180 else 0, easing = SnapEasing)) { it / 2 },
-                    exit = fadeOut(tween(if (motion.enabled) 120 else 0, easing = MechEasing)) +
+                    exit = fadeOut(tween(if (motion.enabled) 250 else 0, easing = MechEasing)) +
                         slideOutHorizontally(tween(if (motion.enabled) 140 else 0, easing = MechEasing)) { it / 2 },
                 ) {
                     if (busy) {
@@ -1569,8 +1571,9 @@ private fun FeaturePill(label: String, active: Boolean, compact: Boolean = false
             .drawBehind {
                 drawRect(if (active) Signal else Chip)
                 if (pressed && !active) drawRect(Signal, size = androidx.compose.ui.geometry.Size(size.width * wipe, size.height))
+                if (pressed && !active && wipe > 0.02f && wipe < 0.995f) drawRect(Paper.copy(alpha = 0.8f), topLeft = androidx.compose.ui.geometry.Offset(size.width * wipe - 4.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
             }
-            .graphicsLayer { translationY = if (pressed) 1.dp.toPx() else 0f }
+            .efPressGraphics(source)
             .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
