@@ -1,8 +1,8 @@
 # DSH Lite 进度
 - 更新时间：2026-12-26
-- 当前版本：4.0.0-beta.10（versionCode 72）
-- 当前测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.10/DSH-Lite-4.0.0-beta.10-watch.apk`
-- SHA-256：`2347c97bc79ae8915d1846df59ee2ae36a070aa5581657c20ffda28e30e9093b`
+- 当前版本：4.0.0-beta.11（versionCode 73）
+- 当前测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.11/DSH-Lite-4.0.0-beta.11-watch.apk`
+- SHA-256：`359d6272418f841f5d4a7e102fe67d226ac27854f9049e02f19f200cac697c99`
 - 本地状态：当前改动已编译；`WatchUiCheckTest` 通过；本轮未跑全量测试
 - 目标状态：开发版可体验；真机验证和全量测试待做
 ## 已完成

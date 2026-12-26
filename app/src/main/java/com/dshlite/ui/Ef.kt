@@ -241,7 +241,8 @@ fun EfTheme(dark: Boolean, content: @Composable () -> Unit) {
         surface = c.panel, onSurface = c.ink, surfaceVariant = c.chip, onSurfaceVariant = c.ink2,
         outline = c.rule, outlineVariant = c.rule, error = c.danger, onError = c.panel,
     )
-    CompositionLocalProvider(
+    MaterialTheme(colorScheme = scheme, typography = EfTypography, shapes = EfShapes) {
+        CompositionLocalProvider(
             LocalEf provides c,
             LocalIndication provides EfPressIndication,
             LocalRippleConfiguration provides null,
@@ -253,7 +254,8 @@ fun EfTheme(dark: Boolean, content: @Composable () -> Unit) {
                 fontFeatureSettings = "tnum",
             ),
         ) {
-        MaterialTheme(colorScheme = scheme, typography = EfTypography, shapes = EfShapes, content = content)
+            content()
+        }
     }
 }
 
