@@ -1,14 +1,11 @@
 # DSH Lite 进度
-
 - 更新时间：2026-12-26
-- 当前版本：4.0.0-beta.7（versionCode 69）
-- 当前测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.7/DSH-Lite-4.0.0-beta.7-watch.apk`
-- SHA-256：59bf2bbb6483380bf6b3992e7e923ba673491b9c17e6ba01b4baad484224244c
+- 当前版本：4.0.0-beta.8（versionCode 70）
+- 当前测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.8/DSH-Lite-4.0.0-beta.8-watch.apk`
+- SHA-256：`1d7af777e6f6c474f9f6f8971bf5e66842a788896005e0728631f1f77cf855db`
 - 本地状态：当前改动已编译；`WatchUiCheckTest` 通过；本轮未跑全量测试
 - 目标状态：开发版可体验；真机验证和全量测试待做
-
 ## 已完成
-
 - 统一单一分支，清理多 worktree 遗留
 - 聊天导出拆分：只生成 Markdown + JSON，日志独立导出
 - 思考 / 工具 / 联网搜索按 DSH 式有序事件保存、流式显示、可导出
@@ -31,31 +28,22 @@
 - beta.5 用户反馈打不开：确认是 `ShizukuProvider` 的 `exported=false` 触发启动崩溃；beta.6 改回官方要求的 `true`（仍由 `INTERACT_ACROSS_USERS_FULL` 权限保护），并补启动回归测试
 - `shizuku_shell` 同时读取 stdout/stderr，加 60 秒超时、输出上限和进程终止；补 JVM 回归测试
 - 新增 MainActivity 启动冒烟测试，覆盖进程启动、主题与首个页面创建
-
 ## 待真机验证
-
 1. 在有 Shizuku 的设备上授权应用，并实际调用 `shizuku_shell`
 2. 平板长会话滚动与性能
 3. 安装后存储占用
-
 当前环境 `adb devices` 只有 `emulator-5554 unauthorized`，没有在线手表或平板，因此上述三项无法由当前会话完成。
-
 ## 构建
-
 ```bash
 export ANDROID_HOME=/root/android-sdk
 export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-arm64
 export PATH=/usr/lib/jvm/java-17-openjdk-arm64/bin:$PATH
-
 /root/gradle-8.9/bin/gradle :app:assembleRelease \
   --offline --no-daemon --max-workers=1 \
   -Pkotlin.compiler.execution.strategy=in-process \
   -Dorg.gradle.jvmargs="-Xmx640m -XX:+UseSerialGC -XX:MaxMetaspaceSize=384m"
 ```
-
 Release 使用固定 debug 签名；换签名需要卸载重装并会丢会话。
-
 ## 已知事项
-
 - 真机验证未完成前，不把当前包称为最终完成版。
 - 剩余真机项如发现问题，按问题结果继续修。

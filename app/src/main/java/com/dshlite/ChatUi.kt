@@ -38,6 +38,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -204,7 +205,6 @@ import com.dshlite.ui.CommandBarText
 import com.dshlite.ui.CommandBar
 import com.dshlite.ui.MdText
 import com.dshlite.ui.StreamingMdText
-import com.dshlite.ui.EfScrambleText
 import com.dshlite.ui.minTouchDp
 import com.dshlite.ui.AttachmentStrip
 import com.dshlite.ui.AttachmentList
@@ -744,7 +744,7 @@ internal fun ChatScreen(
                             if (sub.isNotBlank()) Text(sub, style = MetaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         if (tools.isNotEmpty()) {
-                            EfScrambleText(tools.size.toString(), style = MetaStyle.copy(color = Ink, fontSize = 14.sp))
+                            Text(tools.size.toString(), style = MetaStyle.copy(color = Ink, fontSize = 14.sp))
                         } else {
                             Text("进行中", style = MetaStyle.copy(color = Ink))
                         }
@@ -919,9 +919,9 @@ internal fun ChatScreen(
                 Spacer(Modifier.height(8.dp))
                 DrawerCard("00", "对话", "当前", current = true) { drawer = 0f }
                 DrawerCard("01", "模型", prefs.activeModel()) { fromDrawer { onModel() } }
-                DrawerCard("02", "会话", "切换 / 新建 / 删除") { fromDrawer { onSessions() } }
+                DrawerCard("02", "会话", "切换 / 管理") { fromDrawer { onSessions() } }
                 DrawerCard("03", "用量", "按会话统计") { fromDrawer { onUsage() } }
-                DrawerCard("04", "设置", "对话 · 语音 · 日志") { fromDrawer { onSettings() } }
+                DrawerCard("04", "设置", "模型 / 显示 / 工具") { fromDrawer { onSettings() } }
                 DrawerCard("05", "导出", "会话 / 日志") { drawer = 0f; confirmExport = true }
                 Spacer(Modifier.height(if (compactScreen) 0.dp else 24.dp))
             }
@@ -962,17 +962,19 @@ internal fun DrawerCard(index: String, title: String, sub: String, current: Bool
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val bar by animateFloatAsState(if (pressed) 1f else 0f, tween(if (motion.enabled) 200 else 0, easing = SnapEasing), label = "drawerBar")
+    val shift by animateDpAsState(if (pressed) 6.dp else 0.dp, tween(if (motion.enabled) 120 else 0, easing = SnapEasing), label = "drawerShift")
+    val barColor = Trace
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = touch).clip(CutSmall)
                 .background(if (current) Signal else Color.Transparent)
-                .drawBehind { if (!current && bar > 0f) drawRect(Signal, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * bar)) }
-                .graphicsLayer { translationX = if (pressed) 6.dp.toPx() else 0f }
+                .drawBehind { if (!current && bar > 0f) drawRect(barColor, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * bar)) }
+                .graphicsLayer { translationX = shift.toPx() }
                 .clickable(interactionSource = source, indication = LocalIndication.current, role = Role.Button) { onClick() }
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            EfScrambleText(index, style = NumStyle.copy(color = if (current) OnSignal else CommandBarText.copy(alpha = 0.5f)), modifier = Modifier.width(24.dp))
+            Text(index, style = NumStyle.copy(color = if (current) OnSignal else CommandBarText.copy(alpha = 0.5f)), modifier = Modifier.width(24.dp))
             Text(
                 title, style = TextStyle(fontSize = if (compact) 13.sp else 15.sp, lineHeight = if (compact) 16.sp else 20.sp, fontWeight = FontWeight.Bold,
                     color = if (current) OnSignal else CommandBarText), modifier = Modifier.weight(1f),
@@ -1072,13 +1074,12 @@ private fun ProcessThinkingRow(e: ProcessEvent, compact: Boolean, defaultOpen: B
     var open by remember(e.id) { mutableStateOf(defaultOpen) }
     val motion = LocalMotion.current
     Column(
-        Modifier.fillMaxWidth().clip(R)
-            .clip(CutSmall).background(Card).border(1.dp, Hairline, CutSmall)
+        Modifier.fillMaxWidth().clip(R).background(Card).border(1.dp, Hairline, R)
             .padding(horizontal = 8.dp, vertical = 5.dp),
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = minTouchDp()).clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
             Text("思考", style = MetaStyle.copy(color = Ink, fontSize = 12.sp), modifier = Modifier.weight(1f))
-            EfScrambleText("第 ${e.round + 1} 轮", style = MetaStyle)
+            Text("第 ${e.round + 1} 轮", style = MetaStyle)
             Spacer(Modifier.width(4.dp))
             Text(if (open) "▾" else "▸", fontSize = 10.sp, color = Dim)
         }
@@ -1115,8 +1116,7 @@ internal fun ToolCallCards(records: List<ToolCallRecord>, compact: Boolean) {
     val bad = records.count { it.status in setOf("failed", "denied", "off") }
     val run = records.count { it.status in setOf("running", "awaiting") }
     Column(
-        Modifier.fillMaxWidth().clip(R)
-            .clip(CutSmall).background(Card).border(1.dp, Hairline, CutSmall)
+        Modifier.fillMaxWidth().clip(R).background(Card).border(1.dp, Hairline, R)
             .graphicsLayer { alpha = appear }
             .padding(horizontal = 10.dp, vertical = 8.dp),
     ) {
@@ -1128,13 +1128,13 @@ internal fun ToolCallCards(records: List<ToolCallRecord>, compact: Boolean) {
                 searchCount > 0 -> "工具 $localCount 次 │ 联网 $searchCount 次"
                 else -> "工具 $localCount 次"
             }
-            EfScrambleText(header, style = MetaStyle.copy(color = Ink, fontSize = 12.sp), modifier = Modifier.weight(1f))
+            Text(header, style = MetaStyle.copy(color = Ink, fontSize = 12.sp), modifier = Modifier.weight(1f))
             val summary = buildString {
                 if (run > 0) append("运行 ").append(run).append(" ")
                 if (ok > 0) append("成功 ").append(ok).append(" ")
                 if (bad > 0) append("异常 ").append(bad).append(" ")
             }.trim()
-            if (summary.isNotBlank()) EfScrambleText(summary, style = MetaStyle)
+            if (summary.isNotBlank()) Text(summary, style = MetaStyle)
             Spacer(Modifier.width(4.dp))
             Text(if (open) "▾" else "▸", fontSize = 10.sp, color = Dim)
         }
@@ -1172,9 +1172,11 @@ private fun ToolCallRow(rec: ToolCallRecord, compact: Boolean, prefix: String = 
             .padding(horizontal = 8.dp, vertical = 5.dp),
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = minTouchDp()).clickable { open = !open }, verticalAlignment = Alignment.CenterVertically) {
-            EfScrambleText(
+            Text(
                 prefix + " │ " + when (rec.name) { "deepseek_web_search" -> "联网搜索"; "deepseek_read_url" -> "阅读链接"; else -> rec.name },
                 style = TextStyle(fontSize = 10.sp, color = Ink),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             Text(statusText, style = MetaStyle.copy(color = statusColor))
@@ -1190,7 +1192,7 @@ private fun ToolCallRow(rec: ToolCallRecord, compact: Boolean, prefix: String = 
         ) {
             Column {
                 Spacer(Modifier.height(3.dp))
-                EfScrambleText(
+                Text(
                     (if (rec.risk == "read") "只读" else rec.risk) + if (rec.durationMs > 0) " │ " + rec.durationMs + "ms" else "",
                     style = MetaStyle,
                 )
@@ -1392,7 +1394,7 @@ internal fun Bubble(
                                     Text("完成", style = MetaStyle.copy(color = Ink))
                                     Spacer(Modifier.width(4.dp))
                                 }
-                                if (showTime) EfScrambleText(SimpleDateFormat("HH:mm", Locale.US).format(Date(m.time)), style = MetaStyle)
+                                if (showTime) Text(SimpleDateFormat("HH:mm", Locale.US).format(Date(m.time)), style = MetaStyle)
                                 if (moreMenu != null) {
                                     Box {
                                         IconBtn(icon = { IconMore() }, contentDescription = "更多操作") { menuOpen = true }
@@ -1458,8 +1460,8 @@ internal fun InputBar(
             }
         }
         Column(
-            Modifier.fillMaxWidth().clip(CutButton).background(Panel)
-                .border(1.dp, focusBorder, CutButton),
+            Modifier.fillMaxWidth().clip(R).background(Panel)
+                .border(1.dp, focusBorder, R),
         ) {
             Row(
                 Modifier.fillMaxWidth().padding(

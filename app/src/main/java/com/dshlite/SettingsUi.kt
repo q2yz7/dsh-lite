@@ -34,6 +34,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.snap
@@ -457,7 +458,7 @@ internal fun ModelFields(prefs: Prefs, onSaved: () -> Unit = {}, showSaveButton:
             Text(" │ ", style = MetaStyle)
             Text("思考 " + thinkLevelLabel(prefs.thinkLevel), style = MetaStyle)
             Spacer(Modifier.weight(1f))
-            EfScrambleText("工具 " + ToolAccess.mountedTools(prefs).size, style = MetaStyle)
+            Text("工具 " + ToolAccess.mountedTools(prefs).size, style = MetaStyle)
         }
         Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(4.dp).efHatch(Ink.copy(alpha = 0.16f)))
         Spacer(Modifier.height(8.dp))
@@ -490,9 +491,10 @@ internal fun ModelFields(prefs: Prefs, onSaved: () -> Unit = {}, showSaveButton:
                     val t = clip.getText()?.text
                     if (!t.isNullOrBlank()) { key = t.trim(); msg = "已粘贴密钥" } else msg = "剪贴板是空的"
                 }
-                Button(onClick = {
-                    if (!isDeepSeek && key.isBlank()) { msg = "先填接口密钥"; return@Button }
-                    if (isDeepSeek && key.isBlank() && prefs.dsToken.isBlank()) { msg = "先登录账号或填接口密钥"; return@Button }
+                MiniAction(if (loading) "读取中…" else "读取模型列表", Blue) {
+                    if (loading) return@MiniAction
+                    if (!isDeepSeek && key.isBlank()) { msg = "先填接口密钥"; return@MiniAction }
+                    if (isDeepSeek && key.isBlank() && prefs.dsToken.isBlank()) { msg = "先登录账号或填接口密钥"; return@MiniAction }
                     loading = true; msg = ""
                     scope.launch {
                         val res = runCatching { withContext(Dispatchers.IO) { ModelsApi.list(base, key) } }
@@ -500,14 +502,11 @@ internal fun ModelFields(prefs: Prefs, onSaved: () -> Unit = {}, showSaveButton:
                         res.onSuccess { models = it; msg = if (it.isEmpty()) "没有返回模型" else "读到 " + it.size + " 个" }
                             .onFailure { msg = "读取失败：" + (it.message ?: "") }
                     }
-                }, enabled = !loading, shape = R, modifier = Modifier.heightIn(min = touch),
-                    colors = ButtonDefaults.buttonColors(containerColor = Card, contentColor = Blue)) {
-                    Text(if (loading) "读取中…" else "读取模型列表", fontSize = 12.sp)
                 }
-                if (msg.isNotBlank()) EfScrambleText(msg, style = MetaStyle)
+                if (msg.isNotBlank()) Text(msg, style = MetaStyle)
             }
         } else if (msg.isNotBlank()) {
-            EfScrambleText(msg, style = MetaStyle)
+            Text(msg, style = MetaStyle)
         }
         if (models.isNotEmpty()) {
             Spacer(Modifier.height(4.dp))
@@ -550,16 +549,16 @@ private fun GenerationFields(prefs: Prefs) {
     DisposableEffect(Unit) { onDispose { latestCommit.value() } }
     Column(Modifier.fillMaxWidth()) {
         Spacer(Modifier.height(10.dp))
-        EfScrambleText("温度 " + String.format(java.util.Locale.US, "%.1f", temp), style = LabelStyle)
+        Text("温度 " + String.format(java.util.Locale.US, "%.1f", temp), style = LabelStyle)
         LiteSlider(temp, 0f..1.5f) { temp = it }
         Spacer(Modifier.height(6.dp))
-        EfScrambleText("核采样 " + String.format(java.util.Locale.US, "%.2f", topP), style = LabelStyle)
+        Text("核采样 " + String.format(java.util.Locale.US, "%.2f", topP), style = LabelStyle)
         LiteSlider(topP, 0.1f..1f) { topP = it }
         Spacer(Modifier.height(6.dp))
-        EfScrambleText("最大回复长度 " + maxTok, style = LabelStyle)
+        Text("最大回复长度 " + maxTok, style = LabelStyle)
         LiteSlider(maxTok.toFloat(), 512f..8192f) { maxTok = it.toInt() }
         Spacer(Modifier.height(6.dp))
-        EfScrambleText("思考强度 " + thinkLevelLabel(think), style = LabelStyle)
+        Text("思考强度 " + thinkLevelLabel(think), style = LabelStyle)
         SegRow(listOf("0" to "不思考", "1" to "低", "2" to "高", "3" to "最高"), think.coerceIn(0, 3).toString()) { think = it.toInt() }
     }
 }
@@ -662,7 +661,7 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
         },
     ) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = touch).clip(CutSmall).background(Panel).border(1.dp, Hairline, CutSmall).padding(horizontal = 12.dp),
+            Modifier.fillMaxWidth().heightIn(min = touch).clip(R).background(Panel).border(1.dp, Hairline, R).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BasicTextField(
@@ -702,7 +701,7 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
                         Modifier.clip(CutSmall).background(if (selected) Signal else Ink)
                             .padding(horizontal = 5.dp, vertical = 2.dp),
                     ) {
-                        EfScrambleText(
+                        Text(
                             String.format(Locale.US, "No.%02d", idx + 1),
                             style = NumStyle.copy(color = if (selected) OnSignal else Paper, fontSize = 10.sp),
                         )
@@ -716,7 +715,7 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
                             }
                             Text(s.title, style = TextStyle(fontSize = 14.sp, color = if (selected) Paper else Ink, fontWeight = FontWeight.Medium, lineHeight = 18.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        EfScrambleText(
+                        Text(
                             date + " │ " + s.messages.size + " 条消息",
                             style = MetaStyle.copy(color = if (selected) Paper.copy(alpha = 0.72f) else Dim),
                         )
@@ -827,7 +826,7 @@ private fun HomeSection(text: String, count: Int) {
                 if (en != null) Text("// $en", style = EyebrowStyle.copy(fontSize = 10.sp))
                 Text(text, style = TitleStyle.copy(fontSize = 15.sp))
             }
-            EfScrambleText(count.toString() + " 项", style = NumStyle.copy(color = Dim))
+            Text(count.toString() + " 项", style = NumStyle.copy(color = Dim))
         }
         Spacer(Modifier.height(4.dp))
         Box(Modifier.fillMaxWidth().height(6.dp).efHatch(Ink.copy(alpha = 0.16f)))
@@ -921,23 +920,25 @@ private fun HomeRow(title: String, value: String, icon: String, index: String = 
     val pressed by source.collectIsPressedAsState()
     val bg by animateColorAsState(if (pressed) Chip else Color.Transparent, tween(if (motion.enabled) 100 else 0, easing = SnapEasing), label = "homeRowBg")
     val bar by animateFloatAsState(if (pressed) 1f else 0f, tween(if (motion.enabled) 200 else 0, easing = SnapEasing), label = "homeRowBar")
+    val shift by animateDpAsState(if (pressed) 6.dp else 0.dp, tween(if (motion.enabled) 120 else 0, easing = SnapEasing), label = "homeRowShift")
+    val barColor = Trace
     EfReveal(index = index.toIntOrNull() ?: 0, modifier = Modifier.fillMaxWidth()) {
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = touch).testTag(Tags.row(title)).background(bg)
-                .drawBehind { if (bar > 0f) drawRect(Signal, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * bar)) }
-                .graphicsLayer { translationX = if (pressed) 6.dp.toPx() else 0f }
+                .drawBehind { if (bar > 0f) drawRect(barColor, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * bar)) }
+                .graphicsLayer { translationX = shift.toPx() }
                 .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (index.isNotBlank()) {
-                EfScrambleText(index, style = NumStyle, modifier = Modifier.width(24.dp))
+                Text(index, style = NumStyle, modifier = Modifier.width(24.dp))
             }
             HomeGlyph(icon)
             Spacer(Modifier.width(10.dp))
             Text(title, style = BodyStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (value.isNotBlank()) EfScrambleText(value, style = MetaStyle)
+            if (value.isNotBlank()) Text(value, style = MetaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.width(6.dp))
             Text("›", fontSize = 16.sp, color = Dim)
         }
@@ -1104,7 +1105,7 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                         Text("会话 ", style = MetaStyle)
                         EfScrambleNumber(Store.sessions.size.toLong(), style = MetaStyle.copy(color = Ink))
                         Spacer(Modifier.weight(1f))
-                    EfScrambleText("v" + BuildConfig.VERSION_NAME, style = NumStyle.copy(color = Dim))
+                    Text("v" + BuildConfig.VERSION_NAME, style = NumStyle.copy(color = Dim))
                     }
                     Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp).height(6.dp).efHatch(Ink.copy(alpha = 0.16f)))
                 }
@@ -1162,11 +1163,11 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                             overflow = TextOverflow.Ellipsis,
                         )
                         Spacer(Modifier.height(6.dp))
-                        Row(Modifier.fillMaxWidth().clip(CutSmall).background(Chip).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                            EfScrambleText(String.format(Locale.US, "No.%02d", sessionNo), style = NumStyle.copy(color = Ink))
+                        Row(Modifier.fillMaxWidth().clip(R).background(Chip).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(String.format(Locale.US, "No.%02d", sessionNo), style = NumStyle.copy(color = Ink))
                             Spacer(Modifier.width(8.dp))
                             Text(current.title.ifBlank { "当前会话" }, style = SmallStyle.copy(color = Ink), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            EfScrambleText(current.messages.size.toString() + " 条", style = MetaStyle)
+                            Text(current.messages.size.toString() + " 条", style = MetaStyle)
                         }
                     }
                     Spacer(Modifier.height(10.dp))
@@ -1200,7 +1201,7 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                     MemoryPluginSection(prefs)
                 }
                 SettingsPage.Perf -> {
-                    EfScrambleText("流式刷新间隔 " + prefs.streamIntervalMs + " ms", style = LabelStyle)
+                    Text("流式刷新间隔 " + prefs.streamIntervalMs + " ms", style = LabelStyle)
                     LiteSlider(prefs.streamIntervalMs.toFloat(), 32f..200f) { prefs.streamIntervalMs = it.toInt() }
                     Spacer(Modifier.height(6.dp))
                     val perf = com.dshlite.runtime.PerfMonitor.last
@@ -1241,9 +1242,9 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                 SettingsPage.Voice -> {
                     ToggleRow("回答后自动朗读", prefs.readAloud) { prefs.readAloud = it }
                     Spacer(Modifier.height(10.dp))
-        EfScrambleText("语速 " + String.format(java.util.Locale.US, "%.1f", prefs.ttsRate), style = LabelStyle)
+        Text("语速 " + String.format(java.util.Locale.US, "%.1f", prefs.ttsRate), style = LabelStyle)
                     LiteSlider(prefs.ttsRate, 0.5f..2f) { prefs.ttsRate = it }
-        EfScrambleText("音调 " + String.format(java.util.Locale.US, "%.1f", prefs.ttsPitch), style = LabelStyle)
+        Text("音调 " + String.format(java.util.Locale.US, "%.1f", prefs.ttsPitch), style = LabelStyle)
                     LiteSlider(prefs.ttsPitch, 0.5f..2f) { prefs.ttsPitch = it }
                 }
                 SettingsPage.Usage -> {
@@ -1252,11 +1253,11 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                 SettingsPage.About -> {
                     Text("// DSH LITE", style = EyebrowStyle.copy(fontSize = 10.sp))
                     Spacer(Modifier.height(2.dp))
-                    EfScrambleText("DSH LITE " + BuildConfig.VERSION_NAME, style = DisplayStyle.copy(fontSize = 26.sp))
+                    Text("DSH LITE " + BuildConfig.VERSION_NAME, style = DisplayStyle.copy(fontSize = 26.sp))
                     Spacer(Modifier.height(12.dp))
                     Text("更新说明", style = LabelStyle)
                     Spacer(Modifier.height(4.dp))
-                    Text("4.0.0-beta.7\n· 触控热区统一到物理 48dp（手表整体缩放后仍达标）；主要数字接入落定动画\n· 设置冲突/口径修正：只读自动允许、思考强度持久化、显示页真实会话预览、首页真实计数、模型页编辑中状态\n· 长会话：Markdown 解析移出主线程、缓存改文本键并限内存、流式节流、缩略图缓存；后台完成/失败与等待确认通知\n· 修复双击返回、自动跟随开关、删除会话释放运行层、登录 token 加密保存；移除工作区/旧调试死代码\n· 本轮为开发版，未跑全量自动测试，先按 beta.7 体验验证\n\n4.0.0-beta.6\n· 修复 ShizukuProvider 导出标记导致的启动闪退；启动回归测试覆盖\n· Shizuku shell 同时读取 stdout/stderr 并加超时，避免大输出卡死\n\n4.0.0-beta.5\n· 增加 Agent 运行期前台保活服务与通知；任务结束/停止后自动结束\n· 补齐 StatRow 数字动画与图标按钮按压反馈\n\n4.0.0-beta.4\n· 所有 StatRow 真实数字统一落定动画；图标按钮接入黄色擦入按压反馈\n· 按 skill 清理遗留圆角；验证完成绿/失败红产品覆盖\n\n4.0.0-beta.3\n· 模型页补搜索/思考/工具真实状态字段；显示页补记录行预览\n· Shizuku API/provider/aidl/shared 接入，R8 缺失类修复\n\n4.0.0-beta.2\n· 尝试加入真实 Shizuku 授权与 shizuku_shell 工具；无授权失败，不伪造权限\n· 不使用 Shizuku 时保持原有 App shell 路径\n\n4.0.0-beta.1\n· 4.0 统一终版：日志拆分、DSH 式过程事件、错误/流式修复、真实性能监测、动画与交互收尾\n· 移除性能页上下文上限展示、WiFi SSID 工具与权限、高级调试入口；供应商按钮等宽\n· 修复长 Markdown 显示星号：长文本改用后台解析，不再原样输出\n· 欢迎页高亮条独立于文字扫出；输入框去掉无效 0 字计数\n\n3.10.0\n· 日志从聊天导出拆开：会话只导 MD+JSON，日志独立导出\n· 修流式思维链默认收起点不开；性能页改为真实请求/工具/上下文/内存指标，删除重复统计\n· 会话列表长按菜单改显式点击入口；高级调试页删掉局域网配对与云端构建\n· Markdown 缓存与选择优化；记忆显示来源时间；数字落定覆盖页头字段与费用；按压反馈加重\n\n3.9.0\n· 记忆支持手动添加/编辑；滚动手势清除选择焦点；联网搜索文案与工具能力同步修正\n· 3.8.0：DSH 式过程事件、错误修复、手表动画、下载/安装工具、导出日志合并、R8\n\n3.8.0\n· 消息过程按 DSH 方式有序保存：思考 / 运行 / 联网搜索分开，流式和导出同步\n· 修复错误双写、空助手消息、重试与截断问题；完成=绿、失败=红\n· 手表恢复完整动画：页面返回、设置通电、数字滚动、工具扫描；取消搜索强制 Flash\n· 导出合并日志；可用工具加下载/安装；性能页加入真实指标；启用 R8 缩小包体\n\n3.7.0\n· 上下文固定 1M，移除 16k/32k/64k 选项\n· 非聊天页继续补：设置行逐行亮起恢复；会话页头眉标；上下文 24 段真实使用条\n· 欢迎页高亮条擦入、三色条扫过；对话框通电裁剪；主要按钮轻触感；按压擦入更明显\n\n3.6.0\n· 导出前二次确认（抽屉/会话列表/快捷命令）；导出结果可复制路径\n· 聊天输入区重做：MESSAGE 标识、实时字数、黄色状态块、细线；统一对话框斜线纹头、标题细线和右对齐操作\n· 设置进场通电展开加跟进运行线；欢迎页三色条扫过；按压擦入增强；行黄条 4dp\n\n3.5.0\n· 会话导出：抽屉新增“导出”入口；同时生成完整 Markdown 与排障 JSON（时间、模型、思考、工具参数/结果、用量、附件名），写入 Download/DSH-Lite/exports/，可复制路径\n· 设置页进场：整页无滑动、无逐行，只做一次内容通电展开（大屏）；手表短淡入；根页面切换直接切换\n· 非聊天页补工业元素：设置页头显示真实版本字段，分组标题带条目数与斜线纹带，会话行改为 No./日期/消息数记录行；会话页头显示会话总数\n\n3.4.0\n· 手表：整机 dp/字号整体收紧，隐藏系统状态/导航栏；聊天顶栏、输入栏、设置栏、抽屉、置底按钮按手表重排\n· 抽屉去上下留白与头尾占位，内容贴满高度；设置首页逐行动画只在非手表使用\n· 换页：手表直接切换，大屏只在短距离滑动；删除整屏斜切快门和双重运动\n· 统一拉丁/数字字体为 Saira，中文回退系统字体；收紧行高；按压出现黄色擦入与行左侧色条\n· 首屏入场、忙碌扫描、数字落定保留于大屏，手表减少重动效\n\n3.3.0\n· 宣传片动效：按压黄色擦入、单层斜切快门换页、首屏入场、处理中扫描条、置底按钮进退、设置逐行亮起、用量数字落定\n· 流式期间联网搜索以工具卡实时出现；历史消息时间由系统提示提供\n· 仍修复置底/跟随、READY 区域清理、会话空白占位、工具卡点击范围\n\n3.2.2\n· 流式输出时逐字强制贴底；移除 READY 左侧等高线装饰\n\n3.2.1\n· 修复置底/自动跟随：流式输出与忙碌条高度变化时持续贴底，移除消息入场动画；置底按钮立即到底\n· 思考链/工具卡只有标题栏可展开，点内容不再误折叠；联网搜索以工具卡展示（服务端工具记录）\n· 空白新对话切走即删、发首条消息才保留；删除 READY 上方斜线图案；输入栏按钮缩小并补按压反馈\n· 系统提示告知模型联网搜索服务端工具；不要猜测历史消息时间；移除页面双重转场\n\n3.2.0\n· 侧边栏打开改为右半屏从左往右滑，去掉边缘滑动和右往左关闭；抽屉改深色编号导航，当前项黄块\n· 联网搜索改用官方 deepseek_web_search；开启搜索时实际请求使用 deepseek-flash\n· 聊天顶栏当前区黄块、空状态斜线纹/等高线、欢迎页实心+空心字标、设置记录行编号；Flash/Pro 文案去快强和点\n· 新消息、忙碌条、发送/停止按钮、输入框聚焦、按钮/记录行按压反馈、页面斜切快门、空状态入场等动效补齐\n\n3.1.0\n· 移除顶部三色条；收窄模型名点击区域；中文统一系统字体，Saira 只留给英文眉标/模型名/数字\n· 思考、工具和可用工具「详情」改为机械展开收起；消息 ⋯ 菜单改为贴在按钮旁的锚点弹出；模型选择去掉勾\n· 显示页新增主题（跟随系统/浅色/深色）、字号（小/标准/大/特大）、消息密度（宽松/标准/紧凑）\n\n3.0.0\n· 终末地风格 UI：纸/墨底、单一荧光黄、切角与直角、Saira 字体、机械动效、自动明暗\n· 聊天 / 抽屉 / 设置全部页面改版；移除旧项目入口；对话框加入退场动画\n\n2.9.1\n· 网络首包失败自动重试一次；语音滑条改为固定尺寸 thumb，按住不再变扁\n\n2.9.0\n· 单一蓝色强调、设置页图标分组、显示页预览；补上若干选中 / 弹窗 / 折叠动画", style = MetaStyle, lineHeight = 15.sp)
+                    Text("4.0.0-beta.8\n· 记录行按压反馈改为 trace 色条 + 6px 短过渡，单击跳转，无长按\n· 清理非交互容器切角；模型读取/工具策略按钮统一切角；数字动画回退到 beta.6 范围；抽屉副标题去掉过期日志\n\n4.0.0-beta.7\n· 触控热区统一到物理 48dp（手表整体缩放后仍达标）；主要数字接入落定动画\n· 设置冲突/口径修正：只读自动允许、思考强度持久化、显示页真实会话预览、首页真实计数、模型页编辑中状态\n· 长会话：Markdown 解析移出主线程、缓存改文本键并限内存、流式节流、缩略图缓存；后台完成/失败与等待确认通知\n· 修复双击返回、自动跟随开关、删除会话释放运行层、登录 token 加密保存；移除工作区/旧调试死代码\n· 本轮为开发版，未跑全量自动测试，先按 beta.7 体验验证\n\n4.0.0-beta.6\n· 修复 ShizukuProvider 导出标记导致的启动闪退；启动回归测试覆盖\n· Shizuku shell 同时读取 stdout/stderr 并加超时，避免大输出卡死\n\n4.0.0-beta.5\n· 增加 Agent 运行期前台保活服务与通知；任务结束/停止后自动结束\n· 补齐 StatRow 数字动画与图标按钮按压反馈\n\n4.0.0-beta.4\n· 所有 StatRow 真实数字统一落定动画；图标按钮接入黄色擦入按压反馈\n· 按 skill 清理遗留圆角；验证完成绿/失败红产品覆盖\n\n4.0.0-beta.3\n· 模型页补搜索/思考/工具真实状态字段；显示页补记录行预览\n· Shizuku API/provider/aidl/shared 接入，R8 缺失类修复\n\n4.0.0-beta.2\n· 尝试加入真实 Shizuku 授权与 shizuku_shell 工具；无授权失败，不伪造权限\n· 不使用 Shizuku 时保持原有 App shell 路径\n\n4.0.0-beta.1\n· 4.0 统一终版：日志拆分、DSH 式过程事件、错误/流式修复、真实性能监测、动画与交互收尾\n· 移除性能页上下文上限展示、WiFi SSID 工具与权限、高级调试入口；供应商按钮等宽\n· 修复长 Markdown 显示星号：长文本改用后台解析，不再原样输出\n· 欢迎页高亮条独立于文字扫出；输入框去掉无效 0 字计数\n\n3.10.0\n· 日志从聊天导出拆开：会话只导 MD+JSON，日志独立导出\n· 修流式思维链默认收起点不开；性能页改为真实请求/工具/上下文/内存指标，删除重复统计\n· 会话列表长按菜单改显式点击入口；高级调试页删掉局域网配对与云端构建\n· Markdown 缓存与选择优化；记忆显示来源时间；数字落定覆盖页头字段与费用；按压反馈加重\n\n3.9.0\n· 记忆支持手动添加/编辑；滚动手势清除选择焦点；联网搜索文案与工具能力同步修正\n· 3.8.0：DSH 式过程事件、错误修复、手表动画、下载/安装工具、导出日志合并、R8\n\n3.8.0\n· 消息过程按 DSH 方式有序保存：思考 / 运行 / 联网搜索分开，流式和导出同步\n· 修复错误双写、空助手消息、重试与截断问题；完成=绿、失败=红\n· 手表恢复完整动画：页面返回、设置通电、数字滚动、工具扫描；取消搜索强制 Flash\n· 导出合并日志；可用工具加下载/安装；性能页加入真实指标；启用 R8 缩小包体\n\n3.7.0\n· 上下文固定 1M，移除 16k/32k/64k 选项\n· 非聊天页继续补：设置行逐行亮起恢复；会话页头眉标；上下文 24 段真实使用条\n· 欢迎页高亮条擦入、三色条扫过；对话框通电裁剪；主要按钮轻触感；按压擦入更明显\n\n3.6.0\n· 导出前二次确认（抽屉/会话列表/快捷命令）；导出结果可复制路径\n· 聊天输入区重做：MESSAGE 标识、实时字数、黄色状态块、细线；统一对话框斜线纹头、标题细线和右对齐操作\n· 设置进场通电展开加跟进运行线；欢迎页三色条扫过；按压擦入增强；行黄条 4dp\n\n3.5.0\n· 会话导出：抽屉新增“导出”入口；同时生成完整 Markdown 与排障 JSON（时间、模型、思考、工具参数/结果、用量、附件名），写入 Download/DSH-Lite/exports/，可复制路径\n· 设置页进场：整页无滑动、无逐行，只做一次内容通电展开（大屏）；手表短淡入；根页面切换直接切换\n· 非聊天页补工业元素：设置页头显示真实版本字段，分组标题带条目数与斜线纹带，会话行改为 No./日期/消息数记录行；会话页头显示会话总数\n\n3.4.0\n· 手表：整机 dp/字号整体收紧，隐藏系统状态/导航栏；聊天顶栏、输入栏、设置栏、抽屉、置底按钮按手表重排\n· 抽屉去上下留白与头尾占位，内容贴满高度；设置首页逐行动画只在非手表使用\n· 换页：手表直接切换，大屏只在短距离滑动；删除整屏斜切快门和双重运动\n· 统一拉丁/数字字体为 Saira，中文回退系统字体；收紧行高；按压出现黄色擦入与行左侧色条\n· 首屏入场、忙碌扫描、数字落定保留于大屏，手表减少重动效\n\n3.3.0\n· 宣传片动效：按压黄色擦入、单层斜切快门换页、首屏入场、处理中扫描条、置底按钮进退、设置逐行亮起、用量数字落定\n· 流式期间联网搜索以工具卡实时出现；历史消息时间由系统提示提供\n· 仍修复置底/跟随、READY 区域清理、会话空白占位、工具卡点击范围\n\n3.2.2\n· 流式输出时逐字强制贴底；移除 READY 左侧等高线装饰\n\n3.2.1\n· 修复置底/自动跟随：流式输出与忙碌条高度变化时持续贴底，移除消息入场动画；置底按钮立即到底\n· 思考链/工具卡只有标题栏可展开，点内容不再误折叠；联网搜索以工具卡展示（服务端工具记录）\n· 空白新对话切走即删、发首条消息才保留；删除 READY 上方斜线图案；输入栏按钮缩小并补按压反馈\n· 系统提示告知模型联网搜索服务端工具；不要猜测历史消息时间；移除页面双重转场\n\n3.2.0\n· 侧边栏打开改为右半屏从左往右滑，去掉边缘滑动和右往左关闭；抽屉改深色编号导航，当前项黄块\n· 联网搜索改用官方 deepseek_web_search；开启搜索时实际请求使用 deepseek-flash\n· 聊天顶栏当前区黄块、空状态斜线纹/等高线、欢迎页实心+空心字标、设置记录行编号；Flash/Pro 文案去快强和点\n· 新消息、忙碌条、发送/停止按钮、输入框聚焦、按钮/记录行按压反馈、页面斜切快门、空状态入场等动效补齐\n\n3.1.0\n· 移除顶部三色条；收窄模型名点击区域；中文统一系统字体，Saira 只留给英文眉标/模型名/数字\n· 思考、工具和可用工具「详情」改为机械展开收起；消息 ⋯ 菜单改为贴在按钮旁的锚点弹出；模型选择去掉勾\n· 显示页新增主题（跟随系统/浅色/深色）、字号（小/标准/大/特大）、消息密度（宽松/标准/紧凑）\n\n3.0.0\n· 终末地风格 UI：纸/墨底、单一荧光黄、切角与直角、Saira 字体、机械动效、自动明暗\n· 聊天 / 抽屉 / 设置全部页面改版；移除旧项目入口；对话框加入退场动画\n\n2.9.1\n· 网络首包失败自动重试一次；语音滑条改为固定尺寸 thumb，按住不再变扁\n\n2.9.0\n· 单一蓝色强调、设置页图标分组、显示页预览；补上若干选中 / 弹窗 / 折叠动画", style = MetaStyle, lineHeight = 15.sp)
                     Spacer(Modifier.height(10.dp))
                     Text("界面字体 Saira 由 SIL Open Font License 1.1 授权，许可证已包含在应用内。", style = SmallStyle)
                     Spacer(Modifier.height(8.dp))
@@ -1321,7 +1322,7 @@ internal fun MemoryPluginSection(prefs: Prefs) {
                         val whenText = if (fact.at > 0L) {
                             java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(fact.at))
                         } else "—"
-                        EfScrambleText(MemoryPlugin.sourceLabel(fact.source) + " │ " + whenText, style = MetaStyle)
+                        Text(MemoryPlugin.sourceLabel(fact.source) + " │ " + whenText, style = MetaStyle)
                     }
                     Box(
                         Modifier.size(touch).clickable(role = Role.Button) { editing = fact.index; editText = fact.text },
@@ -1460,11 +1461,13 @@ internal fun SettingRow(title: String, value: String, onClick: () -> Unit) {
     val pressed by source.collectIsPressedAsState()
     val bg by animateColorAsState(if (pressed) Chip else Color.Transparent, tween(if (motion.enabled) 100 else 0, easing = SnapEasing), label = "settingRowBg")
     val bar by animateFloatAsState(if (pressed) 1f else 0f, tween(if (motion.enabled) 200 else 0, easing = SnapEasing), label = "settingRowBar")
+    val shift by animateDpAsState(if (pressed) 6.dp else 0.dp, tween(if (motion.enabled) 120 else 0, easing = SnapEasing), label = "settingRowShift")
+    val barColor = Trace
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = touch).testTag(Tags.row(title)).background(bg)
-                .drawBehind { if (bar > 0f) drawRect(Signal, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * bar)) }
-                .graphicsLayer { translationX = if (pressed) 6.dp.toPx() else 0f }
+                .drawBehind { if (bar > 0f) drawRect(barColor, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * bar)) }
+                .graphicsLayer { translationX = shift.toPx() }
                 .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }.padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1537,7 +1540,7 @@ internal fun SegRow(options: List<Pair<String, String>>, selected: String, onPic
                 .clickable(role = Role.Tab) { onPick(id) },
             contentAlignment = Alignment.Center,
         ) {
-            EfScrambleText(
+            Text(
                 label,
                 style = TextStyle(
                     fontSize = if (env.compact) 12.sp else 13.sp,
@@ -1600,9 +1603,11 @@ internal fun ToolGroupRow(prefs: Prefs, id: String, title: String, enabled: Bool
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                EfScrambleText(
+                Text(
                     title + " │ " + tools.size + " 个",
                     style = TextStyle(fontSize = 13.sp, color = if (enabled) Ink else Dim),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 if (risky) {
@@ -1638,22 +1643,15 @@ internal fun ToolGroupRow(prefs: Prefs, id: String, title: String, enabled: Bool
                 ) {
                     Text(tool, fontSize = 11.sp, color = Dim, maxLines = 1,
                         overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    Box(
-                        Modifier.clip(R).background(CardHi)
-                            .heightIn(min = touch)
-                            .semantics { contentDescription = tool + " 策略" }
-                            .clickable {
-                                val next = when (policy) {
-                                    "allow" -> "ask"
-                                    "ask" -> "deny"
-                                    else -> "allow"
-                                }
-                                prefs.setToolPolicy(tool, next)
-                                Logx.log("tools", "policy " + tool + "=" + next)
-                            }
-                            .padding(horizontal = 8.dp, vertical = 5.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(label + " ▾", fontSize = 11.sp, color = Blue) }
+                    MiniAction(label + " ▾", Blue) {
+                        val next = when (policy) {
+                            "allow" -> "ask"
+                            "ask" -> "deny"
+                            else -> "allow"
+                        }
+                        prefs.setToolPolicy(tool, next)
+                        Logx.log("tools", "policy " + tool + "=" + next)
+                    }
                 }
             }
             }
@@ -1730,7 +1728,7 @@ internal fun ToolSection(prefs: Prefs, onAdvanced: () -> Unit) {
     val mounted = ToolAccess.mountedTools(prefs)
     val shownGroups = ToolAccess.effectiveGroups(prefs)
     val groupNames = com.dshlite.net.LocalTools.GROUP_LABELS.filterKeys { it in shownGroups }.values.joinToString("、")
-    EfScrambleText(
+    Text(
         if (mounted.isEmpty()) "会发给模型：无"
         else "会发给模型：${mounted.size} 个工具" + if (groupNames.isNotBlank()) "（" + groupNames + "）" else "",
         style = MetaStyle, maxLines = 2, overflow = TextOverflow.Ellipsis,
@@ -1761,7 +1759,7 @@ internal fun ToolSection(prefs: Prefs, onAdvanced: () -> Unit) {
             modifier = Modifier.padding(top = 4.dp))
     }
     Spacer(Modifier.height(4.dp))
-    EfScrambleText("最多调用轮数 " + prefs.toolMaxSteps + " 轮", style = LabelStyle)
+    Text("最多调用轮数 " + prefs.toolMaxSteps + " 轮", style = LabelStyle)
     Spacer(Modifier.height(4.dp))
     LiteSlider(prefs.toolMaxSteps.toFloat(), 1f..10f) { prefs.toolMaxSteps = it.toInt().coerceIn(1, 10) }
     Spacer(Modifier.height(6.dp))
@@ -1805,7 +1803,7 @@ internal fun AdvancedToolsSection(prefs: Prefs) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(f.name, fontSize = 12.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                EfScrambleText((f.size / 1024).toString() + " KB", style = MetaStyle)
+                Text((f.size / 1024).toString() + " KB", style = MetaStyle)
             }
         }
     }
@@ -1941,7 +1939,7 @@ internal fun AccountPage(prefs: Prefs) {
                     Spacer(Modifier.height(4.dp))
                     Text("账号余额", style = LabelStyle)
                     Spacer(Modifier.height(2.dp))
-                    EfScrambleText(
+                    Text(
                         AccountCache.balance?.let {
                             it + if (AccountCache.currency == "CNY") " 元" else " " + AccountCache.currency
                         } ?: if (AccountCache.loading) "获取中…" else "—",
@@ -2003,7 +2001,7 @@ internal fun AccountCard(prefs: Prefs, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(AccountCache.name ?: if (token.isNotBlank()) "DeepSeek 用户" else "未登录", fontSize = 13.sp, color = CommandBarText)
             Spacer(Modifier.height(3.dp))
-            EfScrambleText(
+            Text(
                 if (token.isNotBlank()) "余额：" + (AccountCache.balance?.let { it + if (AccountCache.currency == "CNY") " 元" else " " + AccountCache.currency } ?: "获取中…")
                 else "点这里登录 DeepSeek",
                 style = TextStyle(fontSize = 10.sp, color = CommandBarText.copy(alpha = 0.58f)),
