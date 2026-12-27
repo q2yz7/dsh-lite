@@ -1,6 +1,7 @@
 package com.dshlite
 
 import com.dshlite.ui.efPressSweep
+import com.dshlite.ui.rememberEfPress
 import android.app.Activity
 import android.Manifest
 import android.content.ContentValues
@@ -401,12 +402,7 @@ internal fun FilterChipRow(options: List<Pair<String, String>>, selected: String
             val sel = selected == id
             val motion = LocalMotion.current
             val source = remember(id) { MutableInteractionSource() }
-            val pressed = rememberPressLatch(source)
-            val wipe by animateFloatAsState(
-                if (pressed) 1f else 0f,
-                tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
-                label = "chipWipe",
-            )
+            val press = rememberEfPress(source)
             val bg by animateColorAsState(
                 if (sel) Signal else Chip,
                 tween(if (motion.enabled) 280 else 0, easing = MechEasing),
@@ -419,12 +415,12 @@ internal fun FilterChipRow(options: List<Pair<String, String>>, selected: String
             )
             Box(
                 Modifier.widthIn(min = touch).heightIn(min = touch).clip(CutSmall)
-                    .drawBehind { efPressSweep(bg, Signal, wipe) }
+                    .drawBehind { efPressSweep(bg, Signal, press) }
                     .efPressGraphics(source)
                     .semantics { this.selected = sel }
                     .clickable(interactionSource = source, indication = null, role = Role.Tab) { onPick(id) }.padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(label, style = TextStyle(fontSize = 11.sp, color = if (sel || pressed) OnSignal else fg), maxLines = 1) }
+            ) { Text(label, style = TextStyle(fontSize = 11.sp, color = if (sel || press.pressed) OnSignal else fg), maxLines = 1) }
         }
     }
 }
@@ -775,18 +771,16 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
         meta = list.size.toString() + " 个",
         actions = {
             val newSource = remember { MutableInteractionSource() }
-            val newPressed = rememberPressLatch(newSource)
-            val newWipe by animateFloatAsState(
-                if (newPressed) 1f else 0f,
-                tween(if (!LocalMotion.current.enabled) 0 else if (newPressed) 100 else 280, easing = MechEasing),
-                label = "newSessionWipe",
-            )
+            val newPress = rememberEfPress(newSource)
+            val newScope = rememberCoroutineScope()
             Box(
                 Modifier.size(touch).clip(CutSmall)
-                    .drawBehind { efPressSweep(Signal, Ink.copy(alpha = 0.12f), newWipe) }
+                    .drawBehind { efPressSweep(Signal, Ink.copy(alpha = 0.12f), newPress) }
                     .efPressGraphics(newSource)
                     .semantics { contentDescription = "新对话" }
-                    .clickable(interactionSource = newSource, indication = null, role = Role.Button) { onNew() }.testTag(Tags.NEW_SESSION),
+                    .clickable(interactionSource = newSource, indication = null, role = Role.Button) {
+                        newScope.launch { delay(180); newPress.dismiss(); onNew() }
+                    }.testTag(Tags.NEW_SESSION),
                 contentAlignment = Alignment.Center,
             ) { IconPlus() }
         },
@@ -803,20 +797,15 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
             )
             if (q.isNotBlank()) {
                 val clearSource = remember { MutableInteractionSource() }
-                val clearPressed = rememberPressLatch(clearSource)
-                val clearWipe by animateFloatAsState(
-                    if (clearPressed) 1f else 0f,
-                    tween(if (!LocalMotion.current.enabled) 0 else if (clearPressed) 100 else 280, easing = MechEasing),
-                    label = "clearSearchWipe",
-                )
+                val clearPress = rememberEfPress(clearSource)
                 Box(
                     Modifier.size(touch).clip(CutSmall)
-                        .drawBehind { efPressSweep(Color.Transparent, Signal, clearWipe) }
+                        .drawBehind { efPressSweep(Color.Transparent, Signal, clearPress) }
                         .efPressGraphics(clearSource)
                         .semantics { contentDescription = "清空搜索" }
                         .clickable(interactionSource = clearSource, indication = null, role = Role.Button) { q = "" },
                     contentAlignment = Alignment.Center,
-                ) { Text("×", fontSize = 16.sp, color = if (clearPressed) OnSignal else Dim) }
+                ) { Text("×", fontSize = 16.sp, color = if (clearPress.pressed) OnSignal else Dim) }
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -891,20 +880,15 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
                     }
                     Spacer(Modifier.width(4.dp))
                     val menuSource = remember { MutableInteractionSource() }
-                    val menuPressed = rememberPressLatch(menuSource)
-                    val menuWipe by animateFloatAsState(
-                        if (menuPressed) 1f else 0f,
-                        tween(if (!LocalMotion.current.enabled) 0 else if (menuPressed) 100 else 280, easing = MechEasing),
-                        label = "sessionMenuWipe",
-                    )
+                    val menuPress = rememberEfPress(menuSource)
                     Box(
                         Modifier.size(touch).clip(CutSmall)
-                            .drawBehind { efPressSweep(Color.Transparent, Signal, menuWipe) }
+                            .drawBehind { efPressSweep(Color.Transparent, Signal, menuPress) }
                             .efPressGraphics(menuSource)
                             .semantics { contentDescription = "会话操作" }
                             .clickable(interactionSource = menuSource, indication = null, role = Role.Button) { menuFor = s },
                         contentAlignment = Alignment.Center,
-                    ) { IconMore(if (menuPressed) OnSignal else Dim) }
+                    ) { IconMore(if (menuPress.pressed) OnSignal else Dim) }
                 }
             }
         }
@@ -913,10 +897,10 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
 
 /** 20dp 线性图标：不用字符当图标，换字体也不会歪。 */
 @Composable
-internal fun IconBack() = Canvas(Modifier.size(20.dp)) {
+internal fun IconBack(c: Color = Ink) = Canvas(Modifier.size(20.dp)) {
     val w = size.width; val st = 1.6.dp.toPx()
-    drawLine(Ink, Offset(w * 0.62f, w * 0.22f), Offset(w * 0.36f, w * 0.5f), st, StrokeCap.Round)
-    drawLine(Ink, Offset(w * 0.36f, w * 0.5f), Offset(w * 0.62f, w * 0.78f), st, StrokeCap.Round)
+    drawLine(c, Offset(w * 0.62f, w * 0.22f), Offset(w * 0.36f, w * 0.5f), st, StrokeCap.Round)
+    drawLine(c, Offset(w * 0.36f, w * 0.5f), Offset(w * 0.62f, w * 0.78f), st, StrokeCap.Round)
 }
 
 @Composable
@@ -965,12 +949,8 @@ internal fun PageScaffold(
         label = "pageTitleShift",
     )
     val backSource = remember { MutableInteractionSource() }
-    val backPressed = rememberPressLatch(backSource)
-    val backWipe by animateFloatAsState(
-        if (backPressed) 1f else 0f,
-        tween(if (!motion.enabled) 0 else if (backPressed) 100 else 280, easing = MechEasing),
-        label = "pageBackWipe",
-    )
+    val backPress = rememberEfPress(backSource)
+    val backScope = rememberCoroutineScope()
     val inset = roundInset(env, 34f)
     val eyebrow = when (title) {
         "设置" -> "SETTINGS"; "模型与接口" -> "MODEL"; "对话选项" -> "CONVERSATION"
@@ -987,14 +967,18 @@ internal fun PageScaffold(
         ) {
             Box(
                 Modifier.size(touch).clip(CutSmall)
-                    .drawBehind {
-                        if (backPressed) drawRect(Signal, size = size.copy(width = size.width * backWipe))
-                    }
+                    .drawBehind { efPressSweep(Color.Transparent, Signal, backPress) }
                     .efPressGraphics(backSource)
                     .semantics { contentDescription = "返回" }
-                    .clickable(interactionSource = backSource, indication = null, role = Role.Button) { onBack() }.testTag(Tags.BACK),
+                    .clickable(interactionSource = backSource, indication = null, role = Role.Button) {
+                        backScope.launch {
+                            if (motion.enabled) delay(180)
+                            backPress.dismiss()
+                            onBack()
+                        }
+                    }.testTag(Tags.BACK),
                 contentAlignment = Alignment.Center,
-            ) { IconBack() }
+            ) { IconBack(if (backPress.pressed) OnSignal else Ink) }
             Column(
                 Modifier.weight(1f).padding(start = if (env.compact) 2.dp else 4.dp)
                     .graphicsLayer { alpha = titleAlpha; translationX = -titleShift.toPx() },
@@ -1504,7 +1488,7 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                     Spacer(Modifier.height(12.dp))
                     EfSectionTitle("// CHANGELOG")
                     Spacer(Modifier.height(6.dp))
-                    val changelog = "4.0.0-beta.16\n· 修复 // 眉标动画看不到：改为进入可见区域才启动 620ms 从左擦入，滚动到页内标题也会触发；聊天 READY 保持不动\n· 设置行/会话行/侧边栏点击后先保留 180ms 按压反馈再执行跳转；侧边栏先等行反馈再关抽屉\n· 设置页进场通电加快到 160ms，避免盖住眉标动画\n\n4.0.0-beta.15\n· 所有 // 眉标统一从左擦入，聊天 READY 除外\n· 快速点击继续保留按压：所有自绘按钮/行/开关/筛选块/分段/返回/侧边栏/对话框按钮点击后补发按压脉冲\n· 侧边栏行按下补背景反馈，仍保持 trace 色条 + 右移，不用黄色扫光\n\n4.0.0-beta.14\n· 侧边栏记录行去掉黄色扫光，改成和设置页选项一致的 trace 色条 + 右移 6px\n· 对话框点按钮后先保留 160ms 按压反馈，再按 180ms mech 退出，避免按钮动画被截断\n· 侧边栏账号卡去掉黄色覆盖\n\n4.0.0-beta.13\n· 修复快速点击看不到按压动画：按钮/记录行/开关/筛选块/分段/滑块/侧边栏点击后保留 180ms 按压视觉\n· 侧边栏点击立即开始退出，面板 360/240ms、遮罩 200/160ms；行按压在抽屉退出期间继续显示\n\n4.0.0-beta.12\n· 设置行/返回键/侧边栏点击后旧页保留到换页转场结束\n· 按钮/筛选块/分段/开关/返回键改为实心黄色擦入，避免半透明覆盖层看不见\n\n4.0.0-beta.11\n· 修复 MaterialTheme 覆盖 LocalIndication 导致普通控件没有按压反馈的问题\n· 所有默认 clickable 现在统一下沉/缩放/黄色擦入亮边\n\n4.0.0-beta.10\n· 补齐全应用动效：欢迎页字标/提示/按钮入场，页面标题、分区标题、看板页签、输入框聚焦、提示条动画\n· 所有可点击控件统一按下下沉/缩放/黄色擦入亮边；筛选块、分段、开关、滑块、整行开关补按压反馈\n· 模型/工具/记忆/抽屉/模型对话框列表逐行亮起；记录行时长按 skill 调整\n· 设置选项补说明文字，表单与分区视觉继续按 skill 收尾\n\n4.0.0-beta.9\n· 按 skill 重做模型与接口及设置页：看板、方形字段、筛选块、记录行、切角按钮与英文分区眉标\n· 对话选项/显示/语音/工具/记忆/性能/用量/账号/关于统一版面\n· 思考强度只在 DeepSeek 显示（对话框、聊天输入栏、对话选项）\n· 补齐未打包修复：会话行 trace 按压、关于页更新记录拆块、表单 48dp、减少动画过渡\n\n4.0.0-beta.8\n· 记录行按压反馈改为 trace 色条 + 6px 短过渡，单击跳转，无长按\n· 清理非交互容器切角；模型读取/工具策略按钮统一切角；数字动画回退到 beta.6 范围；抽屉副标题去掉过期日志\n\n4.0.0-beta.7\n· 触控热区统一到物理 48dp（手表整体缩放后仍达标）；主要数字接入落定动画\n· 设置冲突/口径修正：只读自动允许、思考强度持久化、显示页真实会话预览、首页真实计数、模型页编辑中状态\n· 长会话：Markdown 解析移出主线程、缓存改文本键并限内存、流式节流、缩略图缓存；后台完成/失败与等待确认通知\n· 修复双击返回、自动跟随开关、删除会话释放运行层、登录 token 加密保存；移除工作区/旧调试死代码\n· 本轮为开发版，未跑全量自动测试，先按 beta.7 体验验证\n\n4.0.0-beta.6\n· 修复 ShizukuProvider 导出标记导致的启动闪退；启动回归测试覆盖\n· Shizuku shell 同时读取 stdout/stderr 并加超时，避免大输出卡死\n\n4.0.0-beta.5\n· 增加 Agent 运行期前台保活服务与通知；任务结束/停止后自动结束\n· 补齐 StatRow 数字动画与图标按钮按压反馈\n\n4.0.0-beta.4\n· 所有 StatRow 真实数字统一落定动画；图标按钮接入黄色擦入按压反馈\n· 按 skill 清理遗留圆角；验证完成绿/失败红产品覆盖\n\n4.0.0-beta.3\n· 模型页补搜索/思考/工具真实状态字段；显示页补记录行预览\n· Shizuku API/provider/aidl/shared 接入，R8 缺失类修复\n\n4.0.0-beta.2\n· 尝试加入真实 Shizuku 授权与 shizuku_shell 工具；无授权失败，不伪造权限\n· 不使用 Shizuku 时保持原有 App shell 路径\n\n4.0.0-beta.1\n· 4.0 统一终版：日志拆分、DSH 式过程事件、错误/流式修复、真实性能监测、动画与交互收尾\n· 移除性能页上下文上限展示、WiFi SSID 工具与权限、高级调试入口；供应商按钮等宽\n· 修复长 Markdown 显示星号：长文本改用后台解析，不再原样输出\n· 欢迎页高亮条独立于文字扫出；输入框去掉无效 0 字计数\n\n3.10.0\n· 日志从聊天导出拆开：会话只导 MD+JSON，日志独立导出\n· 修流式思维链默认收起点不开；性能页改为真实请求/工具/上下文/内存指标，删除重复统计\n· 会话列表长按菜单改显式点击入口；高级调试页删掉局域网配对与云端构建\n· Markdown 缓存与选择优化；记忆显示来源时间；数字落定覆盖页头字段与费用；按压反馈加重\n\n3.9.0\n· 记忆支持手动添加/编辑；滚动手势清除选择焦点；联网搜索文案与工具能力同步修正\n· 3.8.0：DSH 式过程事件、错误修复、手表动画、下载/安装工具、导出日志合并、R8\n\n3.8.0\n· 消息过程按 DSH 方式有序保存：思考 / 运行 / 联网搜索分开，流式和导出同步\n· 修复错误双写、空助手消息、重试与截断问题；完成=绿、失败=红\n· 手表恢复完整动画：页面返回、设置通电、数字滚动、工具扫描；取消搜索强制 Flash\n· 导出合并日志；可用工具加下载/安装；性能页加入真实指标；启用 R8 缩小包体\n\n3.7.0\n· 上下文固定 1M，移除 16k/32k/64k 选项\n· 非聊天页继续补：设置行逐行亮起恢复；会话页头眉标；上下文 24 段真实使用条\n· 欢迎页高亮条擦入、三色条扫过；对话框通电裁剪；主要按钮轻触感；按压擦入更明显\n\n3.6.0\n· 导出前二次确认（抽屉/会话列表/快捷命令）；导出结果可复制路径\n· 聊天输入区重做：MESSAGE 标识、实时字数、黄色状态块、细线；统一对话框斜线纹头、标题细线和右对齐操作\n· 设置进场通电展开加跟进运行线；欢迎页三色条扫过；按压擦入增强；行黄条 4dp\n\n3.5.0\n· 会话导出：抽屉新增“导出”入口；同时生成完整 Markdown 与排障 JSON（时间、模型、思考、工具参数/结果、用量、附件名），写入 Download/DSH-Lite/exports/，可复制路径\n· 设置页进场：整页无滑动、无逐行，只做一次内容通电展开（大屏）；手表短淡入；根页面切换直接切换\n· 非聊天页补工业元素：设置页头显示真实版本字段，分组标题带条目数与斜线纹带，会话行改为 No./日期/消息数记录行；会话页头显示会话总数\n\n3.4.0\n· 手表：整机 dp/字号整体收紧，隐藏系统状态/导航栏；聊天顶栏、输入栏、设置栏、抽屉、置底按钮按手表重排\n· 抽屉去上下留白与头尾占位，内容贴满高度；设置首页逐行动画只在非手表使用\n· 换页：手表直接切换，大屏只在短距离滑动；删除整屏斜切快门和双重运动\n· 统一拉丁/数字字体为 Saira，中文回退系统字体；收紧行高；按压出现黄色擦入与行左侧色条\n· 首屏入场、忙碌扫描、数字落定保留于大屏，手表减少重动效\n\n3.3.0\n· 宣传片动效：按压黄色擦入、单层斜切快门换页、首屏入场、处理中扫描条、置底按钮进退、设置逐行亮起、用量数字落定\n· 流式期间联网搜索以工具卡实时出现；历史消息时间由系统提示提供\n· 仍修复置底/跟随、READY 区域清理、会话空白占位、工具卡点击范围\n\n3.2.2\n· 流式输出时逐字强制贴底；移除 READY 左侧等高线装饰\n\n3.2.1\n· 修复置底/自动跟随：流式输出与忙碌条高度变化时持续贴底，移除消息入场动画；置底按钮立即到底\n· 思考链/工具卡只有标题栏可展开，点内容不再误折叠；联网搜索以工具卡展示（服务端工具记录）\n· 空白新对话切走即删、发首条消息才保留；删除 READY 上方斜线图案；输入栏按钮缩小并补按压反馈\n· 系统提示告知模型联网搜索服务端工具；不要猜测历史消息时间；移除页面双重转场\n\n3.2.0\n· 侧边栏打开改为右半屏从左往右滑，去掉边缘滑动和右往左关闭；抽屉改深色编号导航，当前项黄块\n· 联网搜索改用官方 deepseek_web_search；开启搜索时实际请求使用 deepseek-flash\n· 聊天顶栏当前区黄块、空状态斜线纹/等高线、欢迎页实心+空心字标、设置记录行编号；Flash/Pro 文案去快强和点\n· 新消息、忙碌条、发送/停止按钮、输入框聚焦、按钮/记录行按压反馈、页面斜切快门、空状态入场等动效补齐\n\n3.1.0\n· 移除顶部三色条；收窄模型名点击区域；中文统一系统字体，Saira 只留给英文眉标/模型名/数字\n· 思考、工具和可用工具「详情」改为机械展开收起；消息 ⋯ 菜单改为贴在按钮旁的锚点弹出；模型选择去掉勾\n· 显示页新增主题（跟随系统/浅色/深色）、字号（小/标准/大/特大）、消息密度（宽松/标准/紧凑）\n\n3.0.0\n· 终末地风格 UI：纸/墨底、单一荧光黄、切角与直角、Saira 字体、机械动效、自动明暗\n· 聊天 / 抽屉 / 设置全部页面改版；移除旧项目入口；对话框加入退场动画\n\n2.9.1\n· 网络首包失败自动重试一次；语音滑条改为固定尺寸 thumb，按住不再变扁\n\n2.9.0\n· 单一蓝色强调、设置页图标分组、显示页预览；补上若干选中 / 弹窗 / 折叠动画"
+                    val changelog = "4.0.0-beta.20\n· 按钮按压按 skill 修正：黑线只随按下擦入出现并在末段淡出，抬起不再反向拖回；下沉缩放 100ms\n· 返回键/顶栏模型胶囊/≡ 菜单/新对话等切换或打开界面的按钮：按压播完再收起高亮并切换，不再把黄块带进转场或被遮罩压暗\n· 返回键黄底时箭头改墨色；思考胶囊去掉后缀等级文字，点击不再变宽变窄\n· 关于页补全 beta.17~19 更新记录\n\n4.0.0-beta.19\n· 按压动画按 skill demo：3dp 黑色线带着黄色填充从左扫入（危险操作红色），按下 100ms / 抬起 280ms 退回，带下沉/缩放\n· 设置页子页选中态改黄色（分段、模型行、会话行）；输入栏 思考/联网搜索 跟随筛选块同款切换动画\n· 对话框背景加等高线、缩小；权限确认对话框禁止点空白/返回取消，参数文本截断\n\n4.0.0-beta.18\n· 按 endfield-ui 安卓端设计文档重做按钮按压：按下 100ms 实心黄从左擦入，抬起 280ms mech 退回，黄底内容切墨色\n· 主按钮（黄底）按下叠 12% 墨色；去掉 Web/PC 端的缩放/下沉、移动白边亮条和半透明覆盖\n· 顶栏 ≡ / 模型胶囊、模型行、对话框按钮、模型选择面板、发送/停止/附件等统一按压\n· 保留按压锁存（快速点按也能看到），删除点击补发脉冲\n\n4.0.0-beta.17\n· 统一按压动画的中间版本（后回退，beta.18 重做）\n\n4.0.0-beta.16\n· 修复 // 眉标动画看不到：改为进入可见区域才启动 620ms 从左擦入，滚动到页内标题也会触发；聊天 READY 保持不动\n· 设置行/会话行/侧边栏点击后先保留 180ms 按压反馈再执行跳转；侧边栏先等行反馈再关抽屉\n· 设置页进场通电加快到 160ms，避免盖住眉标动画\n\n4.0.0-beta.15\n· 所有 // 眉标统一从左擦入，聊天 READY 除外\n· 快速点击继续保留按压：所有自绘按钮/行/开关/筛选块/分段/返回/侧边栏/对话框按钮点击后补发按压脉冲\n· 侧边栏行按下补背景反馈，仍保持 trace 色条 + 右移，不用黄色扫光\n\n4.0.0-beta.14\n· 侧边栏记录行去掉黄色扫光，改成和设置页选项一致的 trace 色条 + 右移 6px\n· 对话框点按钮后先保留 160ms 按压反馈，再按 180ms mech 退出，避免按钮动画被截断\n· 侧边栏账号卡去掉黄色覆盖\n\n4.0.0-beta.13\n· 修复快速点击看不到按压动画：按钮/记录行/开关/筛选块/分段/滑块/侧边栏点击后保留 180ms 按压视觉\n· 侧边栏点击立即开始退出，面板 360/240ms、遮罩 200/160ms；行按压在抽屉退出期间继续显示\n\n4.0.0-beta.12\n· 设置行/返回键/侧边栏点击后旧页保留到换页转场结束\n· 按钮/筛选块/分段/开关/返回键改为实心黄色擦入，避免半透明覆盖层看不见\n\n4.0.0-beta.11\n· 修复 MaterialTheme 覆盖 LocalIndication 导致普通控件没有按压反馈的问题\n· 所有默认 clickable 现在统一下沉/缩放/黄色擦入亮边\n\n4.0.0-beta.10\n· 补齐全应用动效：欢迎页字标/提示/按钮入场，页面标题、分区标题、看板页签、输入框聚焦、提示条动画\n· 所有可点击控件统一按下下沉/缩放/黄色擦入亮边；筛选块、分段、开关、滑块、整行开关补按压反馈\n· 模型/工具/记忆/抽屉/模型对话框列表逐行亮起；记录行时长按 skill 调整\n· 设置选项补说明文字，表单与分区视觉继续按 skill 收尾\n\n4.0.0-beta.9\n· 按 skill 重做模型与接口及设置页：看板、方形字段、筛选块、记录行、切角按钮与英文分区眉标\n· 对话选项/显示/语音/工具/记忆/性能/用量/账号/关于统一版面\n· 思考强度只在 DeepSeek 显示（对话框、聊天输入栏、对话选项）\n· 补齐未打包修复：会话行 trace 按压、关于页更新记录拆块、表单 48dp、减少动画过渡\n\n4.0.0-beta.8\n· 记录行按压反馈改为 trace 色条 + 6px 短过渡，单击跳转，无长按\n· 清理非交互容器切角；模型读取/工具策略按钮统一切角；数字动画回退到 beta.6 范围；抽屉副标题去掉过期日志\n\n4.0.0-beta.7\n· 触控热区统一到物理 48dp（手表整体缩放后仍达标）；主要数字接入落定动画\n· 设置冲突/口径修正：只读自动允许、思考强度持久化、显示页真实会话预览、首页真实计数、模型页编辑中状态\n· 长会话：Markdown 解析移出主线程、缓存改文本键并限内存、流式节流、缩略图缓存；后台完成/失败与等待确认通知\n· 修复双击返回、自动跟随开关、删除会话释放运行层、登录 token 加密保存；移除工作区/旧调试死代码\n· 本轮为开发版，未跑全量自动测试，先按 beta.7 体验验证\n\n4.0.0-beta.6\n· 修复 ShizukuProvider 导出标记导致的启动闪退；启动回归测试覆盖\n· Shizuku shell 同时读取 stdout/stderr 并加超时，避免大输出卡死\n\n4.0.0-beta.5\n· 增加 Agent 运行期前台保活服务与通知；任务结束/停止后自动结束\n· 补齐 StatRow 数字动画与图标按钮按压反馈\n\n4.0.0-beta.4\n· 所有 StatRow 真实数字统一落定动画；图标按钮接入黄色擦入按压反馈\n· 按 skill 清理遗留圆角；验证完成绿/失败红产品覆盖\n\n4.0.0-beta.3\n· 模型页补搜索/思考/工具真实状态字段；显示页补记录行预览\n· Shizuku API/provider/aidl/shared 接入，R8 缺失类修复\n\n4.0.0-beta.2\n· 尝试加入真实 Shizuku 授权与 shizuku_shell 工具；无授权失败，不伪造权限\n· 不使用 Shizuku 时保持原有 App shell 路径\n\n4.0.0-beta.1\n· 4.0 统一终版：日志拆分、DSH 式过程事件、错误/流式修复、真实性能监测、动画与交互收尾\n· 移除性能页上下文上限展示、WiFi SSID 工具与权限、高级调试入口；供应商按钮等宽\n· 修复长 Markdown 显示星号：长文本改用后台解析，不再原样输出\n· 欢迎页高亮条独立于文字扫出；输入框去掉无效 0 字计数\n\n3.10.0\n· 日志从聊天导出拆开：会话只导 MD+JSON，日志独立导出\n· 修流式思维链默认收起点不开；性能页改为真实请求/工具/上下文/内存指标，删除重复统计\n· 会话列表长按菜单改显式点击入口；高级调试页删掉局域网配对与云端构建\n· Markdown 缓存与选择优化；记忆显示来源时间；数字落定覆盖页头字段与费用；按压反馈加重\n\n3.9.0\n· 记忆支持手动添加/编辑；滚动手势清除选择焦点；联网搜索文案与工具能力同步修正\n· 3.8.0：DSH 式过程事件、错误修复、手表动画、下载/安装工具、导出日志合并、R8\n\n3.8.0\n· 消息过程按 DSH 方式有序保存：思考 / 运行 / 联网搜索分开，流式和导出同步\n· 修复错误双写、空助手消息、重试与截断问题；完成=绿、失败=红\n· 手表恢复完整动画：页面返回、设置通电、数字滚动、工具扫描；取消搜索强制 Flash\n· 导出合并日志；可用工具加下载/安装；性能页加入真实指标；启用 R8 缩小包体\n\n3.7.0\n· 上下文固定 1M，移除 16k/32k/64k 选项\n· 非聊天页继续补：设置行逐行亮起恢复；会话页头眉标；上下文 24 段真实使用条\n· 欢迎页高亮条擦入、三色条扫过；对话框通电裁剪；主要按钮轻触感；按压擦入更明显\n\n3.6.0\n· 导出前二次确认（抽屉/会话列表/快捷命令）；导出结果可复制路径\n· 聊天输入区重做：MESSAGE 标识、实时字数、黄色状态块、细线；统一对话框斜线纹头、标题细线和右对齐操作\n· 设置进场通电展开加跟进运行线；欢迎页三色条扫过；按压擦入增强；行黄条 4dp\n\n3.5.0\n· 会话导出：抽屉新增“导出”入口；同时生成完整 Markdown 与排障 JSON（时间、模型、思考、工具参数/结果、用量、附件名），写入 Download/DSH-Lite/exports/，可复制路径\n· 设置页进场：整页无滑动、无逐行，只做一次内容通电展开（大屏）；手表短淡入；根页面切换直接切换\n· 非聊天页补工业元素：设置页头显示真实版本字段，分组标题带条目数与斜线纹带，会话行改为 No./日期/消息数记录行；会话页头显示会话总数\n\n3.4.0\n· 手表：整机 dp/字号整体收紧，隐藏系统状态/导航栏；聊天顶栏、输入栏、设置栏、抽屉、置底按钮按手表重排\n· 抽屉去上下留白与头尾占位，内容贴满高度；设置首页逐行动画只在非手表使用\n· 换页：手表直接切换，大屏只在短距离滑动；删除整屏斜切快门和双重运动\n· 统一拉丁/数字字体为 Saira，中文回退系统字体；收紧行高；按压出现黄色擦入与行左侧色条\n· 首屏入场、忙碌扫描、数字落定保留于大屏，手表减少重动效\n\n3.3.0\n· 宣传片动效：按压黄色擦入、单层斜切快门换页、首屏入场、处理中扫描条、置底按钮进退、设置逐行亮起、用量数字落定\n· 流式期间联网搜索以工具卡实时出现；历史消息时间由系统提示提供\n· 仍修复置底/跟随、READY 区域清理、会话空白占位、工具卡点击范围\n\n3.2.2\n· 流式输出时逐字强制贴底；移除 READY 左侧等高线装饰\n\n3.2.1\n· 修复置底/自动跟随：流式输出与忙碌条高度变化时持续贴底，移除消息入场动画；置底按钮立即到底\n· 思考链/工具卡只有标题栏可展开，点内容不再误折叠；联网搜索以工具卡展示（服务端工具记录）\n· 空白新对话切走即删、发首条消息才保留；删除 READY 上方斜线图案；输入栏按钮缩小并补按压反馈\n· 系统提示告知模型联网搜索服务端工具；不要猜测历史消息时间；移除页面双重转场\n\n3.2.0\n· 侧边栏打开改为右半屏从左往右滑，去掉边缘滑动和右往左关闭；抽屉改深色编号导航，当前项黄块\n· 联网搜索改用官方 deepseek_web_search；开启搜索时实际请求使用 deepseek-flash\n· 聊天顶栏当前区黄块、空状态斜线纹/等高线、欢迎页实心+空心字标、设置记录行编号；Flash/Pro 文案去快强和点\n· 新消息、忙碌条、发送/停止按钮、输入框聚焦、按钮/记录行按压反馈、页面斜切快门、空状态入场等动效补齐\n\n3.1.0\n· 移除顶部三色条；收窄模型名点击区域；中文统一系统字体，Saira 只留给英文眉标/模型名/数字\n· 思考、工具和可用工具「详情」改为机械展开收起；消息 ⋯ 菜单改为贴在按钮旁的锚点弹出；模型选择去掉勾\n· 显示页新增主题（跟随系统/浅色/深色）、字号（小/标准/大/特大）、消息密度（宽松/标准/紧凑）\n\n3.0.0\n· 终末地风格 UI：纸/墨底、单一荧光黄、切角与直角、Saira 字体、机械动效、自动明暗\n· 聊天 / 抽屉 / 设置全部页面改版；移除旧项目入口；对话框加入退场动画\n\n2.9.1\n· 网络首包失败自动重试一次；语音滑条改为固定尺寸 thumb，按住不再变扁\n\n2.9.0\n· 单一蓝色强调、设置页图标分组、显示页预览；补上若干选中 / 弹窗 / 折叠动画"
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         changelog.split("\n\n").forEach { block ->
                             val blockLines = block.lines()
@@ -1837,17 +1821,12 @@ internal fun SegRow(options: List<Pair<String, String>>, selected: String, onPic
         val sel = id == selected
         val animate = LocalMotion.current.enabled
         val source = remember(id) { MutableInteractionSource() }
-        val pressed = rememberPressLatch(source)
-        val wipe by animateFloatAsState(
-            if (pressed) 1f else 0f,
-            tween(if (!animate) 0 else if (pressed) 100 else 280, easing = MechEasing),
-            label = "segWipe",
-        )
+        val press = rememberEfPress(source)
         val bg by animateColorAsState(if (sel) Signal else Chip, tween(if (animate) 280 else 0, easing = MechEasing), label = "segBg")
         val fg by animateColorAsState(if (sel) OnSignal else Ink, tween(if (animate) 280 else 0, easing = MechEasing), label = "segFg")
         Box(
             modifier.heightIn(min = touch).clip(CutSmall)
-                .drawBehind { efPressSweep(bg, Signal, wipe) }
+                .drawBehind { efPressSweep(bg, Signal, press) }
                 .efPressGraphics(source)
                 .semantics { this.selected = sel }
                 .clickable(interactionSource = source, indication = null, role = Role.Tab) { onPick(id) },
@@ -1857,7 +1836,7 @@ internal fun SegRow(options: List<Pair<String, String>>, selected: String, onPic
                 label,
                 style = TextStyle(
                     fontSize = if (env.compact) 12.sp else 13.sp,
-                    color = if (pressed) OnSignal else fg,
+                    color = if (press.pressed) OnSignal else fg,
                     fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
                 ),
                 modifier = Modifier.padding(horizontal = 8.dp),
@@ -1886,25 +1865,20 @@ internal fun ToggleRow(title: String, value: Boolean, enabled: Boolean = true, d
     val touch = minTouchDp()
     val motion = LocalMotion.current
     val source = remember { MutableInteractionSource() }
-    val pressed = rememberPressLatch(source)
-    val wipe by animateFloatAsState(
-        if (pressed) 1f else 0f,
-        tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
-        label = "toggleRowWipe",
-    )
+    val press = rememberEfPress(source)
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = touch)
-                .drawBehind { efPressSweep(Color.Transparent, Signal, wipe) }
+                .drawBehind { efPressSweep(Color.Transparent, Signal, press) }
                 .efPressGraphics(source)
                 .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Switch) { onChange(!value) }
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(title, style = BodyStyle.copy(fontSize = if (env.compact) 14.sp else 16.sp, fontWeight = FontWeight.SemiBold, color = if (pressed) OnSignal else if (enabled) Ink else Dim))
+                Text(title, style = BodyStyle.copy(fontSize = if (env.compact) 14.sp else 16.sp, fontWeight = FontWeight.SemiBold, color = if (press.pressed) OnSignal else if (enabled) Ink else Dim))
                 if (!description.isNullOrBlank()) {
-                    Text(description, style = SmallStyle.copy(fontSize = 11.sp, lineHeight = 15.sp, color = if (pressed) OnSignal.copy(alpha = 0.75f) else SmallStyle.color))
+                    Text(description, style = SmallStyle.copy(fontSize = 11.sp, lineHeight = 15.sp, color = if (press.pressed) OnSignal.copy(alpha = 0.75f) else SmallStyle.color))
                 }
             }
             EfSwitch(checked = value, onCheckedChange = null, enabled = enabled, contentDescription = title)
@@ -2140,22 +2114,17 @@ internal fun AdvancedToolsSection(prefs: Prefs) {
         files.forEachIndexed { i, f ->
             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
             val fileSource = remember { MutableInteractionSource() }
-            val filePressed = rememberPressLatch(fileSource)
-            val fileWipe by animateFloatAsState(
-                if (filePressed) 1f else 0f,
-                tween(if (!LocalMotion.current.enabled) 0 else if (filePressed) 100 else 280, easing = MechEasing),
-                label = "fileRowWipe",
-            )
+            val filePress = rememberEfPress(fileSource)
             Row(
                 Modifier.fillMaxWidth().heightIn(min = touch).clip(CutSmall)
-                    .drawBehind { efPressSweep(Color.Transparent, Signal, fileWipe) }
+                    .drawBehind { efPressSweep(Color.Transparent, Signal, filePress) }
                     .efPressGraphics(fileSource)
                     .clickable(interactionSource = fileSource, indication = null, role = Role.Button) { preview = f.path }
                     .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(f.name, fontSize = 12.sp, color = if (filePressed) OnSignal else Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text((f.size / 1024).toString() + " KB", style = MetaStyle.copy(color = if (filePressed) OnSignal.copy(alpha = 0.75f) else Dim))
+                Text(f.name, fontSize = 12.sp, color = if (filePress.pressed) OnSignal else Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text((f.size / 1024).toString() + " KB", style = MetaStyle.copy(color = if (filePress.pressed) OnSignal.copy(alpha = 0.75f) else Dim))
             }
         }
     }
@@ -2231,26 +2200,21 @@ internal fun ModelRow(name: String, hint: String, selected: Boolean, onClick: ()
     val touch = minTouchDp()
     val motion = LocalMotion.current
     val source = remember { MutableInteractionSource() }
-    val pressed = rememberPressLatch(source)
-    val wipe by animateFloatAsState(
-        if (pressed) 1f else 0f,
-        tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
-        label = "modelRowWipe",
-    )
+    val press = rememberEfPress(source)
     val bg by animateColorAsState(if (selected) Signal else Chip, tween(if (motion.enabled) 280 else 0, easing = MechEasing), label = "modelRowBg")
     val fg by animateColorAsState(if (selected) OnSignal else Ink, tween(if (motion.enabled) 280 else 0, easing = MechEasing), label = "modelRowFg")
     Row(
         Modifier.fillMaxWidth().heightIn(min = touch).testTag(Tags.modelRow(name)).clip(CutSmall)
-            .drawBehind { efPressSweep(bg, Signal, wipe) }
+            .drawBehind { efPressSweep(bg, Signal, press) }
             .efPressGraphics(source)
             .semantics { this.selected = selected }
             .clickable(interactionSource = source, indication = null, role = Role.Tab) { onClick() }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(name, style = TextStyle(fontFamily = saira(600, 112f), fontSize = 13.sp, color = if (pressed) OnSignal else fg), maxLines = 1,
+        Text(name, style = TextStyle(fontFamily = saira(600, 112f), fontSize = 13.sp, color = if (press.pressed) OnSignal else fg), maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Text(hint, style = MetaStyle.copy(color = if (pressed) OnSignal.copy(alpha = 0.7f) else if (selected) OnSignal.copy(alpha = 0.7f) else Dim))
+        Text(hint, style = MetaStyle.copy(color = if (press.pressed) OnSignal.copy(alpha = 0.7f) else if (selected) OnSignal.copy(alpha = 0.7f) else Dim))
     }
 }
 

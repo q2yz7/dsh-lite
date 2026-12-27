@@ -47,6 +47,8 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -59,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -216,19 +219,75 @@ fun rememberPressLatch(source: InteractionSource, holdMs: Long = 180L): Boolean 
     return visual
 }
 
+/** 通用按压视觉：pressed 为锁存后的按下态（含快速点按补齐），wipe 为填充擦入进度。 */
+@Stable
+class EfPress internal constructor(
+    internal val latched: MutableState<Boolean>,
+    internal val cleared: MutableState<Boolean>,
+    internal val wipeState: State<Float>,
+) {
+    val pressed: Boolean get() = latched.value && !cleared.value
+    val wipe: Float get() = wipeState.value
+
+    /** 打开新页面/遮罩前立刻收起高亮，避免黄块拖进转场或被遮罩压暗。 */
+    fun dismiss() {
+        cleared.value = true
+    }
+}
+
+@Composable
+fun rememberEfPress(source: InteractionSource): EfPress {
+    val motion = LocalMotion.current
+    val latched = remember { mutableStateOf(false) }
+    val cleared = remember { mutableStateOf(false) }
+    LaunchedEffect(source, motion.enabled) {
+        var token = 0
+        source.interactions.collect { interaction ->
+            when (interaction) {
+                is PressInteraction.Press -> {
+                    token++
+                    cleared.value = false
+                    latched.value = true
+                }
+                is PressInteraction.Release, is PressInteraction.Cancel -> {
+                    token++
+                    val mine = token
+                    launch {
+                        if (motion.enabled) delay(180)
+                        if (token == mine) latched.value = false
+                    }
+                }
+            }
+        }
+    }
+    val clearedNow = cleared.value
+    val visible = latched.value && !clearedNow
+    val wipeState = animateFloatAsState(
+        if (visible) 1f else 0f,
+        tween(if (!motion.enabled || clearedNow) 0 else if (visible) 100 else 280, easing = MechEasing),
+        label = "efPressWipe",
+    )
+    return EfPress(latched, cleared, wipeState)
+}
+
 /**
- * skill 按钮按压擦入：常驻 rest；fill 从左推进到 wipe，前沿带一条 3dp 墨色扫描线。
- * 按下 100ms 从左扫到右，抬起 280ms 退回；线颜色固定 OnSignal。
+ * skill 按钮按压擦入：常驻 rest；fill 从左推进，前沿带一条 3dp 墨色扫描线。
+ * 按下 100ms 从左扫到右并带亮边，抬起 280ms 退回；亮边只在按下时出现，末段 10% 淡出。
  */
-fun DrawScope.efPressSweep(rest: Color, fill: Color, wipe: Float) {
+fun DrawScope.efPressSweep(rest: Color, fill: Color, press: EfPress) {
     if (rest != Color.Transparent) drawRect(rest)
-    val f = wipe.coerceIn(0f, 1f)
+    val f = press.wipe.coerceIn(0f, 1f)
     val w = size.width * f
     if (w > 0f) drawRect(fill, size = androidx.compose.ui.geometry.Size(w, size.height))
-    if (f > 0.005f && f < 0.995f) {
+    if (press.pressed && f > 0.005f && f < 0.995f) {
         val lw = 3.dp.toPx().coerceAtMost(size.width)
         val left = (w - lw).coerceIn(0f, size.width - lw)
-        drawRect(OnSignal, topLeft = androidx.compose.ui.geometry.Offset(left, 0f), size = androidx.compose.ui.geometry.Size(lw, size.height))
+        val alpha = if (f > 0.9f) ((1f - f) / 0.1f).coerceIn(0f, 1f) else 1f
+        drawRect(
+            OnSignal.copy(alpha = alpha),
+            topLeft = androidx.compose.ui.geometry.Offset(left, 0f),
+            size = androidx.compose.ui.geometry.Size(lw, size.height),
+        )
     }
 }
 
@@ -237,17 +296,11 @@ fun DrawScope.efPressSweep(rest: Color, fill: Color, wipe: Float) {
 private object EfPressIndication : Indication {
     @Composable
     override fun rememberUpdatedInstance(interactionSource: InteractionSource): IndicationInstance {
-        val pressed = rememberPressLatch(interactionSource)
-        val motion = LocalMotion.current
-        val wipe by animateFloatAsState(
-            if (pressed) 1f else 0f,
-            tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
-            label = "efIndicationWipe",
-        )
-        return remember(wipe) {
+        val press = rememberEfPress(interactionSource)
+        return remember(press) {
             object : IndicationInstance {
                 override fun ContentDrawScope.drawIndication() {
-                    efPressSweep(Color.Transparent, Signal, wipe)
+                    efPressSweep(Color.Transparent, Signal, press)
                     this@drawIndication.drawContent()
                 }
             }
@@ -295,12 +348,7 @@ fun EfSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled: B
     val motion = LocalMotion.current
     val touch = minTouchDp()
     val source = remember { MutableInteractionSource() }
-    val pressed = rememberPressLatch(source)
-    val wipe by animateFloatAsState(
-        if (pressed) 1f else 0f,
-        tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
-        label = "efSwitchWipe",
-    )
+    val press = rememberEfPress(source)
     val bg by animateColorAsState(if (checked) Signal else EfRuntime.colors.chip, tween(if (motion.enabled) 280 else 0, easing = MechEasing), label = "efSwitchBg")
     val offset by animateDpAsState(if (checked) 22.dp else 4.dp, tween(if (motion.enabled) 280 else 0, easing = MechEasing), label = "efSwitchThumb")
     Box(
@@ -310,7 +358,7 @@ fun EfSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled: B
                 if (contentDescription != null) this.contentDescription = contentDescription
                 stateDescription = if (checked) "开启" else "关闭"
             }
-            .drawBehind { efPressSweep(Color.Transparent, Signal, wipe) }
+            .drawBehind { efPressSweep(Color.Transparent, Signal, press) }
             .efPressGraphics(source)
             .then(
                 if (onCheckedChange != null) Modifier.clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Switch) { onCheckedChange(!checked) }
@@ -331,14 +379,14 @@ fun EfButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
     val view = LocalView.current
     val touch = minTouchDp()
     val source = remember { MutableInteractionSource() }
-    val pressed = rememberPressLatch(source)
-    val wipe by animateFloatAsState(if (pressed) 1f else 0f, tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing), label = "wipe")
+    val press = rememberEfPress(source)
+    val pressed = press.pressed
     val rest = if (primary) Signal else c.chip
     val fill = when { primary -> c.ink.copy(alpha = 0.12f); danger -> c.danger; else -> Signal }
     val fg = when { pressed && danger -> c.panel; pressed || primary -> OnSignal; danger -> c.danger; else -> c.ink }
     Box(
         modifier.heightIn(min = touch).clip(CutButton)
-            .drawBehind { efPressSweep(rest, fill, wipe) }
+            .drawBehind { efPressSweep(rest, fill, press) }
             .efPressGraphics(source)
             .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = {
                 if (primary) runCatching { view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP) }
@@ -362,12 +410,12 @@ fun Modifier.efPressGraphics(
     val pressed = rememberPressLatch(source)
     val scale by animateFloatAsState(
         if (pressed) scaleDown else 1f,
-        tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
+        tween(if (!motion.enabled) 0 else 100, easing = MechEasing),
         label = "efPressScale",
     )
     val sinkDp by animateDpAsState(
         if (pressed && sink) 1.dp else 0.dp,
-        tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
+        tween(if (!motion.enabled) 0 else 100, easing = MechEasing),
         label = "efPressSink",
     )
     return graphicsLayer { scaleX = scale; scaleY = scale; translationY = sinkDp.toPx() }

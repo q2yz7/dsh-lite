@@ -64,24 +64,16 @@ fun AttachmentStrip(attachments: List<Attachment>, onRemove: (Attachment) -> Uni
                     modifier = Modifier.widthIn(max = 96.dp),
                 )
                 val removeSource = remember { MutableInteractionSource() }
-                val removePressed = rememberPressLatch(removeSource)
-                val removeWipe by androidx.compose.animation.core.animateFloatAsState(
-                    if (removePressed) 1f else 0f,
-                    androidx.compose.animation.core.tween(
-                        if (!LocalMotion.current.enabled) 0 else if (removePressed) 100 else 280,
-                        easing = MechEasing,
-                    ),
-                    label = "removeAttachmentWipe",
-                )
+                val removePress = rememberEfPress(removeSource)
                 Box(
                     Modifier.size(minTouchDp()).clip(CutSmall)
-                        .drawBehind { efPressSweep(Color.Transparent, Signal, removeWipe) }
+                        .drawBehind { efPressSweep(Color.Transparent, Signal, removePress) }
                         .efPressGraphics(removeSource)
                         .semantics { contentDescription = "移除附件 " + a.name }
                         .clickable(interactionSource = removeSource, indication = null, role = Role.Button) { onRemove(a) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("×", fontSize = 14.sp, color = if (removePressed) OnSignal else Dim)
+                    Text("×", fontSize = 14.sp, color = if (removePress.pressed) OnSignal else Dim)
                 }
             }
         }

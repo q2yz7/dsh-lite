@@ -1,6 +1,7 @@
 package com.dshlite
 
 import com.dshlite.ui.efPressSweep
+import com.dshlite.ui.rememberEfPress
 import android.app.Activity
 import android.Manifest
 import android.content.ContentValues
@@ -381,14 +382,9 @@ internal fun MiniAction(label: String, color: Color, small: Boolean = false, onC
     val primary = color == Blue
     val danger = color == DangerColor
     val touch = minTouchDp()
-    val motion = LocalMotion.current
     val source = remember { MutableInteractionSource() }
-    val pressed = rememberPressLatch(source)
-    val wipe by animateFloatAsState(
-        if (pressed) 1f else 0f,
-        tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
-        label = "miniActionWipe",
-    )
+    val press = rememberEfPress(source)
+    val pressed = press.pressed
     val rest = if (primary) Signal else Chip
     val fill = when {
         primary -> Ink.copy(alpha = 0.12f)
@@ -403,7 +399,7 @@ internal fun MiniAction(label: String, color: Color, small: Boolean = false, onC
     }
     Box(
         Modifier.heightIn(min = touch).clip(CutSmall)
-            .drawBehind { efPressSweep(rest, fill, wipe) }
+            .drawBehind { efPressSweep(rest, fill, press) }
             .efPressGraphics(source)
             .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }
             .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -419,14 +415,9 @@ internal fun DialogOption(label: String, color: Color, onClick: () -> Unit) {
     val primary = color == Blue
     val danger = color == DangerColor
     val touch = minTouchDp()
-    val motion = LocalMotion.current
     val source = remember { MutableInteractionSource() }
-    val pressed = rememberPressLatch(source)
-    val wipe by animateFloatAsState(
-        if (pressed) 1f else 0f,
-        tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
-        label = "dialogOptionWipe",
-    )
+    val press = rememberEfPress(source)
+    val pressed = press.pressed
     val rest = if (primary) Signal else Chip
     val fill = when {
         primary -> Ink.copy(alpha = 0.12f)
@@ -441,7 +432,7 @@ internal fun DialogOption(label: String, color: Color, onClick: () -> Unit) {
     }
     Row(
         Modifier.fillMaxWidth().heightIn(min = touch).clip(CutSmall)
-            .drawBehind { efPressSweep(rest, fill, wipe) }
+            .drawBehind { efPressSweep(rest, fill, press) }
             .efPressGraphics(source)
             .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }
             .padding(horizontal = 12.dp),

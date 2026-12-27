@@ -1,6 +1,7 @@
 package com.dshlite
 
 import com.dshlite.ui.efPressSweep
+import com.dshlite.ui.rememberEfPress
 import com.dshlite.ui.efPressGraphics
 import android.app.Activity
 import android.Manifest
@@ -556,19 +557,20 @@ internal fun ChatScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val modelSource = remember { MutableInteractionSource() }
-                    val modelPressed = rememberPressLatch(modelSource)
-                    val modelWipe by animateFloatAsState(
-                        if (modelPressed) 1f else 0f,
-                        tween(if (!motion.enabled) 0 else if (modelPressed) 100 else 280, easing = MechEasing),
-                        label = "modelPillWipe",
-                    )
-                    val modelFg = if (modelPressed) OnSignal else CommandBarText
+                    val modelPress = rememberEfPress(modelSource)
+                    val modelFg = if (modelPress.pressed) OnSignal else CommandBarText
                     Row(
                         Modifier.heightIn(min = touch).clip(CutSmall)
-                            .drawBehind { efPressSweep(Color.Transparent, Signal, modelWipe) }
+                            .drawBehind { efPressSweep(Color.Transparent, Signal, modelPress) }
                             .efPressGraphics(modelSource)
                             .semantics { contentDescription = "选择模型" }
-                            .clickable(interactionSource = modelSource, indication = null, role = Role.Button) { showModelSheet = true }.padding(horizontal = 4.dp),
+                            .clickable(interactionSource = modelSource, indication = null, role = Role.Button) {
+                                scope.launch {
+                                    if (motion.enabled) delay(180)
+                                    modelPress.dismiss()
+                                    showModelSheet = true
+                                }
+                            }.padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.widthIn(max = if (compactScreen) 116.dp else 220.dp)) {
@@ -583,23 +585,25 @@ internal fun ChatScreen(
                     }
                     Spacer(Modifier.weight(1f))
                     val menuSource = remember { MutableInteractionSource() }
-                    val menuPressed = rememberPressLatch(menuSource)
-                    val menuWipe by animateFloatAsState(
-                        if (menuPressed) 1f else 0f,
-                        tween(if (!motion.enabled) 0 else if (menuPressed) 100 else 280, easing = MechEasing),
-                        label = "menuBtnWipe",
-                    )
+                    val menuPress = rememberEfPress(menuSource)
                     Box(
                         Modifier.size(touch).clip(CutSmall)
-                            .drawBehind { efPressSweep(Color.Transparent, Signal, menuWipe) }
+                            .drawBehind { efPressSweep(Color.Transparent, Signal, menuPress) }
                             .efPressGraphics(menuSource)
                             .semantics { contentDescription = "打开菜单" }
-                            .clickable(interactionSource = menuSource, indication = null, role = Role.Button) { drawerInstant = false; drawer = 1f },
+                            .clickable(interactionSource = menuSource, indication = null, role = Role.Button) {
+                                scope.launch {
+                                    if (motion.enabled) delay(180)
+                                    menuPress.dismiss()
+                                    drawerInstant = false
+                                    drawer = 1f
+                                }
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
                         Canvas(Modifier.size(if (compactScreen) 15.dp else 18.dp)) {
                             val st = 1.5.dp.toPx()
-                            val ic = if (menuPressed) OnSignal else CommandBarText
+                            val ic = if (menuPress.pressed) OnSignal else CommandBarText
                             for (i in 0..2) {
                                 val y = size.height * (0.25f + i * 0.25f)
                                 drawLine(ic, Offset(size.width * 0.12f, y), Offset(size.width * 0.88f, y), st)
@@ -801,7 +805,7 @@ internal fun ChatScreen(
                 hasAttachments = pendingAttachments.isNotEmpty(),
                 showThink = prefs.provider == "deepseek",
                 thinkOn = prefs.thinkLevel > 0,
-                thinkLabel = if (prefs.thinkLevel > 0) "思考 " + thinkLevelLabel(prefs.thinkLevel) else "思考",
+                thinkLabel = "思考",
                 onToggleThink = { prefs.thinkLevel = if (prefs.thinkLevel > 0) 0 else prefs.thinkLevelResume },
                 searchOn = prefs.webSearch && prefs.provider == "deepseek",
                 onToggleSearch = {
@@ -840,15 +844,10 @@ internal fun ChatScreen(
                 contentAlignment = Alignment.BottomEnd,
             ) {
                 val scrollSource = remember { MutableInteractionSource() }
-                val scrollPressed = rememberPressLatch(scrollSource)
-                val scrollWipe by animateFloatAsState(
-                    if (scrollPressed) 1f else 0f,
-                    tween(if (!motion.enabled) 0 else if (scrollPressed) 100 else 280, easing = MechEasing),
-                    label = "scrollDownWipe",
-                )
+                val scrollPress = rememberEfPress(scrollSource)
                 Box(
                     Modifier.size(touch).clip(CutSmall).background(Card).border(1.dp, Rule, CutSmall).testTag(Tags.SCROLL_DOWN)
-                        .drawBehind { efPressSweep(Card, Signal, scrollWipe) }
+                        .drawBehind { efPressSweep(Card, Signal, scrollPress) }
                         .efPressGraphics(scrollSource)
                         .semantics { contentDescription = "回到底部" }
                         .clickable(interactionSource = scrollSource, indication = null, role = Role.Button) {
@@ -856,7 +855,7 @@ internal fun ChatScreen(
                             scope.launch { runCatching { scrollToBottom(listState, animate = false) } }
                         },
                     contentAlignment = Alignment.Center,
-                ) { IconDown(if (scrollPressed) OnSignal else Blue) }
+                ) { IconDown(if (scrollPress.pressed) OnSignal else Blue) }
             }
         }
 
@@ -1048,22 +1047,16 @@ internal fun IconBtn(
     size: androidx.compose.ui.unit.Dp = minTouchDp(),
     onClick: () -> Unit,
 ) {
-    val motion = LocalMotion.current
     val source = remember { MutableInteractionSource() }
-    val pressed = rememberPressLatch(source)
-    val wipe by animateFloatAsState(
-        if (pressed) 1f else 0f,
-        tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
-        label = "iconBtnWipe",
-    )
+    val press = rememberEfPress(source)
     Box(
         Modifier.size(size).clip(CutSmall)
-            .drawBehind { efPressSweep(Color.Transparent, Signal, wipe) }
+            .drawBehind { efPressSweep(Color.Transparent, Signal, press) }
             .efPressGraphics(source)
             .semantics { this.contentDescription = contentDescription }
             .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() },
         contentAlignment = Alignment.Center,
-    ) { icon(if (pressed) OnSignal else Dim) }
+    ) { icon(if (press.pressed) OnSignal else Dim) }
 }
 
 @Composable
@@ -1374,22 +1367,17 @@ internal fun Bubble(
                                     .padding(horizontal = 8.dp, vertical = 6.dp),
                             ) {
                                 val thinkSource = remember { MutableInteractionSource() }
-                                val thinkPressed = rememberPressLatch(thinkSource)
-                                val thinkWipe by animateFloatAsState(
-                                    if (thinkPressed) 1f else 0f,
-                                    tween(if (!motion.enabled) 0 else if (thinkPressed) 100 else 280, easing = MechEasing),
-                                    label = "thinkRowWipe",
-                                )
+                                val thinkPress = rememberEfPress(thinkSource)
                                 Row(
                                     Modifier.fillMaxWidth().heightIn(min = minTouchDp()).clip(CutSmall)
-                                        .drawBehind { efPressSweep(Color.Transparent, Signal, thinkWipe) }
+                                        .drawBehind { efPressSweep(Color.Transparent, Signal, thinkPress) }
                                         .efPressGraphics(thinkSource)
                                         .clickable(interactionSource = thinkSource, indication = null) { thinkOpen = !thinkOpen },
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    EfEyebrow("// THINKING", style = EyebrowStyle.copy(fontSize = 9.sp), modifier = Modifier.weight(1f))
-                                    Text("思考过程", style = MetaStyle.copy(fontSize = 10.sp, color = if (thinkPressed) OnSignal else Dim), modifier = Modifier.padding(end = 4.dp))
-                                    Text(if (thinkOpen) "▾" else "▸", fontSize = 11.sp, color = if (thinkPressed) OnSignal else Dim)
+                                    EfEyebrow("// THINKING", style = EyebrowStyle.copy(fontSize = 9.sp, color = if (thinkPress.pressed) OnSignal else EyebrowStyle.color), modifier = Modifier.weight(1f))
+                                    Text("思考过程", style = MetaStyle.copy(fontSize = 10.sp, color = if (thinkPress.pressed) OnSignal else Dim), modifier = Modifier.padding(end = 4.dp))
+                                    Text(if (thinkOpen) "▾" else "▸", fontSize = 11.sp, color = if (thinkPress.pressed) OnSignal else Dim)
                                 }
                                 AnimatedVisibility(
                                     visible = thinkOpen,
@@ -1622,12 +1610,7 @@ private fun FeaturePill(label: String, active: Boolean, compact: Boolean = false
     val motion = LocalMotion.current
     val touch = minTouchDp()
     val source = remember { MutableInteractionSource() }
-    val pressed = rememberPressLatch(source)
-    val wipe by animateFloatAsState(
-        if (pressed) 1f else 0f,
-        tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
-        label = "pillWipe",
-    )
+    val press = rememberEfPress(source)
     val bg by animateColorAsState(
         if (active) Signal else Chip,
         tween(if (motion.enabled) 280 else 0, easing = MechEasing),
@@ -1640,13 +1623,13 @@ private fun FeaturePill(label: String, active: Boolean, compact: Boolean = false
     )
     Row(
         Modifier.heightIn(min = touch).clip(CutSmall)
-            .drawBehind { efPressSweep(bg, Signal, wipe) }
+            .drawBehind { efPressSweep(bg, Signal, press) }
             .efPressGraphics(source)
             .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, fontSize = if (compact) 9.sp else 11.sp, lineHeight = if (compact) 12.sp else 15.sp, color = if (active || pressed) OnSignal else fg, maxLines = 1, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
+        Text(label, fontSize = if (compact) 9.sp else 11.sp, lineHeight = if (compact) 12.sp else 15.sp, color = if (active || press.pressed) OnSignal else fg, maxLines = 1, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -1658,45 +1641,33 @@ private fun CircleIconButton(
     contentDescription: String? = null,
     content: @Composable (pressed: Boolean) -> Unit,
 ) {
-    val motion = LocalMotion.current
     val source = remember { MutableInteractionSource() }
-    val pressed = rememberPressLatch(source)
-    val wipe by animateFloatAsState(
-        if (pressed) 1f else 0f,
-        tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
-        label = "circleBtnWipe",
-    )
+    val press = rememberEfPress(source)
     val fill = if (background == Signal) Ink.copy(alpha = 0.12f) else Signal
     Box(
         modifier = modifier.clip(CutSmall)
-            .drawBehind { efPressSweep(background, fill, wipe) }
+            .drawBehind { efPressSweep(background, fill, press) }
             .efPressGraphics(source)
             .then(if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier)
             .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() },
         contentAlignment = Alignment.Center,
-    ) { content(pressed) }
+    ) { content(press.pressed) }
 }
 
 @Composable
 private fun AttachTile(label: String, modifier: Modifier, icon: @Composable (Color) -> Unit, onClick: () -> Unit) {
-    val motion = LocalMotion.current
     val touch = minTouchDp()
     val source = remember { MutableInteractionSource() }
-    val pressed = rememberPressLatch(source)
-    val wipe by animateFloatAsState(
-        if (pressed) 1f else 0f,
-        tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
-        label = "attachTileWipe",
-    )
+    val press = rememberEfPress(source)
     Column(
         modifier.heightIn(min = touch).clip(CutSmall)
-            .drawBehind { efPressSweep(Card, Signal, wipe) }
+            .drawBehind { efPressSweep(Card, Signal, press) }
             .efPressGraphics(source)
             .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        val fg = if (pressed) OnSignal else Ink
+        val fg = if (press.pressed) OnSignal else Ink
         icon(fg)
         Spacer(Modifier.height(2.dp))
         Text(label, fontSize = 11.sp, color = fg)
