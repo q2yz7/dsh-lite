@@ -1,11 +1,11 @@
 # 当前状态
-- 最新发布版本：4.0.0-beta.13（versionCode 75）
-- Release：https://github.com/q2yz7/dsh-lite/releases/tag/v4.0.0-beta.13
-- 最新测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.13/DSH-Lite-4.0.0-beta.13-watch.apk`
-- 大小：1,751,763 字节
-- SHA-256：`bb9c056d9b12c3bf8d7a001dff2bdba639cde777b37f520f495bfd00a50549da`
-- 构建状态：beta.13 按压视觉锁存已构建 release 成功；APK 版本与 debug 签名已校验
-- 当前动作：beta.13 已交付；按要求未跑全量测试、未截图，真机验收仍未做
+- 最新发布版本：4.0.0-beta.14（versionCode 76）
+- Release：https://github.com/q2yz7/dsh-lite/releases/tag/v4.0.0-beta.14
+- 最新测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.14/DSH-Lite-4.0.0-beta.14-watch.apk`
+- 大小：1,751,759 字节
+- SHA-256：`56414f9f482bad40b1190c3a7b47fdf313456b4cb9308f145bfedb4eef71c33c`
+- 构建状态：beta.14 侧边栏/对话框按压收尾已构建 release 成功；APK 版本与 debug 签名已校验
+- 当前动作：beta.14 已交付；按要求未跑全量测试、未截图，真机验收仍未做
 - 用户指出还有设置子页未按 `endfield-ui` skill 设计，具体页面/范围仍未确认
 - 权威进度：`progress.md`（`HANDOVER.md` 仅本地，不提交 GitHub）
 - 用户偏好：不截图、不跑全量测试；点击必须能看到按压反馈，不能只长按可见

@@ -974,7 +974,7 @@ internal fun DrawerCard(index: String, title: String, sub: String, current: Bool
                 .background(if (current) Signal else Color.Transparent)
                 .drawBehind { if (!current && bar > 0f) drawRect(barColor, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * bar)) }
                 .graphicsLayer { translationX = shift.toPx() }
-                .clickable(interactionSource = source, indication = LocalIndication.current, role = Role.Button) { onClick() }
+                .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

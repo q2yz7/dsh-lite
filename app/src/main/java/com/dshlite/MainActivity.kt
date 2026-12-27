@@ -290,37 +290,52 @@ internal fun AppDialog(
     val motion = LocalMotion.current
     var shown by remember { mutableStateOf(false) }
     var closing by remember { mutableStateOf(false) }
+    var leaving by remember { mutableStateOf(false) }
     var pendingClose by remember { mutableStateOf<(() -> Unit)?>(null) }
     LaunchedEffect(Unit) { shown = true }
     val close: (() -> Unit) -> Unit = { action ->
-        if (!closing) {
+        if (!closing && !leaving) {
             pendingClose = action
             closing = true
         }
     }
     val cancel: () -> Unit = {
-        if (!closing) {
+        if (!closing && !leaving) {
             pendingClose = null
             closing = true
         }
     }
+    val dismiss: () -> Unit = {
+        if (!leaving) {
+            closing = false
+            pendingClose = null
+            leaving = true
+        }
+    }
     LaunchedEffect(closing) {
         if (closing) {
-            kotlinx.coroutines.delay(if (motion.enabled) 150L else 0L)
+            // 按钮抬起后的按压动画先显示完，再开始对话框退出。
+            kotlinx.coroutines.delay(if (motion.enabled) 160L else 0L)
+            leaving = true
+        }
+    }
+    LaunchedEffect(leaving) {
+        if (leaving) {
+            if (motion.enabled) kotlinx.coroutines.delay(180L)
             val action = pendingClose
             pendingClose = null
             if (action != null) action() else onDismiss()
         }
     }
     val appear by animateFloatAsState(
-        targetValue = if (shown && !closing) 1f else 0f,
-        animationSpec = if (motion.enabled) tween(280, easing = MechEasing) else tween(0),
+        targetValue = if (shown && !leaving) 1f else 0f,
+        animationSpec = if (motion.enabled) tween(if (leaving) 180 else 280, easing = MechEasing) else tween(0),
         label = "dialogAppear",
     )
-    Dialog(onDismissRequest = { cancel() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(onDismissRequest = { dismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         BoxWithConstraints(
             Modifier.fillMaxSize().background(Scrim)
-                .pointerInput(Unit) { detectTapGestures { cancel() } }
+                .pointerInput(Unit) { detectTapGestures { dismiss() } }
                 .padding(if (env.compact) 10.dp else 16.dp),
             contentAlignment = Alignment.Center,
         ) {
