@@ -180,6 +180,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.dshlite.net.ChatApi
 import com.dshlite.net.ModelsApi
 import com.dshlite.net.Msg
+import com.dshlite.ui.emitPressPulse
+import com.dshlite.ui.EfEyebrow
 import com.dshlite.ui.rememberPressLatch
 import com.dshlite.ui.EfAppear
 import com.dshlite.ui.Trace
@@ -916,7 +918,7 @@ internal fun ChatScreen(
                     .verticalScroll(rememberScrollState()),
             ) {
                 if (!compactScreen) {
-                    Text("// MENU", style = EyebrowStyle.copy(fontSize = 10.sp, color = CommandBarText.copy(alpha = 0.62f)))
+                    EfEyebrow("// MENU", style = EyebrowStyle.copy(fontSize = 10.sp, color = CommandBarText.copy(alpha = 0.62f)))
                     Spacer(Modifier.height(8.dp))
                 }
                 EfReveal(0) { AccountCard(prefs) { fromDrawer { onAccount() } } }
@@ -967,14 +969,19 @@ internal fun DrawerCard(index: String, title: String, sub: String, current: Bool
     val pressed = rememberPressLatch(source)
     val bar by animateFloatAsState(if (pressed) 1f else 0f, tween(if (motion.enabled) 200 else 0, easing = SnapEasing), label = "drawerBar")
     val shift by animateDpAsState(if (pressed) 6.dp else 0.dp, tween(if (motion.enabled) 250 else 0, easing = SnapEasing), label = "drawerShift")
+    val bg by animateColorAsState(
+        if (current) Signal else if (pressed) CommandBarRaised else Color.Transparent,
+        tween(if (motion.enabled) 100 else 0, easing = SnapEasing),
+        label = "drawerBg",
+    )
     val barColor = Trace
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = touch).clip(CutSmall)
-                .background(if (current) Signal else Color.Transparent)
+                .background(bg)
                 .drawBehind { if (!current && bar > 0f) drawRect(barColor, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * bar)) }
                 .graphicsLayer { translationX = shift.toPx() }
-                .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }
+                .clickable(interactionSource = source, indication = null, role = Role.Button) { emitPressPulse(source); onClick() }
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1015,7 +1022,7 @@ internal fun IconBtn(
     Box(Modifier.size(size).clip(CutSmall)
         .semantics { this.contentDescription = contentDescription }
         .graphicsLayer { translationY = if (pressed) 1.dp.toPx() else 0f }
-        .clickable(interactionSource = source, indication = LocalIndication.current, role = Role.Button) { onClick() }, contentAlignment = Alignment.Center) { icon() }
+        .clickable(interactionSource = source, indication = LocalIndication.current, role = Role.Button) { emitPressPulse(source); onClick() }, contentAlignment = Alignment.Center) { icon() }
 }
 
 @Composable
@@ -1326,7 +1333,7 @@ internal fun Bubble(
                                     .padding(horizontal = 8.dp, vertical = 6.dp),
                             ) {
                                 Row(Modifier.fillMaxWidth().heightIn(min = minTouchDp()).clickable { thinkOpen = !thinkOpen }, verticalAlignment = Alignment.CenterVertically) {
-                                    Text("// THINKING", style = EyebrowStyle.copy(fontSize = 9.sp), modifier = Modifier.weight(1f))
+                                    EfEyebrow("// THINKING", style = EyebrowStyle.copy(fontSize = 9.sp), modifier = Modifier.weight(1f))
                                     Text("思考过程", style = MetaStyle.copy(fontSize = 10.sp), modifier = Modifier.padding(end = 4.dp))
                                     Text(if (thinkOpen) "▾" else "▸", fontSize = 11.sp, color = Dim)
                                 }
@@ -1479,7 +1486,7 @@ internal fun InputBar(
             ) {
                 Box(Modifier.size(if (compact) 3.dp else 4.dp).background(Signal))
                 Spacer(Modifier.width(if (compact) 3.dp else 4.dp))
-                Text(
+                EfEyebrow(
                     "// MESSAGE",
                     style = EyebrowStyle.copy(
                         fontSize = if (compact) 7.5f.sp else 9.sp,
@@ -1575,7 +1582,7 @@ private fun FeaturePill(label: String, active: Boolean, compact: Boolean = false
                 if (pressed && !active && wipe > 0.02f && wipe < 0.995f) drawRect(Paper.copy(alpha = 0.8f), topLeft = androidx.compose.ui.geometry.Offset(size.width * wipe - 4.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
             }
             .efPressGraphics(source)
-            .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }
+            .clickable(interactionSource = source, indication = null, role = Role.Button) { emitPressPulse(source); onClick() }
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1597,7 +1604,7 @@ private fun CircleIconButton(
         modifier = modifier.clip(CutSmall).background(background)
             .then(if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier)
             .graphicsLayer { translationY = if (pressed) 1.dp.toPx() else 0f }
-            .clickable(interactionSource = source, indication = LocalIndication.current, role = Role.Button) { onClick() },
+            .clickable(interactionSource = source, indication = LocalIndication.current, role = Role.Button) { emitPressPulse(source); onClick() },
         contentAlignment = Alignment.Center,
     ) { content() }
 }

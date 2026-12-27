@@ -1,10 +1,10 @@
 # DSH Lite 进度
 - 更新时间：2026-12-28
-- 当前已发布版本：4.0.0-beta.14（versionCode 76）
-- Release：https://github.com/q2yz7/dsh-lite/releases/tag/v4.0.0-beta.14
-- 当前测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.14/DSH-Lite-4.0.0-beta.14-watch.apk`
-- SHA-256：`56414f9f482bad40b1190c3a7b47fdf313456b4cb9308f145bfedb4eef71c33c`
-- 本地状态：beta.14 侧边栏/对话框按压收尾已编译通过，release 构建成功；APK 版本/包名/签名已校验
+- 当前已发布版本：4.0.0-beta.15（versionCode 77）
+- Release：https://github.com/q2yz7/dsh-lite/releases/tag/v4.0.0-beta.15
+- 当前测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.15/DSH-Lite-4.0.0-beta.15-watch.apk`
+- SHA-256：`703efd53d0d1fb0f417c369880434c9c50bfc9162a9844a632aa8a56f704e763`
+- 本地状态：beta.15 眉标擦入与点击脉冲已编译通过，release 构建成功；APK 版本/包名/签名已校验
 - 目标状态：开发版可体验；真机验证和全量测试按用户要求未做
 ## 已完成
 - 统一单一分支，清理多 worktree 遗留
@@ -72,4 +72,12 @@ Release 使用固定 debug 签名；换签名需要卸载重装并会丢会话�
 - 侧边栏 `DrawerCard` 去掉默认黄色扫光（indication=null），只保留 trace 色条 200ms + 整行右移 6px，和设置页记录行一致；账号卡也去掉黄色覆盖。
 - `AppDialog` 按钮点击后先保留 160ms 按压反馈，再按 skill 的 180ms mech 退出；实现上把 `closing` 与 `leaving` 分开，按钮动效不会被对话框立即裁掉。
 - 状态：versionCode 76，release 构建成功，APK 已复制；未截图、未跑全量测试，待真机验收。
+- 设置子页仍未改，等用户确认范围。
+
+
+## 2026-12-28 眉标擦入 + 点击脉冲（beta.15，已构建）
+- 除聊天 `// READY` 外，所有 `//` 眉标统一从左擦入：EfEyebrow（Tab/BANNER）与 EfSectionTitle 内的眉标；`// WATCH AI` 保留原字标节奏。
+- 为解决点击后按压看不到：所有自绘按钮/行/开关/筛选块/分段/返回键/侧边栏/对话框按钮的 onClick 里补发 PressInteraction 脉冲（emitPressPulse），点击后至少保留 180ms 按压锁存。
+- 侧边栏行按下时增加背景反馈，仍只有 trace 色条 + 右移，没有黄色扫光。
+- 状态：versionCode 77，release 构建成功，APK 已复制；未截图、未跑全量测试，待真机验收。
 - 设置子页仍未改，等用户确认范围。

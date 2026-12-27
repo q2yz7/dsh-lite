@@ -213,6 +213,13 @@ fun rememberPressLatch(source: InteractionSource, holdMs: Long = 180L): Boolean 
     return visual
 }
 
+/** 点击时补发一次按压事件，防止快速点击的 Press/Release 没有进入按压锁存。 */
+fun emitPressPulse(source: MutableInteractionSource) {
+    val press = PressInteraction.Press(androidx.compose.ui.geometry.Offset.Zero)
+    source.tryEmit(press)
+    source.tryEmit(PressInteraction.Release(press))
+}
+
 /** 全局按压反馈：不用 Material 涟漪，按下时黄色从左擦入，抬起退回。 */
 @Suppress("DEPRECATION")
 private object EfPressIndication : Indication {
@@ -319,7 +326,7 @@ fun EfSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled: B
             }
             .efPressGraphics(source)
             .then(
-                if (onCheckedChange != null) Modifier.clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Switch) { onCheckedChange(!checked) }
+                if (onCheckedChange != null) Modifier.clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Switch) { emitPressPulse(source); onCheckedChange(!checked) }
                 else Modifier,
             ),
         contentAlignment = Alignment.Center,
@@ -351,6 +358,7 @@ fun EfButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
                 if (wipe > 0.02f && wipe < 0.995f) drawRect(Color.White.copy(alpha = 0.8f), topLeft = androidx.compose.ui.geometry.Offset(size.width * wipe - 4.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
             }
             .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = {
+                emitPressPulse(source)
                 runCatching { view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP) }
                 onClick()
             })
@@ -407,6 +415,20 @@ fun Modifier.efDriveReveal(progress: Float): Modifier = drawWithContent {
     else if (p > 0f) clipRect(right = size.width * p) { this@drawWithContent.drawContent() }
 }
 
+/** `//` 眉标统一从左擦入，除聊天 READY 外所有眉标都用它。 */
+@Composable
+fun EfEyebrow(text: String, modifier: Modifier = Modifier, style: TextStyle = EyebrowStyle) {
+    val motion = LocalMotion.current
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val drive by animateFloatAsState(
+        if (shown) 1f else 0f,
+        tween(if (motion.enabled) 360 else 0, easing = MechEasing),
+        label = "eyebrowDrive",
+    )
+    androidx.compose.material3.Text(text, style = style, modifier = modifier.efDriveReveal(drive))
+}
+
 /** 终末地看板：白板，顶边 5dp 粗墨页签，右下切角。 */
 @Composable
 fun EfPanel(
@@ -459,7 +481,7 @@ fun EfSectionTitle(text: String, modifier: Modifier = Modifier) {
         modifier.fillMaxWidth().graphicsLayer { alpha = reveal; translationX = shift.toPx() },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        androidx.compose.material3.Text(text, style = EyebrowStyle)
+        androidx.compose.material3.Text(text, style = EyebrowStyle, modifier = Modifier.efDriveReveal(reveal))
         Spacer(Modifier.width(8.dp))
         Box(
             Modifier.weight(1f).height(1.dp).background(Hairline).graphicsLayer {

@@ -166,6 +166,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.dshlite.net.ChatApi
 import com.dshlite.net.ModelsApi
 import com.dshlite.net.Msg
+import com.dshlite.ui.emitPressPulse
+import com.dshlite.ui.EfEyebrow
 import com.dshlite.ui.rememberPressLatch
 import com.dshlite.ui.Ink2
 import com.dshlite.ui.SnapEasing
@@ -355,7 +357,7 @@ internal fun AppDialog(
             ) {
                 Box(Modifier.fillMaxWidth().height(8.dp).efHatch(Ink.copy(alpha = 0.18f)))
                 Spacer(Modifier.height(8.dp))
-                Text("// CONFIRM", style = EyebrowStyle.copy(fontSize = 10.sp))
+                EfEyebrow("// CONFIRM", style = EyebrowStyle.copy(fontSize = 10.sp))
                 Spacer(Modifier.height(4.dp))
                 Text(title, style = TitleStyle)
                 Spacer(Modifier.height(4.dp))
@@ -412,7 +414,7 @@ internal fun MiniAction(label: String, color: Color, small: Boolean = false, onC
                 if (wipe > 0.02f && wipe < 0.995f) drawRect(Paper.copy(alpha = 0.8f), topLeft = androidx.compose.ui.geometry.Offset(size.width * wipe - 4.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
             }
             .efPressGraphics(source)
-            .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }
+            .clickable(interactionSource = source, indication = null, role = Role.Button) { emitPressPulse(source); onClick() }
             .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -454,7 +456,7 @@ internal fun DialogOption(label: String, color: Color, onClick: () -> Unit) {
                 if (wipe > 0.02f && wipe < 0.995f) drawRect(Paper.copy(alpha = 0.8f), topLeft = androidx.compose.ui.geometry.Offset(size.width * wipe - 4.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
             }
             .efPressGraphics(source)
-            .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }
+            .clickable(interactionSource = source, indication = null, role = Role.Button) { emitPressPulse(source); onClick() }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
