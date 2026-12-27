@@ -166,10 +166,9 @@ import androidx.compose.ui.window.DialogProperties
 import com.dshlite.net.ChatApi
 import com.dshlite.net.ModelsApi
 import com.dshlite.net.Msg
+import com.dshlite.ui.emitPressPulse
 import com.dshlite.ui.EfEyebrow
 import com.dshlite.ui.rememberPressLatch
-import com.dshlite.ui.rememberEfPress
-import com.dshlite.ui.efPressFill
 import com.dshlite.ui.Ink2
 import com.dshlite.ui.SnapEasing
 import com.dshlite.ui.MechEasing
@@ -292,30 +291,38 @@ internal fun AppDialog(
     val env = LocalEnv.current
     val motion = LocalMotion.current
     var shown by remember { mutableStateOf(false) }
+    var closing by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     var pendingClose by remember { mutableStateOf<(() -> Unit)?>(null) }
     LaunchedEffect(Unit) { shown = true }
     val close: (() -> Unit) -> Unit = { action ->
-        if (!leaving) {
+        if (!closing && !leaving) {
             pendingClose = action
-            leaving = true
+            closing = true
         }
     }
     val cancel: () -> Unit = {
-        if (!leaving) {
+        if (!closing && !leaving) {
             pendingClose = null
-            leaving = true
+            closing = true
         }
     }
     val dismiss: () -> Unit = {
         if (!leaving) {
+            closing = false
             pendingClose = null
+            leaving = true
+        }
+    }
+    LaunchedEffect(closing) {
+        if (closing) {
+            // 按钮抬起后的按压动画先显示完，再开始对话框退出。
+            kotlinx.coroutines.delay(if (motion.enabled) 180L else 0L)
             leaving = true
         }
     }
     LaunchedEffect(leaving) {
         if (leaving) {
-            // 对话框按 skill 用 180ms mech 退出，退出完再执行动作。
             if (motion.enabled) kotlinx.coroutines.delay(180L)
             val action = pendingClose
             pendingClose = null
@@ -373,14 +380,20 @@ internal fun AppDialog(
     }
 }
 
-/** 小触控面积的按钮，手表上用（按 skill 按钮：按下 100ms 黄擦入，抬起 280ms 退回）。 */
+/** 小触控面积的按钮，手表上用（TextButton 最小 58×40dp，太占地方）。 */
 @Composable
 internal fun MiniAction(label: String, color: Color, small: Boolean = false, onClick: () -> Unit) {
     val primary = color == Blue
     val danger = color == DangerColor
-    val touch = minTouchDp()
+    val motion = LocalMotion.current
     val source = remember { MutableInteractionSource() }
-    val press = rememberEfPress(source)
+    val pressed = rememberPressLatch(source)
+    val touch = minTouchDp()
+    val wipe by androidx.compose.animation.core.animateFloatAsState(
+        if (pressed) 1f else 0f,
+        tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
+        label = "miniActionWipe",
+    )
     val bg = if (primary) Signal else Chip
     val fill = when {
         primary -> Ink.copy(alpha = 0.12f)
@@ -388,16 +401,20 @@ internal fun MiniAction(label: String, color: Color, small: Boolean = false, onC
         else -> Signal
     }
     val fg = when {
-        press.ink && danger -> Paper
-        press.ink || primary -> OnSignal
+        primary -> OnSignal
+        danger && pressed -> Paper
         danger -> DangerColor
         else -> Ink
     }
     Box(
         Modifier.heightIn(min = touch).clip(CutSmall)
+            .drawBehind {
+                drawRect(bg)
+                if (wipe > 0f) drawRect(fill, size = size.copy(width = size.width * wipe))
+                if (wipe > 0.02f && wipe < 0.995f) drawRect(Paper.copy(alpha = 0.8f), topLeft = androidx.compose.ui.geometry.Offset(size.width * wipe - 4.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
+            }
             .efPressGraphics(source)
-            .efPressFill(bg, fill, press.wipe)
-            .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }
+            .clickable(interactionSource = source, indication = null, role = Role.Button) { emitPressPulse(source); onClick() }
             .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -410,9 +427,15 @@ internal fun MiniAction(label: String, color: Color, small: Boolean = false, onC
 internal fun DialogOption(label: String, color: Color, onClick: () -> Unit) {
     val primary = color == Blue
     val danger = color == DangerColor
+    val motion = LocalMotion.current
     val touch = minTouchDp()
     val source = remember { MutableInteractionSource() }
-    val press = rememberEfPress(source)
+    val pressed = rememberPressLatch(source)
+    val wipe by androidx.compose.animation.core.animateFloatAsState(
+        if (pressed) 1f else 0f,
+        tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
+        label = "dialogOptionWipe",
+    )
     val bg = if (primary) Signal else Chip
     val fill = when {
         primary -> Ink.copy(alpha = 0.12f)
@@ -420,16 +443,20 @@ internal fun DialogOption(label: String, color: Color, onClick: () -> Unit) {
         else -> Signal
     }
     val fg = when {
-        press.ink && danger -> Paper
-        press.ink || primary -> OnSignal
+        primary -> OnSignal
+        danger && pressed -> Paper
         danger -> DangerColor
         else -> Ink
     }
     Row(
         Modifier.fillMaxWidth().heightIn(min = touch).clip(CutSmall)
+            .drawBehind {
+                drawRect(bg)
+                if (wipe > 0f) drawRect(fill, size = size.copy(width = size.width * wipe))
+                if (wipe > 0.02f && wipe < 0.995f) drawRect(Paper.copy(alpha = 0.8f), topLeft = androidx.compose.ui.geometry.Offset(size.width * wipe - 4.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
+            }
             .efPressGraphics(source)
-            .efPressFill(bg, fill, press.wipe)
-            .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }
+            .clickable(interactionSource = source, indication = null, role = Role.Button) { emitPressPulse(source); onClick() }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

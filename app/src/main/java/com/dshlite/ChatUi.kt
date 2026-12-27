@@ -180,10 +180,9 @@ import androidx.compose.ui.window.DialogProperties
 import com.dshlite.net.ChatApi
 import com.dshlite.net.ModelsApi
 import com.dshlite.net.Msg
+import com.dshlite.ui.emitPressPulse
 import com.dshlite.ui.EfEyebrow
 import com.dshlite.ui.rememberPressLatch
-import com.dshlite.ui.rememberEfPress
-import com.dshlite.ui.efPressFill
 import com.dshlite.ui.EfAppear
 import com.dshlite.ui.Trace
 import com.dshlite.ui.EaseEasing
@@ -556,44 +555,34 @@ internal fun ChatScreen(
                         .heightIn(min = touch),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val modelSource = remember { MutableInteractionSource() }
-                    val modelPress = rememberEfPress(modelSource)
-                    val modelFg = if (modelPress.ink) OnSignal else CommandBarText
                     Row(
                         Modifier.heightIn(min = touch).clip(CutSmall)
-                            .efPressGraphics(modelSource)
-                            .efPressFill(Color.Transparent, Signal, modelPress.wipe)
                             .semantics { contentDescription = "选择模型" }
-                            .clickable(interactionSource = modelSource, indication = null, role = Role.Button) { showModelSheet = true }.padding(horizontal = 4.dp),
+                            .clickable(role = Role.Button) { showModelSheet = true }.padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.widthIn(max = if (compactScreen) 116.dp else 220.dp)) {
                             Text("CHAT", style = EyebrowStyle.copy(fontSize = if (compactScreen) 8.sp else 9.sp, lineHeight = if (compactScreen) 10.sp else 15.sp, color = OnSignal, letterSpacing = 1.4.sp), modifier = Modifier.clip(CutSmall).background(Signal).padding(horizontal = if (compactScreen) 4.dp else 5.dp, vertical = 1.dp), maxLines = 1)
                             Text(
                                 prefs.activeModel(), fontFamily = saira(700, 112f),
-                                fontSize = if (compactScreen) 11.sp else 14.sp, lineHeight = if (compactScreen) 13.sp else 18.sp, color = modelFg,
+                                fontSize = if (compactScreen) 11.sp else 14.sp, lineHeight = if (compactScreen) 13.sp else 18.sp, color = CommandBarText,
                                 fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        Text("▾", color = modelFg, fontSize = if (compactScreen) 11.sp else 14.sp)
+                        Text("▾", color = CommandBarText, fontSize = if (compactScreen) 11.sp else 14.sp)
                     }
                     Spacer(Modifier.weight(1f))
-                    val menuSource = remember { MutableInteractionSource() }
-                    val menuPress = rememberEfPress(menuSource)
                     Box(
                         Modifier.size(touch).clip(CutSmall)
-                            .efPressGraphics(menuSource)
-                            .efPressFill(Color.Transparent, Signal, menuPress.wipe)
                             .semantics { contentDescription = "打开菜单" }
-                            .clickable(interactionSource = menuSource, indication = null, role = Role.Button) { drawerInstant = false; drawer = 1f },
+                            .clickable(role = Role.Button) { drawerInstant = false; drawer = 1f },
                         contentAlignment = Alignment.Center,
                     ) {
                         Canvas(Modifier.size(if (compactScreen) 15.dp else 18.dp)) {
                             val st = 1.5.dp.toPx()
-                            val ic = if (menuPress.ink) OnSignal else CommandBarText
                             for (i in 0..2) {
                                 val y = size.height * (0.25f + i * 0.25f)
-                                drawLine(ic, Offset(size.width * 0.12f, y), Offset(size.width * 0.88f, y), st)
+                                drawLine(CommandBarText, Offset(size.width * 0.12f, y), Offset(size.width * 0.88f, y), st)
                             }
                         }
                     }
@@ -830,19 +819,15 @@ internal fun ChatScreen(
                 ),
                 contentAlignment = Alignment.BottomEnd,
             ) {
-                val scrollSource = remember { MutableInteractionSource() }
-                val scrollPress = rememberEfPress(scrollSource)
                 Box(
                     Modifier.size(touch).clip(CutSmall).background(Card).border(1.dp, Rule, CutSmall).testTag(Tags.SCROLL_DOWN)
-                        .efPressGraphics(scrollSource)
-                        .efPressFill(Color.Transparent, Signal, scrollPress.wipe)
                         .semantics { contentDescription = "回到底部" }
-                        .clickable(interactionSource = scrollSource, indication = null, role = Role.Button) {
+                        .clickable(role = Role.Button) {
                             if (prefs.autoFollow) autoFollow = true
                             scope.launch { runCatching { scrollToBottom(listState, animate = false) } }
                         },
                     contentAlignment = Alignment.Center,
-                ) { IconDown(if (scrollPress.ink) OnSignal else Blue) }
+                ) { IconDown() }
             }
         }
 
@@ -997,7 +982,7 @@ internal fun DrawerCard(index: String, title: String, sub: String, current: Bool
                 .background(bg)
                 .drawBehind { if (!current && bar > 0f) drawRect(barColor, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * bar)) }
                 .graphicsLayer { translationX = shift.toPx() }
-                .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }
+                .clickable(interactionSource = source, indication = null, role = Role.Button) { emitPressPulse(source); onClick() }
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1028,55 +1013,51 @@ internal fun friendlyError(raw: String): String {
 
 @Composable
 internal fun IconBtn(
-    icon: @Composable (Color) -> Unit,
+    icon: @Composable () -> Unit,
     contentDescription: String,
     size: androidx.compose.ui.unit.Dp = minTouchDp(),
     onClick: () -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
-    val press = rememberEfPress(source)
-    Box(
-        Modifier.size(size).clip(CutSmall)
-            .efPressGraphics(source)
-            .efPressFill(Color.Transparent, Signal, press.wipe)
-            .semantics { this.contentDescription = contentDescription }
-            .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() },
-        contentAlignment = Alignment.Center,
-    ) { icon(if (press.ink) OnSignal else Dim) }
+    val pressed = rememberPressLatch(source)
+    Box(Modifier.size(size).clip(CutSmall)
+        .semantics { this.contentDescription = contentDescription }
+        .graphicsLayer { translationY = if (pressed) 1.dp.toPx() else 0f }
+        .clickable(interactionSource = source, indication = LocalIndication.current, role = Role.Button) { emitPressPulse(source); onClick() }, contentAlignment = Alignment.Center) { icon() }
 }
 
 @Composable
-internal fun IconSpeaker(c: Color = Dim) = Canvas(Modifier.size(13.dp)) {
+internal fun IconSpeaker() = Canvas(Modifier.size(13.dp)) {
     val s = size.width; val st = 1.5.dp.toPx()
-    drawRoundRect(c, Offset(s * 0.12f, s * 0.38f), Size(s * 0.2f, s * 0.24f), CornerRadius(1.dp.toPx()), style = Stroke(st))
+    drawRoundRect(Dim, Offset(s * 0.12f, s * 0.38f), Size(s * 0.2f, s * 0.24f), CornerRadius(1.dp.toPx()), style = Stroke(st))
     val path = Path().apply {
         moveTo(s * 0.34f, s * 0.38f); lineTo(s * 0.58f, s * 0.2f); lineTo(s * 0.58f, s * 0.8f); lineTo(s * 0.34f, s * 0.62f); close()
     }
-    drawPath(path, c, style = Stroke(st))
-    drawArc(c, -55f, 110f, false, Offset(s * 0.56f, s * 0.28f), Size(s * 0.34f, s * 0.44f), style = Stroke(st))
+    drawPath(path, Dim, style = Stroke(st))
+    drawArc(Dim, -55f, 110f, false, Offset(s * 0.56f, s * 0.28f), Size(s * 0.34f, s * 0.44f), style = Stroke(st))
 }
 
 @Composable
-internal fun IconCopy(c: Color = Dim) = Canvas(Modifier.size(13.dp)) {
+internal fun IconCopy() = Canvas(Modifier.size(13.dp)) {
     val s = size.width; val st = 1.5.dp.toPx()
-    drawRoundRect(c, Offset(s * 0.16f, s * 0.16f), Size(s * 0.48f, s * 0.56f), CornerRadius(2.dp.toPx()), style = Stroke(st))
-    drawRoundRect(c, Offset(s * 0.32f, s * 0.3f), Size(s * 0.5f, s * 0.56f), CornerRadius(2.dp.toPx()), style = Stroke(st))
+    drawRoundRect(Dim, Offset(s * 0.16f, s * 0.16f), Size(s * 0.48f, s * 0.56f), CornerRadius(2.dp.toPx()), style = Stroke(st))
+    drawRoundRect(Dim, Offset(s * 0.32f, s * 0.3f), Size(s * 0.5f, s * 0.56f), CornerRadius(2.dp.toPx()), style = Stroke(st))
 }
 
 @Composable
-internal fun IconShare(c: Color = Dim) = Canvas(Modifier.size(13.dp)) {
+internal fun IconShare() = Canvas(Modifier.size(13.dp)) {
     val s = size.width; val st = 1.5.dp.toPx()
-    drawCircle(c, s * 0.09f, Offset(s * 0.22f, s * 0.52f), style = Stroke(st))
-    drawCircle(c, s * 0.09f, Offset(s * 0.78f, s * 0.24f), style = Stroke(st))
-    drawCircle(c, s * 0.09f, Offset(s * 0.78f, s * 0.8f), style = Stroke(st))
-    drawLine(c, Offset(s * 0.3f, s * 0.47f), Offset(s * 0.7f, s * 0.27f), st)
-    drawLine(c, Offset(s * 0.3f, s * 0.57f), Offset(s * 0.7f, s * 0.75f), st)
+    drawCircle(Dim, s * 0.09f, Offset(s * 0.22f, s * 0.52f), style = Stroke(st))
+    drawCircle(Dim, s * 0.09f, Offset(s * 0.78f, s * 0.24f), style = Stroke(st))
+    drawCircle(Dim, s * 0.09f, Offset(s * 0.78f, s * 0.8f), style = Stroke(st))
+    drawLine(Dim, Offset(s * 0.3f, s * 0.47f), Offset(s * 0.7f, s * 0.27f), st)
+    drawLine(Dim, Offset(s * 0.3f, s * 0.57f), Offset(s * 0.7f, s * 0.75f), st)
 }
 
 @Composable
-internal fun IconMore(c: Color = Dim) = Canvas(Modifier.size(13.dp)) {
+internal fun IconMore() = Canvas(Modifier.size(13.dp)) {
     val s = size.width
-    listOf(0.3f, 0.5f, 0.7f).forEach { x -> drawCircle(c, s * 0.06f, Offset(s * x, s * 0.5f)) }
+    listOf(0.3f, 0.5f, 0.7f).forEach { x -> drawCircle(Dim, s * 0.06f, Offset(s * x, s * 0.5f)) }
 }
 
 /** 工具调用区：默认一行摘要，展开后是紧凑的每次调用，再点单条看完整参数/结果。 */
@@ -1352,18 +1333,10 @@ internal fun Bubble(
                                     .border(1.dp, Hairline, R)
                                     .padding(horizontal = 8.dp, vertical = 6.dp),
                             ) {
-                                val thinkSource = remember { MutableInteractionSource() }
-                                val thinkPress = rememberEfPress(thinkSource)
-                                Row(
-                                    Modifier.fillMaxWidth().heightIn(min = minTouchDp()).clip(CutSmall)
-                                        .efPressGraphics(thinkSource)
-                                        .efPressFill(Color.Transparent, Signal, thinkPress.wipe)
-                                        .clickable(interactionSource = thinkSource, indication = null) { thinkOpen = !thinkOpen },
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
+                                Row(Modifier.fillMaxWidth().heightIn(min = minTouchDp()).clickable { thinkOpen = !thinkOpen }, verticalAlignment = Alignment.CenterVertically) {
                                     EfEyebrow("// THINKING", style = EyebrowStyle.copy(fontSize = 9.sp), modifier = Modifier.weight(1f))
-                                    Text("思考过程", style = MetaStyle.copy(fontSize = 10.sp, color = if (thinkPress.ink) OnSignal else Dim), modifier = Modifier.padding(end = 4.dp))
-                                    Text(if (thinkOpen) "▾" else "▸", fontSize = 11.sp, color = if (thinkPress.ink) OnSignal else Dim)
+                                    Text("思考过程", style = MetaStyle.copy(fontSize = 10.sp), modifier = Modifier.padding(end = 4.dp))
+                                    Text(if (thinkOpen) "▾" else "▸", fontSize = 11.sp, color = Dim)
                                 }
                                 AnimatedVisibility(
                                     visible = thinkOpen,
@@ -1402,12 +1375,12 @@ internal fun Bubble(
                         if (onSpeak != null || showTime || moreMenu != null) {
                             Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                                 if (onSpeak != null && m.content.isNotBlank()) {
-                                    IconBtn(icon = { IconSpeaker(it) }, contentDescription = "朗读回答") { onSpeak() }
-                                    IconBtn(icon = { IconCopy(it) }, contentDescription = "复制回答") {
+                                    IconBtn(icon = { IconSpeaker() }, contentDescription = "朗读回答") { onSpeak() }
+                                    IconBtn(icon = { IconCopy() }, contentDescription = "复制回答") {
                                         clip.setText(AnnotatedString(m.content))
                                         Toast.makeText(ctx, "已复制", Toast.LENGTH_SHORT).show()
                                     }
-                                    IconBtn(icon = { IconShare(it) }, contentDescription = "分享回答") {
+                                    IconBtn(icon = { IconShare() }, contentDescription = "分享回答") {
                                         runCatching {
                                             ctx.startActivity(
                                                 android.content.Intent.createChooser(
@@ -1436,7 +1409,7 @@ internal fun Bubble(
                                 if (showTime) Text(SimpleDateFormat("HH:mm", Locale.US).format(Date(m.time)), style = MetaStyle)
                                 if (moreMenu != null) {
                                     Box {
-                                        IconBtn(icon = { IconMore(it) }, contentDescription = "更多操作") { menuOpen = true }
+                                        IconBtn(icon = { IconMore() }, contentDescription = "更多操作") { menuOpen = true }
                                         DropdownMenu(
                                             expanded = menuOpen,
                                             onDismissRequest = { menuOpen = false },
@@ -1494,9 +1467,9 @@ internal fun InputBar(
             else slideOutVertically(tween(0)) { it / 2 } + fadeOut(tween(0)),
         ) {
             Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                AttachTile("拍照", Modifier.weight(1f), { IconCamera(it) }) { showAttach = false; onPickCamera() }
-                AttachTile("相册", Modifier.weight(1f), { IconGallery(it) }) { showAttach = false; onPickGallery() }
-                AttachTile("文件", Modifier.weight(1f), { IconAttach(it) }) { showAttach = false; onPickFile() }
+                AttachTile("拍照", Modifier.weight(1f), { IconCamera() }) { showAttach = false; onPickCamera() }
+                AttachTile("相册", Modifier.weight(1f), { IconGallery() }) { showAttach = false; onPickGallery() }
+                AttachTile("文件", Modifier.weight(1f), { IconAttach() }) { showAttach = false; onPickFile() }
             }
         }
         Column(
@@ -1567,7 +1540,7 @@ internal fun InputBar(
                     background = Chip,
                     onClick = { showAttach = !showAttach },
                     contentDescription = "添加附件",
-                ) { lit -> IconComposerPlus(if (lit) OnSignal else Blue) }
+                ) { IconComposerPlus() }
                 AnimatedVisibility(
                     visible = busy || input.isNotBlank() || hasAttachments,
                     enter = fadeIn(tween(if (motion.enabled) 140 else 0, easing = SnapEasing)) +
@@ -1593,18 +1566,28 @@ internal fun InputBar(
 
 @Composable
 private fun FeaturePill(label: String, active: Boolean, compact: Boolean = false, onClick: () -> Unit) {
+    val motion = LocalMotion.current
     val touch = minTouchDp()
     val source = remember { MutableInteractionSource() }
-    val press = rememberEfPress(source)
+    val pressed = rememberPressLatch(source)
+    val wipe by animateFloatAsState(
+        if (pressed) 1f else 0f,
+        tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
+        label = "pillWipe",
+    )
     Row(
         Modifier.heightIn(min = touch).clip(CutSmall)
+            .drawBehind {
+                drawRect(if (active) Signal else Chip)
+                if (pressed && !active) drawRect(Signal, size = androidx.compose.ui.geometry.Size(size.width * wipe, size.height))
+                if (pressed && !active && wipe > 0.02f && wipe < 0.995f) drawRect(Paper.copy(alpha = 0.8f), topLeft = androidx.compose.ui.geometry.Offset(size.width * wipe - 4.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
+            }
             .efPressGraphics(source)
-            .efPressFill(if (active) Signal else Chip, if (active) Ink.copy(alpha = 0.12f) else Signal, press.wipe)
-            .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }
+            .clickable(interactionSource = source, indication = null, role = Role.Button) { emitPressPulse(source); onClick() }
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, fontSize = if (compact) 9.sp else 11.sp, lineHeight = if (compact) 12.sp else 15.sp, color = if (active || press.ink) OnSignal else Ink, maxLines = 1, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
+        Text(label, fontSize = if (compact) 9.sp else 11.sp, lineHeight = if (compact) 12.sp else 15.sp, color = if (active || pressed) OnSignal else Ink, maxLines = 1, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
     }
 }
 
@@ -1614,59 +1597,51 @@ private fun CircleIconButton(
     background: Color,
     onClick: () -> Unit,
     contentDescription: String? = null,
-    content: @Composable (pressed: Boolean) -> Unit,
+    content: @Composable () -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
-    val press = rememberEfPress(source)
-    val fill = if (background == Signal) Ink.copy(alpha = 0.12f) else Signal
+    val pressed = rememberPressLatch(source)
     Box(
-        modifier = modifier.clip(CutSmall)
-            .efPressGraphics(source)
-            .efPressFill(background, fill, press.wipe)
+        modifier = modifier.clip(CutSmall).background(background)
             .then(if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier)
-            .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() },
+            .graphicsLayer { translationY = if (pressed) 1.dp.toPx() else 0f }
+            .clickable(interactionSource = source, indication = LocalIndication.current, role = Role.Button) { emitPressPulse(source); onClick() },
         contentAlignment = Alignment.Center,
-    ) { content(press.ink) }
+    ) { content() }
 }
 
 @Composable
-private fun AttachTile(label: String, modifier: Modifier, icon: @Composable (Color) -> Unit, onClick: () -> Unit) {
+private fun AttachTile(label: String, modifier: Modifier, icon: @Composable () -> Unit, onClick: () -> Unit) {
     val touch = minTouchDp()
-    val source = remember { MutableInteractionSource() }
-    val press = rememberEfPress(source)
     Column(
-        modifier.heightIn(min = touch).clip(CutSmall)
-            .efPressGraphics(source)
-            .efPressFill(Card, Signal, press.wipe)
-            .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() },
+        modifier.heightIn(min = touch).clip(CutSmall).background(Card).clickable(role = Role.Button) { onClick() },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        val fg = if (press.ink) OnSignal else Ink
-        icon(fg)
+        icon()
         Spacer(Modifier.height(2.dp))
-        Text(label, fontSize = 11.sp, color = fg)
+        Text(label, fontSize = 11.sp, color = Ink)
     }
 }
 
 @Composable
-private fun IconCamera(c: Color = Ink) = Canvas(Modifier.size(15.dp)) {
+private fun IconCamera() = Canvas(Modifier.size(15.dp)) {
     val w = size.width
     val st = 1.4.dp.toPx()
-    drawRoundRect(c, Offset(w * 0.12f, w * 0.28f), Size(w * 0.76f, w * 0.52f),
+    drawRoundRect(Ink, Offset(w * 0.12f, w * 0.28f), Size(w * 0.76f, w * 0.52f),
         CornerRadius(w * 0.12f), style = Stroke(st))
-    drawRoundRect(c, Offset(w * 0.34f, w * 0.16f), Size(w * 0.32f, w * 0.16f),
+    drawRoundRect(Ink, Offset(w * 0.34f, w * 0.16f), Size(w * 0.32f, w * 0.16f),
         CornerRadius(w * 0.06f), style = Stroke(st))
-    drawCircle(c, w * 0.15f, Offset(w * 0.5f, w * 0.54f), style = Stroke(st))
+    drawCircle(Ink, w * 0.15f, Offset(w * 0.5f, w * 0.54f), style = Stroke(st))
 }
 
 @Composable
-private fun IconGallery(c: Color = Ink) = Canvas(Modifier.size(15.dp)) {
+private fun IconGallery() = Canvas(Modifier.size(15.dp)) {
     val w = size.width
     val st = 1.4.dp.toPx()
-    drawRoundRect(c, Offset(w * 0.12f, w * 0.16f), Size(w * 0.76f, w * 0.68f),
+    drawRoundRect(Ink, Offset(w * 0.12f, w * 0.16f), Size(w * 0.76f, w * 0.68f),
         CornerRadius(w * 0.1f), style = Stroke(st))
-    drawCircle(c, w * 0.07f, Offset(w * 0.34f, w * 0.38f))
+    drawCircle(Ink, w * 0.07f, Offset(w * 0.34f, w * 0.38f))
     val path = Path().apply {
         moveTo(w * 0.2f, w * 0.74f)
         lineTo(w * 0.44f, w * 0.48f)
@@ -1674,15 +1649,15 @@ private fun IconGallery(c: Color = Ink) = Canvas(Modifier.size(15.dp)) {
         lineTo(w * 0.7f, w * 0.52f)
         lineTo(w * 0.84f, w * 0.74f)
     }
-    drawPath(path, c, style = Stroke(st, cap = StrokeCap.Round))
+    drawPath(path, Ink, style = Stroke(st, cap = StrokeCap.Round))
 }
 
 @Composable
-private fun IconComposerPlus(c: Color = Blue) = Canvas(Modifier.size(15.dp)) {
+private fun IconComposerPlus() = Canvas(Modifier.size(15.dp)) {
     val w = size.width
     val st = 1.8.dp.toPx()
-    drawLine(c, Offset(w * 0.2f, w * 0.5f), Offset(w * 0.8f, w * 0.5f), st, StrokeCap.Round)
-    drawLine(c, Offset(w * 0.5f, w * 0.2f), Offset(w * 0.5f, w * 0.8f), st, StrokeCap.Round)
+    drawLine(Blue, Offset(w * 0.2f, w * 0.5f), Offset(w * 0.8f, w * 0.5f), st, StrokeCap.Round)
+    drawLine(Blue, Offset(w * 0.5f, w * 0.2f), Offset(w * 0.5f, w * 0.8f), st, StrokeCap.Round)
 }
 
 @Composable
@@ -1736,18 +1711,18 @@ private fun WhaleMark(modifier: Modifier) = Canvas(modifier) {
 }
 
 @Composable
-internal fun IconAttach(c: Color = Dim) = Canvas(Modifier.size(17.dp)) {
+internal fun IconAttach() = Canvas(Modifier.size(17.dp)) {
     val w = size.width
     val st = 1.6.dp.toPx()
     drawRoundRect(
-        c,
+        Dim,
         Offset(w * 0.3f, w * 0.12f),
         Size(w * 0.4f, w * 0.72f),
         CornerRadius(w * 0.2f),
         style = Stroke(st),
     )
     drawRoundRect(
-        c,
+        Dim,
         Offset(w * 0.42f, w * 0.28f),
         Size(w * 0.16f, w * 0.4f),
         CornerRadius(w * 0.08f),
