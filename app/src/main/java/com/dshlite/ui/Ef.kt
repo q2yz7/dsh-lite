@@ -215,14 +215,7 @@ fun rememberPressLatch(source: InteractionSource, holdMs: Long = 180L): Boolean 
     return visual
 }
 
-/** 点击时补发一次按压事件，防止快速点击的 Press/Release 没有进入按压锁存。 */
-fun emitPressPulse(source: MutableInteractionSource) {
-    val press = PressInteraction.Press(androidx.compose.ui.geometry.Offset.Zero)
-    source.tryEmit(press)
-    source.tryEmit(PressInteraction.Release(press))
-}
-
-/** 全局按压反馈：不用 Material 涟漪，按下时黄色从左擦入，抬起退回。 */
+/** 全局按压反馈：不用 Material 涟漪，按下时实心黄从左擦入（画在内容下面），抬起 280ms 退回。 */
 @Suppress("DEPRECATION")
 private object EfPressIndication : Indication {
     @Composable
@@ -234,31 +227,11 @@ private object EfPressIndication : Indication {
             tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
             label = "efIndicationWipe",
         )
-        val press by animateFloatAsState(
-            if (pressed) 1f else 0f,
-            tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
-            label = "efIndicationPress",
-        )
-        return remember(wipe, press) {
+        return remember(wipe) {
             object : IndicationInstance {
                 override fun ContentDrawScope.drawIndication() {
-                    val shrink = 1f - 0.015f * press
-                    val sink = 1.dp.toPx() * press
-                    val pivot = center
-                    withTransform({
-                        scale(shrink, shrink, pivot)
-                        translate(0f, sink)
-                    }) {
-                        this@drawIndication.drawContent()
-                        if (wipe > 0f) drawRect(Signal.copy(alpha = 0.72f), size = androidx.compose.ui.geometry.Size(size.width * wipe, size.height))
-                        if (wipe > 0.02f && wipe < 0.995f) {
-                            drawRect(
-                                Color.White.copy(alpha = 0.8f),
-                                topLeft = androidx.compose.ui.geometry.Offset(size.width * wipe - 4.dp.toPx(), 0f),
-                                size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height),
-                            )
-                        }
-                    }
+                    if (wipe > 0f) drawRect(Signal, size = androidx.compose.ui.geometry.Size(size.width * wipe, size.height))
+                    this@drawIndication.drawContent()
                 }
             }
         }
@@ -321,14 +294,10 @@ fun EfSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled: B
                 stateDescription = if (checked) "开启" else "关闭"
             }
             .drawBehind {
-                if (pressed) {
-                    drawRect(EfRuntime.colors.panel)
-                    drawRect(Signal, size = size.copy(width = size.width * wipe))
-                }
+                if (wipe > 0f) drawRect(Signal, size = size.copy(width = size.width * wipe))
             }
-            .efPressGraphics(source)
             .then(
-                if (onCheckedChange != null) Modifier.clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Switch) { emitPressPulse(source); onCheckedChange(!checked) }
+                if (onCheckedChange != null) Modifier.clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Switch) { onCheckedChange(!checked) }
                 else Modifier,
             ),
         contentAlignment = Alignment.Center,
@@ -347,21 +316,18 @@ fun EfButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
     val touch = minTouchDp()
     val source = remember { MutableInteractionSource() }
     val pressed = rememberPressLatch(source)
-    val wipe by animateFloatAsState(if (pressed) 1f else 0f, tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing), label = "efWipe")
-    val rest = when { primary -> Signal; danger -> c.panel; else -> c.chip }
-    val fill = when { danger -> c.danger; primary -> c.ink.copy(alpha = 0.12f); else -> Signal }
+    val wipe by animateFloatAsState(if (pressed) 1f else 0f, tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing), label = "wipe")
+    val rest = if (primary) Signal else c.chip
+    val fill = when { primary -> c.ink.copy(alpha = 0.12f); danger -> c.danger; else -> Signal }
     val fg = when { pressed && danger -> c.panel; pressed || primary -> OnSignal; danger -> c.danger; else -> c.ink }
     Box(
         modifier.heightIn(min = touch).clip(CutButton)
-            .efPressGraphics(source)
             .drawBehind {
                 drawRect(rest)
                 drawRect(fill, size = size.copy(width = size.width * wipe))
-                if (wipe > 0.02f && wipe < 0.995f) drawRect(Color.White.copy(alpha = 0.8f), topLeft = androidx.compose.ui.geometry.Offset(size.width * wipe - 4.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
             }
             .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = {
-                emitPressPulse(source)
-                runCatching { view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP) }
+                if (primary) runCatching { view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP) }
                 onClick()
             })
             .padding(horizontal = 20.dp, vertical = 8.dp),

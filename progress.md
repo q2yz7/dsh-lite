@@ -99,3 +99,10 @@ Release 使用固定 debug 签名；换签名需要卸载重装并会丢会话�
 - 设置页进场通电 420ms 缩短为 160ms，避免盖住眉标动画。
 - 状态：versionCode 78，release 构建成功，APK 已复制；未截图、未跑全量测试，待真机验收。
 - 设置子页仍未改，等用户确认范围。
+
+## 2026-12-28 按压反馈按 Android 文档重做（beta.18）
+- 严格按 endfield-ui `references/platforms/android.md` 按钮示例：实心黄从左擦入（按下 100ms / 抬起 280ms mech），黄底内容切 `OnSignal`，主按钮（黄底）按下叠 12% 墨色；去掉 Web/PC 的 1.5% 缩放 + 1px 下沉、移动白边亮条、`EfPressIndication` 72% 半透明覆盖。
+- 保留 `rememberPressLatch`（按压事件锁存，抬起后保持 180ms）保证快速点按也能看到完整擦入；删除 `emitPressPulse`。
+- 改写：`EfButton`、`EfSwitch`、`MiniAction`、`DialogOption`、`FilterChipRow`、`SegRow`、`ToggleRow`、`ModelRow`、顶栏 ≡ / 模型胶囊、思考行、回到底部、发送/停止/附件/消息图标、新对话/清空搜索/会话操作/文件预览、附件移除。
+- 侧边栏、设置记录行保持 trace 色条 + 右移 6px（用户认定正确）。
+- 状态：versionCode 79，release 构建成功；未跑全量测试/截图；待真机验收。

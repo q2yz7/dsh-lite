@@ -172,7 +172,6 @@ import androidx.compose.ui.window.DialogProperties
 import com.dshlite.net.ChatApi
 import com.dshlite.net.ModelsApi
 import com.dshlite.net.Msg
-import com.dshlite.ui.emitPressPulse
 import com.dshlite.ui.EfEyebrow
 import com.dshlite.ui.rememberPressLatch
 import com.dshlite.ui.efHatch
@@ -421,14 +420,10 @@ internal fun FilterChipRow(options: List<Pair<String, String>>, selected: String
                 Modifier.widthIn(min = touch).heightIn(min = touch).clip(CutSmall)
                     .drawBehind {
                         drawRect(bg)
-                        if (pressed) {
-                            drawRect(Signal, size = size.copy(width = size.width * wipe))
-                            if (wipe > 0.02f && wipe < 0.995f) drawRect(Paper.copy(alpha = 0.85f), topLeft = androidx.compose.ui.geometry.Offset(size.width * wipe - 4.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
-                        }
+                        drawRect(Signal, size = size.copy(width = size.width * wipe))
                     }
-                    .efPressGraphics(source)
                     .semantics { this.selected = sel }
-                    .clickable(interactionSource = source, indication = null, role = Role.Tab) { emitPressPulse(source); onPick(id) }.padding(horizontal = 8.dp),
+                    .clickable(interactionSource = source, indication = null, role = Role.Tab) { onPick(id) }.padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
             ) { Text(label, style = TextStyle(fontSize = 11.sp, color = if (sel || pressed) OnSignal else fg), maxLines = 1) }
         }
@@ -619,7 +614,7 @@ internal fun ModelFields(prefs: Prefs, onSaved: () -> Unit = {}, showSaveButton:
                             .drawBehind { if (rowBar > 0f) drawRect(Trace, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * rowBar)) }
                             .graphicsLayer { translationX = rowShift.toPx() }
                             .semantics { this.selected = selectedModel }
-                            .clickable(interactionSource = rowSource, indication = null, role = Role.Button) { emitPressPulse(rowSource); model = m }
+                            .clickable(interactionSource = rowSource, indication = null, role = Role.Button) { model = m }
                             .padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -780,9 +775,21 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
         onBack = onBack,
         meta = list.size.toString() + " 个",
         actions = {
+            val newSource = remember { MutableInteractionSource() }
+            val newPressed = rememberPressLatch(newSource)
+            val newWipe by animateFloatAsState(
+                if (newPressed) 1f else 0f,
+                tween(if (!LocalMotion.current.enabled) 0 else if (newPressed) 100 else 280, easing = MechEasing),
+                label = "newSessionWipe",
+            )
             Box(
-                Modifier.size(touch).clip(CutSmall).background(Signal).semantics { contentDescription = "新对话" }
-                    .clickable(role = Role.Button) { onNew() }.testTag(Tags.NEW_SESSION),
+                Modifier.size(touch).clip(CutSmall)
+                    .drawBehind {
+                        drawRect(Signal)
+                        drawRect(Ink.copy(alpha = 0.12f), size = size.copy(width = size.width * newWipe))
+                    }
+                    .semantics { contentDescription = "新对话" }
+                    .clickable(interactionSource = newSource, indication = null, role = Role.Button) { onNew() }.testTag(Tags.NEW_SESSION),
                 contentAlignment = Alignment.Center,
             ) { IconPlus() }
         },
@@ -798,12 +805,20 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
                 decorationBox = { inner -> if (q.isBlank()) Text("搜索会话", fontSize = 13.sp, color = Dim); inner() },
             )
             if (q.isNotBlank()) {
+                val clearSource = remember { MutableInteractionSource() }
+                val clearPressed = rememberPressLatch(clearSource)
+                val clearWipe by animateFloatAsState(
+                    if (clearPressed) 1f else 0f,
+                    tween(if (!LocalMotion.current.enabled) 0 else if (clearPressed) 100 else 280, easing = MechEasing),
+                    label = "clearSearchWipe",
+                )
                 Box(
-                    Modifier.size(touch)
+                    Modifier.size(touch).clip(CutSmall)
+                        .drawBehind { drawRect(Signal, size = size.copy(width = size.width * clearWipe)) }
                         .semantics { contentDescription = "清空搜索" }
-                        .clickable(role = Role.Button) { q = "" },
+                        .clickable(interactionSource = clearSource, indication = null, role = Role.Button) { q = "" },
                     contentAlignment = Alignment.Center,
-                ) { Text("×", fontSize = 16.sp, color = Dim) }
+                ) { Text("×", fontSize = 16.sp, color = if (clearPressed) OnSignal else Dim) }
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -841,7 +856,6 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
                         }
                         .graphicsLayer { translationX = pressShift.toPx() }
                         .clickable(interactionSource = source, indication = null, role = Role.Button) {
-                            emitPressPulse(source)
                             scope.launch { delay(180); onOpen(s.id) }
                         }
                         .padding(horizontal = 10.dp),
@@ -878,12 +892,20 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
                         )
                     }
                     Spacer(Modifier.width(4.dp))
+                    val menuSource = remember { MutableInteractionSource() }
+                    val menuPressed = rememberPressLatch(menuSource)
+                    val menuWipe by animateFloatAsState(
+                        if (menuPressed) 1f else 0f,
+                        tween(if (!LocalMotion.current.enabled) 0 else if (menuPressed) 100 else 280, easing = MechEasing),
+                        label = "sessionMenuWipe",
+                    )
                     Box(
                         Modifier.size(touch).clip(CutSmall)
+                            .drawBehind { drawRect(Signal, size = size.copy(width = size.width * menuWipe)) }
                             .semantics { contentDescription = "会话操作" }
-                            .clickable(role = Role.Button) { menuFor = s },
+                            .clickable(interactionSource = menuSource, indication = null, role = Role.Button) { menuFor = s },
                         contentAlignment = Alignment.Center,
-                    ) { IconMore() }
+                    ) { IconMore(if (menuPressed) OnSignal else Dim) }
                 }
             }
         }
@@ -907,17 +929,17 @@ internal fun IconMenu() = Canvas(Modifier.size(20.dp)) {
 }
 
 @Composable
-internal fun IconDown() = Canvas(Modifier.size(16.dp)) {
+internal fun IconDown(c: Color = Blue) = Canvas(Modifier.size(16.dp)) {
     val w = size.width; val st = 1.8.dp.toPx()
-    drawLine(Blue, Offset(w * 0.25f, w * 0.38f), Offset(w * 0.5f, w * 0.66f), st, StrokeCap.Round)
-    drawLine(Blue, Offset(w * 0.5f, w * 0.66f), Offset(w * 0.75f, w * 0.38f), st, StrokeCap.Round)
+    drawLine(c, Offset(w * 0.25f, w * 0.38f), Offset(w * 0.5f, w * 0.66f), st, StrokeCap.Round)
+    drawLine(c, Offset(w * 0.5f, w * 0.66f), Offset(w * 0.75f, w * 0.38f), st, StrokeCap.Round)
 }
 
 @Composable
-internal fun IconPlus() = Canvas(Modifier.size(18.dp)) {
+internal fun IconPlus(c: Color = OnSignal) = Canvas(Modifier.size(18.dp)) {
     val w = size.width; val st = 1.6.dp.toPx()
-    drawLine(Blue, Offset(w * 0.2f, w * 0.5f), Offset(w * 0.8f, w * 0.5f), st, StrokeCap.Round)
-    drawLine(Blue, Offset(w * 0.5f, w * 0.2f), Offset(w * 0.5f, w * 0.8f), st, StrokeCap.Round)
+    drawLine(c, Offset(w * 0.2f, w * 0.5f), Offset(w * 0.8f, w * 0.5f), st, StrokeCap.Round)
+    drawLine(c, Offset(w * 0.5f, w * 0.2f), Offset(w * 0.5f, w * 0.8f), st, StrokeCap.Round)
 }
 
 @Composable
@@ -967,11 +989,10 @@ internal fun PageScaffold(
             Box(
                 Modifier.size(touch).clip(CutSmall)
                     .drawBehind {
-                        if (backPressed) drawRect(Signal, size = size.copy(width = size.width * backWipe))
+                        drawRect(Signal, size = size.copy(width = size.width * backWipe))
                     }
-                    .efPressGraphics(backSource)
                     .semantics { contentDescription = "返回" }
-                    .clickable(interactionSource = backSource, indication = null, role = Role.Button) { emitPressPulse(backSource); onBack() }.testTag(Tags.BACK),
+                    .clickable(interactionSource = backSource, indication = null, role = Role.Button) { onBack() }.testTag(Tags.BACK),
                 contentAlignment = Alignment.Center,
             ) { IconBack() }
             Column(
@@ -1130,7 +1151,6 @@ private fun HomeRow(title: String, value: String, icon: String, index: String = 
                 .drawBehind { if (bar > 0f) drawRect(barColor, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * bar)) }
                 .graphicsLayer { translationX = shift.toPx() }
                 .clickable(interactionSource = source, indication = null, role = Role.Button) {
-                    emitPressPulse(source)
                     scope.launch { delay(180); onClick() }
                 }.padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1722,7 +1742,6 @@ internal fun SettingRow(title: String, value: String, onClick: () -> Unit) {
                 .drawBehind { if (bar > 0f) drawRect(barColor, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * bar)) }
                 .graphicsLayer { translationX = shift.toPx() }
                 .clickable(interactionSource = source, indication = null, role = Role.Button) {
-                    emitPressPulse(source)
                     scope.launch { delay(180); onClick() }
                 }.padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1830,14 +1849,10 @@ internal fun SegRow(options: List<Pair<String, String>>, selected: String, onPic
             modifier.heightIn(min = touch).clip(CutSmall)
                 .drawBehind {
                     drawRect(bg)
-                    if (pressed) {
-                        drawRect(Signal, size = size.copy(width = size.width * wipe))
-                        if (wipe > 0.02f && wipe < 0.995f) drawRect(Paper.copy(alpha = 0.85f), topLeft = androidx.compose.ui.geometry.Offset(size.width * wipe - 4.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
-                    }
+                    drawRect(Signal, size = size.copy(width = size.width * wipe))
                 }
-                .efPressGraphics(source)
                 .semantics { this.selected = sel }
-                .clickable(interactionSource = source, indication = null, role = Role.Tab) { emitPressPulse(source); onPick(id) },
+                .clickable(interactionSource = source, indication = null, role = Role.Tab) { onPick(id) },
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -1883,13 +1898,9 @@ internal fun ToggleRow(title: String, value: Boolean, enabled: Boolean = true, d
         Row(
             Modifier.fillMaxWidth().heightIn(min = touch)
                 .drawBehind {
-                    if (pressed) {
-                        drawRect(Signal, size = size.copy(width = size.width * wipe))
-                        if (wipe > 0.02f && wipe < 0.995f) drawRect(Paper.copy(alpha = 0.85f), topLeft = androidx.compose.ui.geometry.Offset(size.width * wipe - 4.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
-                    }
+                    drawRect(Signal, size = size.copy(width = size.width * wipe))
                 }
-                .efPressGraphics(source)
-                .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Switch) { emitPressPulse(source); onChange(!value) }
+                .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Switch) { onChange(!value) }
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -2131,12 +2142,22 @@ internal fun AdvancedToolsSection(prefs: Prefs) {
         }
         files.forEachIndexed { i, f ->
             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+            val fileSource = remember { MutableInteractionSource() }
+            val filePressed = rememberPressLatch(fileSource)
+            val fileWipe by animateFloatAsState(
+                if (filePressed) 1f else 0f,
+                tween(if (!LocalMotion.current.enabled) 0 else if (filePressed) 100 else 280, easing = MechEasing),
+                label = "fileRowWipe",
+            )
             Row(
-                Modifier.fillMaxWidth().heightIn(min = touch).clickable(role = Role.Button) { preview = f.path },
+                Modifier.fillMaxWidth().heightIn(min = touch).clip(CutSmall)
+                    .drawBehind { drawRect(Signal, size = size.copy(width = size.width * fileWipe)) }
+                    .clickable(interactionSource = fileSource, indication = null, role = Role.Button) { preview = f.path }
+                    .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(f.name, fontSize = 12.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text((f.size / 1024).toString() + " KB", style = MetaStyle)
+                Text(f.name, fontSize = 12.sp, color = if (filePressed) OnSignal else Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text((f.size / 1024).toString() + " KB", style = MetaStyle.copy(color = if (filePressed) OnSignal.copy(alpha = 0.75f) else Dim))
             }
         }
     }
@@ -2211,19 +2232,29 @@ internal fun BoxScope.ModelSheet(prefs: Prefs, onClose: () -> Unit, onManage: ()
 internal fun ModelRow(name: String, hint: String, selected: Boolean, onClick: () -> Unit) {
     val touch = minTouchDp()
     val motion = LocalMotion.current
+    val source = remember { MutableInteractionSource() }
+    val pressed = rememberPressLatch(source)
+    val wipe by animateFloatAsState(
+        if (pressed) 1f else 0f,
+        tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
+        label = "modelRowWipe",
+    )
     val bg by animateColorAsState(if (selected) Ink else Chip, tween(if (motion.enabled) 280 else 0, easing = MechEasing), label = "modelRowBg")
     val fg by animateColorAsState(if (selected) Paper else Ink, tween(if (motion.enabled) 280 else 0, easing = MechEasing), label = "modelRowFg")
     Row(
         Modifier.fillMaxWidth().heightIn(min = touch).testTag(Tags.modelRow(name)).clip(CutSmall)
-            .background(bg)
+            .drawBehind {
+                drawRect(bg)
+                drawRect(Signal, size = size.copy(width = size.width * wipe))
+            }
             .semantics { this.selected = selected }
-            .clickable(role = Role.Tab) { onClick() }
+            .clickable(interactionSource = source, indication = null, role = Role.Tab) { onClick() }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(name, style = TextStyle(fontFamily = saira(600, 112f), fontSize = 13.sp, color = fg), maxLines = 1,
+        Text(name, style = TextStyle(fontFamily = saira(600, 112f), fontSize = 13.sp, color = if (pressed) OnSignal else fg), maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Text(hint, style = MetaStyle.copy(color = if (selected) Paper else Dim))
+        Text(hint, style = MetaStyle.copy(color = if (pressed) OnSignal.copy(alpha = 0.7f) else if (selected) Paper else Dim))
     }
 }
 
@@ -2320,7 +2351,7 @@ internal fun AccountCard(prefs: Prefs, onClick: () -> Unit) {
             .background(CommandBarRaised, CutSmall).border(1.dp, CommandBarText.copy(alpha = 0.18f), CutSmall)
             .semantics { contentDescription = "DeepSeek 账号" }
             .efPressGraphics(source)
-            .clickable(interactionSource = source, indication = null, role = Role.Button) { emitPressPulse(source); onClick() }
+            .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }
             .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
