@@ -276,8 +276,10 @@ internal fun ChatScreen(
     val scope = rememberCoroutineScope()
     val motion = LocalMotion.current
     fun fromDrawer(navigate: () -> Unit) {
-        drawer = 0f
         scope.launch {
+            // 先让行的按压反馈显示，再退出抽屉，最后换页。
+            kotlinx.coroutines.delay(140)
+            drawer = 0f
             kotlinx.coroutines.delay(240)
             navigate()
         }

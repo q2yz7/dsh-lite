@@ -669,17 +669,16 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                                 }
-                                // 页面切换保留短促方向动画：返回对话时反向退出，其它入口轻推入。
+                                // 页面切换：新屏整幅推入，旧屏保留到快门结束，按压反馈不会被瞬间切断。
                                 val motionEnabled = LocalMotion.current.enabled
                                 Box(Modifier.fillMaxSize()) {
                                     AnimatedContent(
                                         targetState = screen,
                                         transitionSpec = {
                                             val back = targetState == Screen.Chat && initialState != Screen.Welcome
-                                            val enter = if (back) slideInHorizontally(tween(if (motionEnabled) 220 else 0, easing = MechEasing)) { -it / 4 } + fadeIn(tween(if (motionEnabled) 180 else 0))
-                                            else slideInHorizontally(tween(if (motionEnabled) 180 else 0, easing = MechEasing)) { it / 5 } + fadeIn(tween(if (motionEnabled) 160 else 0))
-                                            val exit = if (back) slideOutHorizontally(tween(if (motionEnabled) 180 else 0, easing = MechEasing)) { it / 4 } + fadeOut(tween(if (motionEnabled) 150 else 0))
-                                            else slideOutHorizontally(tween(if (motionEnabled) 160 else 0, easing = MechEasing)) { -it / 5 } + fadeOut(tween(if (motionEnabled) 140 else 0))
+                                            val enter = if (back) slideInHorizontally(tween(if (motionEnabled) 360 else 0, easing = MechEasing)) { -it }
+                                            else slideInHorizontally(tween(if (motionEnabled) 360 else 0, easing = MechEasing)) { it }
+                                            val exit = fadeOut(tween(if (motionEnabled) 360 else 0))
                                             enter togetherWith exit
                                         },
                                         label = "rootScreen",

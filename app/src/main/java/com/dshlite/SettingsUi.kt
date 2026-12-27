@@ -230,6 +230,7 @@ import com.dshlite.ui.LocalMotion
 import com.dshlite.ui.minTouchDp
 import com.dshlite.ui.minTouchHeight
 import com.dshlite.ui.EfPanel
+import com.dshlite.ui.efPressGraphics
 import com.dshlite.ui.efDriveReveal
 import com.dshlite.ui.EfSectionTitle
 import com.dshlite.ui.EfTextField
@@ -396,6 +397,13 @@ internal fun FilterChipRow(options: List<Pair<String, String>>, selected: String
         options.forEach { (id, label) ->
             val sel = selected == id
             val motion = LocalMotion.current
+            val source = remember(id) { MutableInteractionSource() }
+            val pressed by source.collectIsPressedAsState()
+            val wipe by animateFloatAsState(
+                if (pressed) 1f else 0f,
+                tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
+                label = "chipWipe",
+            )
             val bg by animateColorAsState(
                 if (sel) Signal else Chip,
                 tween(if (motion.enabled) 280 else 0, easing = MechEasing),
@@ -407,11 +415,19 @@ internal fun FilterChipRow(options: List<Pair<String, String>>, selected: String
                 label = "chipFg",
             )
             Box(
-                Modifier.widthIn(min = touch).heightIn(min = touch).clip(CutSmall).background(bg)
+                Modifier.widthIn(min = touch).heightIn(min = touch).clip(CutSmall)
+                    .drawBehind {
+                        drawRect(bg)
+                        if (pressed) {
+                            drawRect(Signal, size = size.copy(width = size.width * wipe))
+                            if (wipe > 0.02f && wipe < 0.995f) drawRect(Paper.copy(alpha = 0.85f), topLeft = androidx.compose.ui.geometry.Offset(size.width * wipe - 4.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
+                        }
+                    }
+                    .efPressGraphics(source)
                     .semantics { this.selected = sel }
-                    .clickable(role = Role.Tab) { onPick(id) }.padding(horizontal = 8.dp),
+                    .clickable(interactionSource = source, indication = null, role = Role.Tab) { onPick(id) }.padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(label, style = TextStyle(fontSize = 11.sp, color = fg), maxLines = 1) }
+            ) { Text(label, style = TextStyle(fontSize = 11.sp, color = if (sel || pressed) OnSignal else fg), maxLines = 1) }
         }
     }
 }
@@ -921,6 +937,13 @@ internal fun PageScaffold(
         tween(if (motion.enabled) 360 else 0, easing = SnapEasing),
         label = "pageTitleShift",
     )
+    val backSource = remember { MutableInteractionSource() }
+    val backPressed by backSource.collectIsPressedAsState()
+    val backWipe by animateFloatAsState(
+        if (backPressed) 1f else 0f,
+        tween(if (!motion.enabled) 0 else if (backPressed) 100 else 280, easing = MechEasing),
+        label = "pageBackWipe",
+    )
     val inset = roundInset(env, 34f)
     val eyebrow = when (title) {
         "设置" -> "SETTINGS"; "模型与接口" -> "MODEL"; "对话选项" -> "CONVERSATION"
@@ -937,8 +960,12 @@ internal fun PageScaffold(
         ) {
             Box(
                 Modifier.size(touch).clip(CutSmall)
+                    .drawBehind {
+                        if (backPressed) drawRect(Signal, size = size.copy(width = size.width * backWipe))
+                    }
+                    .efPressGraphics(backSource)
                     .semantics { contentDescription = "返回" }
-                    .clickable(role = Role.Button) { onBack() }.testTag(Tags.BACK),
+                    .clickable(interactionSource = backSource, indication = null, role = Role.Button) { onBack() }.testTag(Tags.BACK),
                 contentAlignment = Alignment.Center,
             ) { IconBack() }
             Column(
@@ -1149,6 +1176,7 @@ private fun SettingsPageEnter(compact: Boolean, content: @Composable () -> Unit)
 @Composable
 internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPage) -> Unit, onBack: () -> Unit, onReplayGuide: () -> Unit) {
     val env = LocalEnv.current
+    val motionEnabled = LocalMotion.current.enabled
     val sctx = LocalContext.current
     var exportState by remember { mutableStateOf("未导出") }
     var confirmExport by remember { mutableStateOf(false) }
@@ -1227,7 +1255,12 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
     ) {
         AnimatedContent(
             targetState = page,
-            transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
+            transitionSpec = {
+                val back = targetState == SettingsPage.Home
+                val enter = if (back) slideInHorizontally(tween(if (motionEnabled) 360 else 0, easing = MechEasing)) { -it }
+                else slideInHorizontally(tween(if (motionEnabled) 360 else 0, easing = MechEasing)) { it }
+                enter togetherWith fadeOut(tween(if (motionEnabled) 360 else 0))
+            },
             label = "settingsPage",
             modifier = Modifier.fillMaxSize().testTag(Tags.SETTINGS_ROOT),
         ) { curPage ->
@@ -1765,19 +1798,34 @@ internal fun SegRow(options: List<Pair<String, String>>, selected: String, onPic
     fun chip(id: String, label: String, modifier: Modifier) {
         val sel = id == selected
         val animate = LocalMotion.current.enabled
+        val source = remember(id) { MutableInteractionSource() }
+        val pressed by source.collectIsPressedAsState()
+        val wipe by animateFloatAsState(
+            if (pressed) 1f else 0f,
+            tween(if (!animate) 0 else if (pressed) 100 else 280, easing = MechEasing),
+            label = "segWipe",
+        )
         val bg by animateColorAsState(if (sel) Ink else Chip, tween(if (animate) 280 else 0, easing = MechEasing), label = "segBg")
         val fg by animateColorAsState(if (sel) Paper else Ink, tween(if (animate) 280 else 0, easing = MechEasing), label = "segFg")
         Box(
-            modifier.heightIn(min = touch).clip(CutSmall).background(bg)
+            modifier.heightIn(min = touch).clip(CutSmall)
+                .drawBehind {
+                    drawRect(bg)
+                    if (pressed) {
+                        drawRect(Signal, size = size.copy(width = size.width * wipe))
+                        if (wipe > 0.02f && wipe < 0.995f) drawRect(Paper.copy(alpha = 0.85f), topLeft = androidx.compose.ui.geometry.Offset(size.width * wipe - 4.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
+                    }
+                }
+                .efPressGraphics(source)
                 .semantics { this.selected = sel }
-                .clickable(role = Role.Tab) { onPick(id) },
+                .clickable(interactionSource = source, indication = null, role = Role.Tab) { onPick(id) },
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 label,
                 style = TextStyle(
                     fontSize = if (env.compact) 12.sp else 13.sp,
-                    color = fg,
+                    color = if (pressed) OnSignal else fg,
                     fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
                 ),
                 modifier = Modifier.padding(horizontal = 8.dp),
@@ -1804,16 +1852,32 @@ internal fun SegRow(options: List<Pair<String, String>>, selected: String, onPic
 internal fun ToggleRow(title: String, value: Boolean, enabled: Boolean = true, description: String? = null, onChange: (Boolean) -> Unit) {
     val env = LocalEnv.current
     val touch = minTouchDp()
+    val motion = LocalMotion.current
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val wipe by animateFloatAsState(
+        if (pressed) 1f else 0f,
+        tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
+        label = "toggleRowWipe",
+    )
     Column(Modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = touch).padding(horizontal = 4.dp)
-                .clickable(enabled = enabled, role = Role.Switch) { onChange(!value) },
+            Modifier.fillMaxWidth().heightIn(min = touch)
+                .drawBehind {
+                    if (pressed) {
+                        drawRect(Signal, size = size.copy(width = size.width * wipe))
+                        if (wipe > 0.02f && wipe < 0.995f) drawRect(Paper.copy(alpha = 0.85f), topLeft = androidx.compose.ui.geometry.Offset(size.width * wipe - 4.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
+                    }
+                }
+                .efPressGraphics(source)
+                .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Switch) { onChange(!value) }
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(title, style = BodyStyle.copy(fontSize = if (env.compact) 14.sp else 16.sp, fontWeight = FontWeight.SemiBold, color = if (enabled) Ink else Dim))
+                Text(title, style = BodyStyle.copy(fontSize = if (env.compact) 14.sp else 16.sp, fontWeight = FontWeight.SemiBold, color = if (pressed) OnSignal else if (enabled) Ink else Dim))
                 if (!description.isNullOrBlank()) {
-                    Text(description, style = SmallStyle.copy(fontSize = 11.sp, lineHeight = 15.sp))
+                    Text(description, style = SmallStyle.copy(fontSize = 11.sp, lineHeight = 15.sp, color = if (pressed) OnSignal.copy(alpha = 0.75f) else SmallStyle.color))
                 }
             }
             EfSwitch(checked = value, onCheckedChange = null, enabled = enabled, contentDescription = title)

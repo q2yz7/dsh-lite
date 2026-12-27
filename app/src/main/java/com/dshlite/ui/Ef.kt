@@ -263,6 +263,13 @@ fun EfTheme(dark: Boolean, content: @Composable () -> Unit) {
 fun EfSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled: Boolean = true, modifier: Modifier = Modifier, contentDescription: String? = null) {
     val motion = LocalMotion.current
     val touch = minTouchDp()
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val wipe by animateFloatAsState(
+        if (pressed) 1f else 0f,
+        tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
+        label = "efSwitchWipe",
+    )
     val bg by animateColorAsState(if (checked) Signal else EfRuntime.colors.chip, tween(if (motion.enabled) 280 else 0, easing = MechEasing), label = "efSwitchBg")
     val offset by animateDpAsState(if (checked) 22.dp else 4.dp, tween(if (motion.enabled) 280 else 0, easing = MechEasing), label = "efSwitchThumb")
     Box(
@@ -272,8 +279,15 @@ fun EfSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled: B
                 if (contentDescription != null) this.contentDescription = contentDescription
                 stateDescription = if (checked) "开启" else "关闭"
             }
+            .drawBehind {
+                if (pressed) {
+                    drawRect(EfRuntime.colors.panel)
+                    drawRect(Signal, size = size.copy(width = size.width * wipe))
+                }
+            }
+            .efPressGraphics(source)
             .then(
-                if (onCheckedChange != null) Modifier.clickable(enabled = enabled, role = Role.Switch) { onCheckedChange(!checked) }
+                if (onCheckedChange != null) Modifier.clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Switch) { onCheckedChange(!checked) }
                 else Modifier,
             ),
         contentAlignment = Alignment.Center,

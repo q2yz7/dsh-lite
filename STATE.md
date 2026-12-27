@@ -1,11 +1,12 @@
 # 当前状态
-- 版本：4.0.0-beta.11（versionCode 73）
-- 状态：开发版已编译并打包；本轮只跑过 `WatchUiCheckTest`（通过），全量测试和真机验收未做
-- 最新修复：物理 48dp 热区、主要数字动画、设置冲突/口径、显示页真实预览、长会话性能、后台通知、功能 bug 与死代码清理
-- 测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.11/DSH-Lite-4.0.0-beta.11-watch.apk`
-- SHA-256：359d6272418f841f5d4a7e102fe67d226ac27854f9049e02f19f200cac697c99
-- 当前权威进度：见 `progress.md` / `HANDOVER.md`
-- 待真机验证：Shizuku 授权并调用 `shizuku_shell`、平板长会话滚动、安装后存储占用
-- 用户偏好：下回把逐页视觉美化与截图放在最高优先级，先于其它功能和测试
-- 美术补充：以 endfield-ui 为基础，但保留/增强状态动画与动态效果；CHAT 徽标切角、聊天忙碌黄线/欢迎页标记条、英文眉标配对不必强制改
-- 坑：release 固定 debug 签名（1BE8071C），换签名只能卸载重装会丢会话；本机内存紧，release 只跑一个
+- 最新发布版本：4.0.0-beta.11（versionCode 73），提交 `1c1847f`
+- 最新测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.11/DSH-Lite-4.0.0-beta.11-watch.apk`
+- SHA-256：`359d6272418f841f5d4a7e102fe67d226ac27854f9049e02f19f200cac697c99`
+- 工作区：`1c1847f` 之上有**未发布的 beta.12 按压/换页 WIP**（已提交）；未 bump 版本，无新 APK
+- 构建状态：WIP 编译曾因 `SettingsUi.kt` 缺少 `efPressGraphics` import 失败；交接时已补 import，**尚未重新编译验证**
+- 当前动作：用户要求先暂停并写好交接/上传进度；等用户下一步指示，不自动继续
+- 用户指出还有设置子页未按 `endfield-ui` skill 设计，但具体页面/范围未确认
+- 权威进度：`HANDOVER.md` / `progress.md`
+- 用户偏好：不截图、不跑全量测试；点击必须能看到按压反馈，不能只长按可见
+- 例外：分区英文眉标不加中文标题；CHAT 徽标/头像保留切角；数字动画 beta.6 范围；S-07 文案不改
+- 坑：`LocalIndication` 必须放在 `MaterialTheme` 内部；release 固定 debug 签名；构建后清理 Java 进程，平板内存紧

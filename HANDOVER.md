@@ -1,103 +1,78 @@
-# 交接文档：DSH Lite 4.0.0-beta.11
+# 交接文档：DSH Lite 4.0.0-beta.11 + 未发布按压修复 WIP
 
-> 2026-12-26 beta.9：按 endfield-ui skill 重做设置页（模型与接口为样板，其他设置页统一看板/字段/筛选块/英文分区眉标）；思考强度只在 DeepSeek 显示；会话行 trace 按压、关于页拆块、表单 48dp、减少动画过渡一并打包。未做截图，未跑全量测试。
-> 2026-12-26 beta.8：记录行改为 trace 按压条、非交互切角清理、按钮统一切角、数字动画回退到 beta.6 范围、抽屉副标题移除日志。未跑全量测试/真机验收。
-> 已完成：物理 48dp 热区、主要数字动画、设置口径/重复项、显示页真实预览、首页真实计数、模型编辑态、长会话解析/流式/缓存优化、后台完成/失败与等待确认通知、双击返回/自动跟随/删除会话清理运行层、登录 token 加密保存、工作区与旧调试死代码移除。
-> 未做：全量测试与新增功能测试、逐页视觉优化与最终截图、部分无障碍焦点细节和长会话剩余优化。S-07 文案按用户要求未执行。
-> beta.9 APK SHA-256：`4b46df22da5c21e8245883e5be34dbb06df2949b70d0821b1ad32b903ddd057e`
-> 用户偏好：下回把逐页视觉美化与截图放在最高优先级，先于其它功能和测试。
-> 美术补充：以 endfield-ui 为基础，但保留/增强状态动画与动态效果；CHAT 徽标切角、聊天忙碌黄线/欢迎页标记条、英文眉标配对不必强制改。
-> 以下为 beta.6 历史交接内容。
+> 更新时间：2026-12-28。用户要求先暂停开发、把交接写好并把进度上传 GitHub。
 
-> 写于 2026-12-25。先读这页，再动代码。
-> 当前是测试版，**真机验证还没完成**，不要当作最终完成版。
+## 一、当前状态
 
-## 一、一句话现状
+- 最新已发布版本：**4.0.0-beta.11**（versionCode 73）
+  - 提交：`1c1847f fix: beta.11 restore global press indication`
+  - Release：https://github.com/q2yz7/dsh-lite/releases/tag/v4.0.0-beta.11
+  - APK：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.11/DSH-Lite-4.0.0-beta.11-watch.apk`
+  - SHA-256：`359d6272418f841f5d4a7e102fe67d226ac27854f9049e02f19f200cac697c99`
+- 当前工作区：在 `1c1847f` 之上有**未发布的按压/换页 WIP**，已和本交接一起提交；**还没有 beta.12，也没有新 APK**。
+- 当前构建状态：本轮 `:app:compileReleaseKotlin` 失败过一次，错误是 `SettingsUi.kt` 四处 `efPressGraphics` 未解析（缺少 import）。交接时已补上 `import com.dshlite.ui.efPressGraphics`，但**还没有重新编译验证**；不能当作可构建完成。
+- 版本号仍是 `4.0.0-beta.11` / versionCode 73，changelog 仍是 beta.11，**尚未 bump 到 beta.12**。
+- 用户已明确要求暂停/先交接；不要自动继续开发或构建，等用户发话。
 
-代码、回归测试（51 项）和 release 构建已完成，版本 **4.0.0-beta.6（versionCode 68）**；还差 3 项真机验证：Shizuku 实际授权调用、平板长会话流畅度、安装后存储占用。
+## 二、本轮 WIP 改了什么
 
-beta.5 在用户的设备上打开即闪退，已确认原因并修复：`ShizukuProvider` 的 `android:exported` 写成了 `false`，而 Shizuku 库在 `attachInfo()` 里强制要求 `true`（官方示例也是 `true`），Android 进程启动时直接抛 `IllegalStateException`。beta.6 已改为 `true`（仍由 `INTERACT_ACROSS_USERS_FULL` 权限保护），并新增启动回归测试。
+核心问题：点击设置行、返回键、侧边栏行时页面或抽屉立即切换，旧控件被移除，按压动画只长按才看得到；而且默认控件的黄色擦入是 72% 半透明覆盖层，几乎不可见。
 
-- 仓库：https://github.com/q2yz7/dsh-lite （分支 `main`）
-- 当前提交：本轮 beta.6 修复提交，具体哈希见 `git log -1`
-- 本地代码：`/root/workspace/projects/dsh-lite/current`
-- Release：https://github.com/q2yz7/dsh-lite/releases/tag/v4.0.0-beta.6
-- 进度：`progress.md`
-- 真机验收清单：`DEVICE-CHECK.md`
+已写入工作区的改动：
 
-## 二、测试包
+- `MainActivity.kt`：根页面 `AnimatedContent` 改为 360ms 整幅推入，旧页 `fadeOut(360)` 保留到转场结束。
+- `SettingsUi.kt`：设置子页 `AnimatedContent` 改为 360ms 推入 + 旧页 `fadeOut(360)`；`FilterChipRow`、`SegRow`、`ToggleRow`、`PageScaffold` 返回键改为自绘实心黄色擦入（底层绘制、`efPressGraphics` 缩放/下沉）；补了 `efPressGraphics` import。
+- `ChatUi.kt`：侧边栏 `fromDrawer` 先等 140ms 让行按压反馈出现，再关抽屉，再等 240ms 后跳转（抽屉退出动画原有 220ms）。
+- `ui/Ef.kt`：`EfSwitch` 改为自带 `InteractionSource` + 实心黄色擦入 + `efPressGraphics`，不再依赖被 MaterialTheme 覆盖的默认 ripple（beta.11 已修过 `LocalIndication` 位置）。
 
-- 文件：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.6/DSH-Lite-4.0.0-beta.6-watch.apk`
-- versionName：`4.0.0-beta.6`
-- versionCode：`68`
-- 大小：1,788,899 字节
-- SHA-256：`47fa1a90f17ff7cfba459374c3a15b9f4be85b5792190d11964c35d0c8ead520`
-- APK 内 Manifest 已复核：versionCode 68、ShizukuProvider `exported=true`、签名仍是 1BE8071C
-- Release 标为 prerelease
+记录行本身的 trace 色条（200ms）和整行右移（250ms）在之前版本已有；本轮没有改它们，靠换页快门保留旧页来让点击时看到。
 
-## 三、设备与约束
+## 三、立即下一步
 
-- OPPO Watch 2 42mm：Android 8.1（API 27）、方屏、内存小、无 root
-- TicWatch Pro 3：Wear OS / 圆屏
-- 用户主要在手机/平板操作，没有 PC
-- Android 8.1 无法在设备本地自行启动 Shizuku；需要 ADB/root 方式启动 Shizuku 后才能测
-- 当前环境 `adb devices` 只有 `emulator-5554 unauthorized`，没有已连接的真机；本轮真机项无法在当前会话完成
+1. 重跑 `:app:compileReleaseKotlin`，先确认补 import 后是否还有错误，再 `assembleRelease`；**不要并发/重复启动多个构建**。
+2. 真机检查（用户体验优先）：
+   - 正常点按设置行、返回键、侧边栏行、会话行，是否不用长按就能看到按压效果；
+   - 设置行/返回键/侧边栏的按钮擦入是否明显（实心黄）；
+   - 换页时旧页是否保留到动画结束、侧边栏是否先反馈再退出；
+3. 用户之前指出“设置有好几个子页还没按 skill 规范设计”，但**没有指定具体页**；我们给了“逐页对照审计”方案，用户尚未确认范围/名单。不要猜着改。待用户确认后再逐页对照 `endfield-ui` skill 修改。
+4. 完成后再 bump `4.0.0-beta.12` / versionCode 74、更新 changelog、构建 release、更新 STATE/progress 和 APK 清单。
 
-## 四、本轮已完成
+## 四、构建 / 环境（重要）
 
-- 日志从聊天导出拆分：会话导出只产生 `.md` + `.json`，日志独立导出
-- DSH 式有序过程事件：思考 / 工具 / 联网搜索；流式显示、保存、导出一致
-- 错误双写、空助手消息、重复工具卡、流式截断修复
-- 会话列表长按菜单改为显式点击入口；置顶保留
-- 高级调试入口清理：局域网配对、云端构建等不再暴露
-- 性能页：真实耗时、首字延迟、工具耗时、token、上下文估算、内存与缓存；删除重复统计和上下文上限展示
-- Markdown：长文本星号修复、解析缓存、后台解析、选择与外部点击清除
-- 欢迎页高亮条独立扫出；输入框无效“0 字”移除
-- 供应商按钮等宽；模型页补接口/搜索/思考/工具状态；显示页补记录预览
-- 记忆插件支持时间、来源、手动新增/编辑/删除/清空
-- **Shizuku**：`ShizukuBridge` + `shizuku_shell` + 可用工具页授权/刷新/状态；未授权直接失败
-- **后台保活**：Agent 运行期前台服务 + 通知；结束/中断自动停止；通知权限入口
-- 按 `endfield-ui` skill：图标触控区 48dp、按钮黄色擦入、清理遗留非零圆角、去掉常驻装饰动效
-- 产品覆盖：完成绿 / 失败红（用户明确要求保留，偏离 skill 默认状态色）
-- 数字落定动画：StatRow、用量、费用、页头 meta、状态行
-- 自动跟随最新输出可作为真实设置项
-- **beta.6**：修复 ShizukuProvider 导出标记导致的启动闪退，补启动回归测试；`shizuku_shell` 同时读取 stdout/stderr，加 60 秒超时与输出上限，补 JVM 测试
+```bash
+cd /root/workspace/projects/dsh-lite/current
+export ANDROID_HOME=/root/android-sdk
+export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-arm64
+export PATH=$JAVA_HOME/bin:$PATH
+/root/gradle-8.9/bin/gradle :app:assembleRelease --offline --no-daemon --max-workers=1 \
+  -Pkotlin.compiler.execution.strategy=in-process \
+  -Dorg.gradle.jvmargs="-Xmx640m -XX:+UseSerialGC -XX:MaxMetaspaceSize=384m"
+```
 
-## 五、待做/待验证（未完成）
+- 用户平板内存紧，之前构建导致整机重启；**构建后一定执行 `pkill -x java` 清理 Gradle/Java 残留**。`--no-daemon` 仍可能留下 GradleDaemon；512m 跑 R8 会 OOM，640m 曾成功。
+- 用户明确：**不截图、不跑全量测试，除非重新要求**；本轮也没有跑测试。
+- 发布流程：复制 APK 到 `/sdcard/Download/DSH-Go/dsh-lite-<version>/DSH-Lite-<version>-watch.apk`，计算 SHA-256；提交推送 `main`，用 GitHub API 建 prerelease 并上传 APK。
+- GitHub token 在 `/root/.dsh/.credentials.yaml` 的 `refs.GITHUB_MCP_TOKEN`；**不要把 token 打进输出**。
 
-1. 装 beta.6，先确认能正常启动（beta.5 打不开的问题）
-2. 有 Shizuku 的设备上完成授权，实际调用 `shizuku_shell`
-3. 平板长会话滚动流畅度
-4. 安装后存储占用
-5. 以上失败时按真机结果修复；修完再出最终包
+## 五、用户规则与例外
 
-当前不能标成“全部完成”。`progress.md` 里也是同样状态。
+- 中文、简短；不要反复道歉。
+- 美术/交互唯一标准：`endfield-ui` skill；设置页设计还要继续核对 skill，但**改页面前先给方案、等用户确认**。
+- 例外保留：
+  - 设置分区英文眉标后不加中文标题；
+  - `CHAT` 徽标、账号头像保留切角；
+  - 聊天忙碌黄线/扫描、欢迎页黄色标记条保留；
+  - 数字动画只保留 beta.6 范围；
+  - S-07 文案改动不做；
+  - 抽屉副标题：设置“模型 / 显示 / 工具”，会话“切换 / 管理”。
+- 用户讨厌“只有长按才看得到”的按压反馈；点击必须能看到效果。
+- 全局指示：`LocalIndication provides EfPressIndication` 必须位于 `MaterialTheme` **内部**。之前放在外面被 Material3 覆盖，beta.11 才修好；不要再把它移出去。
+- 用户已授权删除的旧文件：Vibe/ProjectStore、CloudBuild/Pairing、MicButton/ModelCard/AccountCardPlaceholder/ToolRow/EfTag。
 
-## 六、关键实现与风险
+## 六、关键文件
 
-- `ShizukuBridge.kt`：Shizuku 状态/授权/执行入口。执行使用反射调用 `rikka.shizuku.Shizuku` 的私有静态 `newProcess`；R8 已配置 keep `rikka.shizuku.**`，但**未真机验证**。shell 输出由两条线程并发读取，60 秒超时会终止进程并返回部分结果。
-- **Manifest 的 ShizukuProvider 必须保持 `android:exported="true"`**：Shizuku 库的 `attachInfo()` 会检查，改成 `false` 会造成启动即闪退；普通应用访问由 `android.permission.INTERACT_ACROSS_USERS_FULL` 挡住。`LocalRegressionTest.shizukuProviderIsExportedToAvoidStartupCrash` 已覆盖。
-- `KeepAliveService.kt`：`FOREGROUND_SERVICE` + `SPECIAL_USE` + 通知；Android 13+ 需要 `POST_NOTIFICATIONS`，工具页有授权入口。Android 14+ 使用 `specialUse` FGS 类型。
-- `app/libs/` 已提交 Shizuku 四个 AAR：api、provider、aidl、shared；不要删除，否则 release R8 会缺 `moe.shizuku.server.*`
-- 旧 `Vibe.kt` 是没有入口的遗留作品页，圆角已清理，但还没删除；不影响当前导航
-- 签名固定为 debug 证书 SHA-256：`1be8071c6ea9ddcf074f422d8ff839d5bc38b4e9c7af1b5267d6d1ffeb48811d`；换签名覆盖安装会丢会话，需要先卸载
-- 构建、Gradle 和测试命令见 `progress.md`
-- release R8 构建很慢且吃内存，构建前先清掉 Gradle/Kotlin 进程，只跑一个 release
-- 当前 `STATE.md` / `TODO.md` / 旧 CHANGELOG 里有历史内容，当前状态以本文件、`progress.md` 为准
-
-## 七、下一步
-
-1. 用户装 beta.6 确认能打开；如果仍打不开，先收系统版本、闪退现象/截图、`adb logcat`（没有 PC 就让用户反馈现象）
-2. 让真机连上（或用户装包后反馈）并完成三项验证
-3. Shizuku 失败时收集：设备系统版本、Shizuku 版本、授权页状态、`shizuku_shell` 报错、export 日志
-4. 平板卡顿：记录长会话大概消息数、滚动是否掉帧、Markdown 长文本是否仍卡
-5. 存储：记录系统设置/包管理里的“应用大小”和“数据大小”
-6. 三项通过后，才做最终确认和最终包；在此之前不继续无意义出 beta
-
-## 八、用户协作规则
-
-- 中文、简短；不要反复道歉，直接说结果
-- 分清“需要测试”和“确实没做完”，不要混着说
-- 触发冲突时先问用户，不擅自替他决定；之前确认过的产品覆盖（完成绿/失败红）保留
-- 不做完不发包；不要用 beta 当“没做完”的借口
-- 用户不上 PC 时不要给需要 Android Studio 的方案
+- `app/src/main/java/com/dshlite/ui/Ef.kt`：EfTheme、EfPressIndication、EfButton、EfSwitch、efPressGraphics、EfPanel、EfTextField、EfNotice。
+- `SettingsUi.kt`：设置子页、FilterChipRow、SegRow、ToggleRow、PageScaffold、SettingsRoot 转场。
+- `ChatUi.kt`：抽屉、fromDrawer、聊天输入/顶栏。
+- `MainActivity.kt`：页面级 AnimatedContent、AppDialog、MiniAction/DialogOption。
+- `STATE.md` / `progress.md` / `HANDOVER.md`：当前状态与历史。
