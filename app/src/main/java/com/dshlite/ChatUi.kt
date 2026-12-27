@@ -1,5 +1,7 @@
 package com.dshlite
 
+import com.dshlite.ui.efPressSweep
+import com.dshlite.ui.efPressGraphics
 import android.app.Activity
 import android.Manifest
 import android.content.ContentValues
@@ -563,7 +565,8 @@ internal fun ChatScreen(
                     val modelFg = if (modelPressed) OnSignal else CommandBarText
                     Row(
                         Modifier.heightIn(min = touch).clip(CutSmall)
-                            .drawBehind { drawRect(Signal, size = size.copy(width = size.width * modelWipe)) }
+                            .drawBehind { efPressSweep(Color.Transparent, Signal, modelWipe) }
+                            .efPressGraphics(modelSource)
                             .semantics { contentDescription = "选择模型" }
                             .clickable(interactionSource = modelSource, indication = null, role = Role.Button) { showModelSheet = true }.padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -588,7 +591,8 @@ internal fun ChatScreen(
                     )
                     Box(
                         Modifier.size(touch).clip(CutSmall)
-                            .drawBehind { drawRect(Signal, size = size.copy(width = size.width * menuWipe)) }
+                            .drawBehind { efPressSweep(Color.Transparent, Signal, menuWipe) }
+                            .efPressGraphics(menuSource)
                             .semantics { contentDescription = "打开菜单" }
                             .clickable(interactionSource = menuSource, indication = null, role = Role.Button) { drawerInstant = false; drawer = 1f },
                         contentAlignment = Alignment.Center,
@@ -844,7 +848,8 @@ internal fun ChatScreen(
                 )
                 Box(
                     Modifier.size(touch).clip(CutSmall).background(Card).border(1.dp, Rule, CutSmall).testTag(Tags.SCROLL_DOWN)
-                        .drawBehind { drawRect(Card); drawRect(Signal, size = size.copy(width = size.width * scrollWipe)) }
+                        .drawBehind { efPressSweep(Card, Signal, scrollWipe) }
+                        .efPressGraphics(scrollSource)
                         .semantics { contentDescription = "回到底部" }
                         .clickable(interactionSource = scrollSource, indication = null, role = Role.Button) {
                             if (prefs.autoFollow) autoFollow = true
@@ -864,9 +869,10 @@ internal fun ChatScreen(
                 else -> "只读工具"
             }
             AppDialog(
-                onDismiss = { runtime.resolveApproval(ApprovalDecision.DENY) },
+                onDismiss = {},
+                dismissible = false,
                 title = "允许调用 " + pa.call.name + "？",
-                text = riskLabel + "\n\n" + pa.call.arguments.ifBlank { "{}" },
+                text = riskLabel + "\n\n" + pa.call.arguments.ifBlank { "{}" }.let { if (it.length > 600) it.take(600) + "…" else it },
             ) { close, _ ->
                 MiniAction("拒绝", DangerColor) { close { runtime.resolveApproval(ApprovalDecision.DENY) } }
                 MiniAction("仅本次", Blue) { close { runtime.resolveApproval(ApprovalDecision.ONCE) } }
@@ -1052,7 +1058,8 @@ internal fun IconBtn(
     )
     Box(
         Modifier.size(size).clip(CutSmall)
-            .drawBehind { drawRect(Signal, size = androidx.compose.ui.geometry.Size(this.size.width * wipe, this.size.height)) }
+            .drawBehind { efPressSweep(Color.Transparent, Signal, wipe) }
+            .efPressGraphics(source)
             .semantics { this.contentDescription = contentDescription }
             .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() },
         contentAlignment = Alignment.Center,
@@ -1375,7 +1382,8 @@ internal fun Bubble(
                                 )
                                 Row(
                                     Modifier.fillMaxWidth().heightIn(min = minTouchDp()).clip(CutSmall)
-                                        .drawBehind { drawRect(Signal, size = size.copy(width = size.width * thinkWipe)) }
+                                        .drawBehind { efPressSweep(Color.Transparent, Signal, thinkWipe) }
+                                        .efPressGraphics(thinkSource)
                                         .clickable(interactionSource = thinkSource, indication = null) { thinkOpen = !thinkOpen },
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -1620,19 +1628,25 @@ private fun FeaturePill(label: String, active: Boolean, compact: Boolean = false
         tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
         label = "pillWipe",
     )
-    val rest = if (active) Signal else Chip
-    val fill = if (active) Ink.copy(alpha = 0.12f) else Signal
+    val bg by animateColorAsState(
+        if (active) Signal else Chip,
+        tween(if (motion.enabled) 280 else 0, easing = MechEasing),
+        label = "pillBg",
+    )
+    val fg by animateColorAsState(
+        if (active) OnSignal else Ink,
+        tween(if (motion.enabled) 280 else 0, easing = MechEasing),
+        label = "pillFg",
+    )
     Row(
         Modifier.heightIn(min = touch).clip(CutSmall)
-            .drawBehind {
-                drawRect(rest)
-                drawRect(fill, size = size.copy(width = size.width * wipe))
-            }
+            .drawBehind { efPressSweep(bg, Signal, wipe) }
+            .efPressGraphics(source)
             .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(label, fontSize = if (compact) 9.sp else 11.sp, lineHeight = if (compact) 12.sp else 15.sp, color = if (active || pressed) OnSignal else Ink, maxLines = 1, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
+        Text(label, fontSize = if (compact) 9.sp else 11.sp, lineHeight = if (compact) 12.sp else 15.sp, color = if (active || pressed) OnSignal else fg, maxLines = 1, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
     }
 }
 
@@ -1655,10 +1669,8 @@ private fun CircleIconButton(
     val fill = if (background == Signal) Ink.copy(alpha = 0.12f) else Signal
     Box(
         modifier = modifier.clip(CutSmall)
-            .drawBehind {
-                drawRect(background)
-                drawRect(fill, size = size.copy(width = size.width * wipe))
-            }
+            .drawBehind { efPressSweep(background, fill, wipe) }
+            .efPressGraphics(source)
             .then(if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier)
             .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() },
         contentAlignment = Alignment.Center,
@@ -1678,10 +1690,8 @@ private fun AttachTile(label: String, modifier: Modifier, icon: @Composable (Col
     )
     Column(
         modifier.heightIn(min = touch).clip(CutSmall)
-            .drawBehind {
-                drawRect(Card)
-                drawRect(Signal, size = size.copy(width = size.width * wipe))
-            }
+            .drawBehind { efPressSweep(Card, Signal, wipe) }
+            .efPressGraphics(source)
             .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

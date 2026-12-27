@@ -1,5 +1,6 @@
 package com.dshlite
 
+import com.dshlite.ui.efPressSweep
 import android.app.Activity
 import android.Manifest
 import android.content.ContentValues
@@ -187,6 +188,7 @@ import com.dshlite.ui.AttachmentStrip
 import com.dshlite.ui.AttachmentList
 import com.dshlite.ui.Ink
 import com.dshlite.ui.efHatch
+import com.dshlite.ui.efContour
 import com.dshlite.ui.Dim
 import com.dshlite.ui.Blue
 import com.dshlite.ui.EfTheme
@@ -285,43 +287,36 @@ internal fun AppDialog(
     onDismiss: () -> Unit,
     title: String,
     text: String,
+    dismissible: Boolean = true,
     buttons: @Composable (close: (() -> Unit) -> Unit, cancel: () -> Unit) -> Unit,
 ) {
     val env = LocalEnv.current
     val motion = LocalMotion.current
     var shown by remember { mutableStateOf(false) }
-    var closing by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     var pendingClose by remember { mutableStateOf<(() -> Unit)?>(null) }
     LaunchedEffect(Unit) { shown = true }
     val close: (() -> Unit) -> Unit = { action ->
-        if (!closing && !leaving) {
+        if (!leaving) {
             pendingClose = action
-            closing = true
+            leaving = true
         }
     }
     val cancel: () -> Unit = {
-        if (!closing && !leaving) {
-            pendingClose = null
-            closing = true
-        }
-    }
-    val dismiss: () -> Unit = {
         if (!leaving) {
-            closing = false
             pendingClose = null
             leaving = true
         }
     }
-    LaunchedEffect(closing) {
-        if (closing) {
-            // 按钮抬起后的按压动画先显示完，再开始对话框退出。
-            kotlinx.coroutines.delay(if (motion.enabled) 180L else 0L)
+    val dismiss: () -> Unit = {
+        if (dismissible && !leaving) {
+            pendingClose = null
             leaving = true
         }
     }
     LaunchedEffect(leaving) {
         if (leaving) {
+            // 对话框按 skill 180ms mech 退出，退出完再执行动作。
             if (motion.enabled) kotlinx.coroutines.delay(180L)
             val action = pendingClose
             pendingClose = null
@@ -340,9 +335,9 @@ internal fun AppDialog(
                 .padding(if (env.compact) 10.dp else 16.dp),
             contentAlignment = Alignment.Center,
         ) {
-            val maxDialogHeight = maxHeight - (if (env.compact) 12.dp else 24.dp)
+            val maxDialogHeight = maxHeight * if (env.compact) 0.86f else 0.78f
             Column(
-                Modifier.fillMaxWidth().widthIn(max = 320.dp).heightIn(max = maxDialogHeight)
+                Modifier.fillMaxWidth().widthIn(max = if (env.compact) 280.dp else 300.dp).heightIn(max = maxDialogHeight)
                     .clip(CutPanel).background(Panel).border(1.dp, Hairline, CutPanel)
                     .graphicsLayer {
                         alpha = appear
@@ -352,25 +347,26 @@ internal fun AppDialog(
                         if (!motion.enabled || appear >= 0.999f) drawContent()
                         else clipRect(right = size.width, bottom = size.height * appear) { this@drawWithContent.drawContent() }
                     }
-                    .padding(if (env.compact) 14.dp else 18.dp),
+                    .efContour(Ink)
+                    .padding(if (env.compact) 12.dp else 16.dp),
             ) {
-                Box(Modifier.fillMaxWidth().height(8.dp).efHatch(Ink.copy(alpha = 0.18f)))
-                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth().height(6.dp).efHatch(Ink.copy(alpha = 0.18f)))
+                Spacer(Modifier.height(6.dp))
                 EfEyebrow("// CONFIRM", style = EyebrowStyle.copy(fontSize = 10.sp))
-                Spacer(Modifier.height(4.dp))
-                Text(title, style = TitleStyle)
+                Spacer(Modifier.height(2.dp))
+                Text(title, style = TitleStyle.copy(fontSize = if (env.compact) 15.sp else 17.sp))
                 Spacer(Modifier.height(4.dp))
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Rule))
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 // 正文和按钮都放在同一个可滚动区域里，选项多时不会被屏幕底部截断。
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                     if (text.isNotBlank()) {
-                        Text(text, style = BodyStyle.copy(fontSize = 14.sp))
-                        Spacer(Modifier.height(12.dp))
+                        Text(text, style = BodyStyle.copy(fontSize = if (env.compact) 12.sp else 13.sp, lineHeight = if (env.compact) 18.sp else 20.sp))
+                        Spacer(Modifier.height(10.dp))
                     }
                     FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) { buttons(close, cancel) }
                 }
@@ -407,10 +403,8 @@ internal fun MiniAction(label: String, color: Color, small: Boolean = false, onC
     }
     Box(
         Modifier.heightIn(min = touch).clip(CutSmall)
-            .drawBehind {
-                drawRect(rest)
-                drawRect(fill, size = size.copy(width = size.width * wipe))
-            }
+            .drawBehind { efPressSweep(rest, fill, wipe) }
+            .efPressGraphics(source)
             .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }
             .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
@@ -447,10 +441,8 @@ internal fun DialogOption(label: String, color: Color, onClick: () -> Unit) {
     }
     Row(
         Modifier.fillMaxWidth().heightIn(min = touch).clip(CutSmall)
-            .drawBehind {
-                drawRect(rest)
-                drawRect(fill, size = size.copy(width = size.width * wipe))
-            }
+            .drawBehind { efPressSweep(rest, fill, wipe) }
+            .efPressGraphics(source)
             .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

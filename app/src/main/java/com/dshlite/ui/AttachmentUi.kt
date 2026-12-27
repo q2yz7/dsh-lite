@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
@@ -74,7 +75,8 @@ fun AttachmentStrip(attachments: List<Attachment>, onRemove: (Attachment) -> Uni
                 )
                 Box(
                     Modifier.size(minTouchDp()).clip(CutSmall)
-                        .drawBehind { drawRect(Signal, size = size.copy(width = size.width * removeWipe)) }
+                        .drawBehind { efPressSweep(Color.Transparent, Signal, removeWipe) }
+                        .efPressGraphics(removeSource)
                         .semantics { contentDescription = "移除附件 " + a.name }
                         .clickable(interactionSource = removeSource, indication = null, role = Role.Button) { onRemove(a) },
                     contentAlignment = Alignment.Center,

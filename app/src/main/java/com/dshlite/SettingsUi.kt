@@ -1,5 +1,6 @@
 package com.dshlite
 
+import com.dshlite.ui.efPressSweep
 import android.app.Activity
 import android.Manifest
 import android.content.ContentValues
@@ -418,10 +419,8 @@ internal fun FilterChipRow(options: List<Pair<String, String>>, selected: String
             )
             Box(
                 Modifier.widthIn(min = touch).heightIn(min = touch).clip(CutSmall)
-                    .drawBehind {
-                        drawRect(bg)
-                        drawRect(Signal, size = size.copy(width = size.width * wipe))
-                    }
+                    .drawBehind { efPressSweep(bg, Signal, wipe) }
+                    .efPressGraphics(source)
                     .semantics { this.selected = sel }
                     .clickable(interactionSource = source, indication = null, role = Role.Tab) { onPick(id) }.padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
@@ -784,10 +783,8 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
             )
             Box(
                 Modifier.size(touch).clip(CutSmall)
-                    .drawBehind {
-                        drawRect(Signal)
-                        drawRect(Ink.copy(alpha = 0.12f), size = size.copy(width = size.width * newWipe))
-                    }
+                    .drawBehind { efPressSweep(Signal, Ink.copy(alpha = 0.12f), newWipe) }
+                    .efPressGraphics(newSource)
                     .semantics { contentDescription = "新对话" }
                     .clickable(interactionSource = newSource, indication = null, role = Role.Button) { onNew() }.testTag(Tags.NEW_SESSION),
                 contentAlignment = Alignment.Center,
@@ -814,7 +811,8 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
                 )
                 Box(
                     Modifier.size(touch).clip(CutSmall)
-                        .drawBehind { drawRect(Signal, size = size.copy(width = size.width * clearWipe)) }
+                        .drawBehind { efPressSweep(Color.Transparent, Signal, clearWipe) }
+                        .efPressGraphics(clearSource)
                         .semantics { contentDescription = "清空搜索" }
                         .clickable(interactionSource = clearSource, indication = null, role = Role.Button) { q = "" },
                     contentAlignment = Alignment.Center,
@@ -848,7 +846,7 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
                     Modifier.fillMaxWidth().animateItem()
                         .heightIn(min = if (LocalEnv.current.compact) touch else maxOf(touch.value, 56f).dp)
                         .clip(CutSmall)
-                        .background(if (selected) Ink else Chip)
+                        .background(if (selected) Signal else Chip)
                         .drawBehind {
                             if (!selected && pressBar > 0f) {
                                 drawRect(barColor, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * pressBar))
@@ -862,33 +860,33 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
-                        Modifier.clip(CutSmall).background(if (selected) Signal else Ink)
+                        Modifier.clip(CutSmall).background(if (selected) OnSignal else Ink)
                             .padding(horizontal = 5.dp, vertical = 2.dp),
                     ) {
                         Text(
                             String.format(Locale.US, "No.%02d", idx + 1),
-                            style = NumStyle.copy(color = if (selected) OnSignal else Paper, fontSize = 10.sp),
+                            style = NumStyle.copy(color = if (selected) Signal else Paper, fontSize = 10.sp),
                         )
                     }
                     Spacer(Modifier.width(8.dp))
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (s.pinned) {
-                                val marker = Modifier.background(if (selected) Signal else Color.Transparent, CutSmall).padding(horizontal = 4.dp, vertical = 1.dp)
-                                Text("置顶", style = MetaStyle.copy(color = if (selected) OnSignal else Ink), modifier = marker.padding(end = 5.dp))
+                                val marker = Modifier.background(if (selected) OnSignal else Color.Transparent, CutSmall).padding(horizontal = 4.dp, vertical = 1.dp)
+                                Text("置顶", style = MetaStyle.copy(color = if (selected) Signal else Ink), modifier = marker.padding(end = 5.dp))
                             }
-                            Text(s.title, style = TextStyle(fontSize = 14.sp, color = if (selected) Paper else Ink, fontWeight = FontWeight.Medium, lineHeight = 18.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(s.title, style = TextStyle(fontSize = 14.sp, color = if (selected) OnSignal else Ink, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, lineHeight = 18.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Text(
                             date + " │ " + s.messages.size + " 条消息",
-                            style = MetaStyle.copy(color = if (selected) Paper.copy(alpha = 0.72f) else Dim),
+                            style = MetaStyle.copy(color = if (selected) OnSignal.copy(alpha = 0.72f) else Dim),
                         )
                     }
                     if (selected) {
                         Text(
                             "当前",
-                            style = MetaStyle.copy(color = OnSignal, fontWeight = FontWeight.SemiBold),
-                            modifier = Modifier.background(Signal, CutSmall).padding(horizontal = 4.dp, vertical = 1.dp),
+                            style = MetaStyle.copy(color = Signal, fontWeight = FontWeight.SemiBold),
+                            modifier = Modifier.background(OnSignal, CutSmall).padding(horizontal = 4.dp, vertical = 1.dp),
                         )
                     }
                     Spacer(Modifier.width(4.dp))
@@ -901,7 +899,8 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
                     )
                     Box(
                         Modifier.size(touch).clip(CutSmall)
-                            .drawBehind { drawRect(Signal, size = size.copy(width = size.width * menuWipe)) }
+                            .drawBehind { efPressSweep(Color.Transparent, Signal, menuWipe) }
+                            .efPressGraphics(menuSource)
                             .semantics { contentDescription = "会话操作" }
                             .clickable(interactionSource = menuSource, indication = null, role = Role.Button) { menuFor = s },
                         contentAlignment = Alignment.Center,
@@ -989,8 +988,9 @@ internal fun PageScaffold(
             Box(
                 Modifier.size(touch).clip(CutSmall)
                     .drawBehind {
-                        drawRect(Signal, size = size.copy(width = size.width * backWipe))
+                        if (backPressed) drawRect(Signal, size = size.copy(width = size.width * backWipe))
                     }
+                    .efPressGraphics(backSource)
                     .semantics { contentDescription = "返回" }
                     .clickable(interactionSource = backSource, indication = null, role = Role.Button) { onBack() }.testTag(Tags.BACK),
                 contentAlignment = Alignment.Center,
@@ -1843,14 +1843,12 @@ internal fun SegRow(options: List<Pair<String, String>>, selected: String, onPic
             tween(if (!animate) 0 else if (pressed) 100 else 280, easing = MechEasing),
             label = "segWipe",
         )
-        val bg by animateColorAsState(if (sel) Ink else Chip, tween(if (animate) 280 else 0, easing = MechEasing), label = "segBg")
-        val fg by animateColorAsState(if (sel) Paper else Ink, tween(if (animate) 280 else 0, easing = MechEasing), label = "segFg")
+        val bg by animateColorAsState(if (sel) Signal else Chip, tween(if (animate) 280 else 0, easing = MechEasing), label = "segBg")
+        val fg by animateColorAsState(if (sel) OnSignal else Ink, tween(if (animate) 280 else 0, easing = MechEasing), label = "segFg")
         Box(
             modifier.heightIn(min = touch).clip(CutSmall)
-                .drawBehind {
-                    drawRect(bg)
-                    drawRect(Signal, size = size.copy(width = size.width * wipe))
-                }
+                .drawBehind { efPressSweep(bg, Signal, wipe) }
+                .efPressGraphics(source)
                 .semantics { this.selected = sel }
                 .clickable(interactionSource = source, indication = null, role = Role.Tab) { onPick(id) },
             contentAlignment = Alignment.Center,
@@ -1897,9 +1895,8 @@ internal fun ToggleRow(title: String, value: Boolean, enabled: Boolean = true, d
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = touch)
-                .drawBehind {
-                    drawRect(Signal, size = size.copy(width = size.width * wipe))
-                }
+                .drawBehind { efPressSweep(Color.Transparent, Signal, wipe) }
+                .efPressGraphics(source)
                 .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Switch) { onChange(!value) }
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -2151,7 +2148,8 @@ internal fun AdvancedToolsSection(prefs: Prefs) {
             )
             Row(
                 Modifier.fillMaxWidth().heightIn(min = touch).clip(CutSmall)
-                    .drawBehind { drawRect(Signal, size = size.copy(width = size.width * fileWipe)) }
+                    .drawBehind { efPressSweep(Color.Transparent, Signal, fileWipe) }
+                    .efPressGraphics(fileSource)
                     .clickable(interactionSource = fileSource, indication = null, role = Role.Button) { preview = f.path }
                     .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -2239,14 +2237,12 @@ internal fun ModelRow(name: String, hint: String, selected: Boolean, onClick: ()
         tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
         label = "modelRowWipe",
     )
-    val bg by animateColorAsState(if (selected) Ink else Chip, tween(if (motion.enabled) 280 else 0, easing = MechEasing), label = "modelRowBg")
-    val fg by animateColorAsState(if (selected) Paper else Ink, tween(if (motion.enabled) 280 else 0, easing = MechEasing), label = "modelRowFg")
+    val bg by animateColorAsState(if (selected) Signal else Chip, tween(if (motion.enabled) 280 else 0, easing = MechEasing), label = "modelRowBg")
+    val fg by animateColorAsState(if (selected) OnSignal else Ink, tween(if (motion.enabled) 280 else 0, easing = MechEasing), label = "modelRowFg")
     Row(
         Modifier.fillMaxWidth().heightIn(min = touch).testTag(Tags.modelRow(name)).clip(CutSmall)
-            .drawBehind {
-                drawRect(bg)
-                drawRect(Signal, size = size.copy(width = size.width * wipe))
-            }
+            .drawBehind { efPressSweep(bg, Signal, wipe) }
+            .efPressGraphics(source)
             .semantics { this.selected = selected }
             .clickable(interactionSource = source, indication = null, role = Role.Tab) { onClick() }
             .padding(horizontal = 12.dp),
@@ -2254,7 +2250,7 @@ internal fun ModelRow(name: String, hint: String, selected: Boolean, onClick: ()
     ) {
         Text(name, style = TextStyle(fontFamily = saira(600, 112f), fontSize = 13.sp, color = if (pressed) OnSignal else fg), maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Text(hint, style = MetaStyle.copy(color = if (pressed) OnSignal.copy(alpha = 0.7f) else if (selected) Paper else Dim))
+        Text(hint, style = MetaStyle.copy(color = if (pressed) OnSignal.copy(alpha = 0.7f) else if (selected) OnSignal.copy(alpha = 0.7f) else Dim))
     }
 }
 

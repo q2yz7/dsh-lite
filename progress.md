@@ -106,3 +106,11 @@ Release 使用固定 debug 签名；换签名需要卸载重装并会丢会话�
 - 改写：`EfButton`、`EfSwitch`、`MiniAction`、`DialogOption`、`FilterChipRow`、`SegRow`、`ToggleRow`、`ModelRow`、顶栏 ≡ / 模型胶囊、思考行、回到底部、发送/停止/附件/消息图标、新对话/清空搜索/会话操作/文件预览、附件移除。
 - 侧边栏、设置记录行保持 trace 色条 + 右移 6px（用户认定正确）。
 - 状态：versionCode 79，release 构建成功；未跑全量测试/截图；待真机验收。
+
+## 2026-12-28 按压扫线 + 对话框（beta.19）
+- 按压擦入改成 demo 的扫线效果：填充从左推进，前沿 3dp OnSignal 墨色扫描线；黄/红（危险操作）填充；100ms 进 / 280ms mech 退。
+- 对话框：背景加等高线（efContour，墨色 9%，两角）；尺寸缩小（最大宽 300dp/280dp，高 78%/86%）；点击按钮立即 180ms 退出，去掉额外 180ms 延迟。
+- 权限确认对话框（工具调用审批）：不可点空白/返回取消（dismissible=false），参数文本超 600 字截断。
+- 新增 `DrawScope.efPressSweep` 统一按钮填充+3dp 黑色扫描线（OnSignal）；所有按钮同时带 `efPressGraphics` 下沉/缩放。
+- 设置页子页选中态改黄色：SegRow、ModelRow、会话列表行；输入栏 思考/联网搜索 与筛选块同款颜色过渡；设置返回按钮恢复 beta.16 动画。
+- 对话框：等高线背景（efContour 两角）、最大宽 300/280dp、最大高 78%/86%、点按钮立即 180ms 退出；权限确认对话框不可点空白/返回取消、参数超 600 字截断。

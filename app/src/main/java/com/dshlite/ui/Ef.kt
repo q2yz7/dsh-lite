@@ -14,6 +14,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.LocalIndication
@@ -215,6 +216,22 @@ fun rememberPressLatch(source: InteractionSource, holdMs: Long = 180L): Boolean 
     return visual
 }
 
+/**
+ * skill 按钮按压擦入：常驻 rest；fill 从左推进到 wipe，前沿带一条 3dp 墨色扫描线。
+ * 按下 100ms 从左扫到右，抬起 280ms 退回；线颜色固定 OnSignal。
+ */
+fun DrawScope.efPressSweep(rest: Color, fill: Color, wipe: Float) {
+    if (rest != Color.Transparent) drawRect(rest)
+    val f = wipe.coerceIn(0f, 1f)
+    val w = size.width * f
+    if (w > 0f) drawRect(fill, size = androidx.compose.ui.geometry.Size(w, size.height))
+    if (f > 0.005f && f < 0.995f) {
+        val lw = 3.dp.toPx().coerceAtMost(size.width)
+        val left = (w - lw).coerceIn(0f, size.width - lw)
+        drawRect(OnSignal, topLeft = androidx.compose.ui.geometry.Offset(left, 0f), size = androidx.compose.ui.geometry.Size(lw, size.height))
+    }
+}
+
 /** 全局按压反馈：不用 Material 涟漪，按下时实心黄从左擦入（画在内容下面），抬起 280ms 退回。 */
 @Suppress("DEPRECATION")
 private object EfPressIndication : Indication {
@@ -230,7 +247,7 @@ private object EfPressIndication : Indication {
         return remember(wipe) {
             object : IndicationInstance {
                 override fun ContentDrawScope.drawIndication() {
-                    if (wipe > 0f) drawRect(Signal, size = androidx.compose.ui.geometry.Size(size.width * wipe, size.height))
+                    efPressSweep(Color.Transparent, Signal, wipe)
                     this@drawIndication.drawContent()
                 }
             }
@@ -293,9 +310,8 @@ fun EfSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled: B
                 if (contentDescription != null) this.contentDescription = contentDescription
                 stateDescription = if (checked) "开启" else "关闭"
             }
-            .drawBehind {
-                if (wipe > 0f) drawRect(Signal, size = size.copy(width = size.width * wipe))
-            }
+            .drawBehind { efPressSweep(Color.Transparent, Signal, wipe) }
+            .efPressGraphics(source)
             .then(
                 if (onCheckedChange != null) Modifier.clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Switch) { onCheckedChange(!checked) }
                 else Modifier,
@@ -322,10 +338,8 @@ fun EfButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
     val fg = when { pressed && danger -> c.panel; pressed || primary -> OnSignal; danger -> c.danger; else -> c.ink }
     Box(
         modifier.heightIn(min = touch).clip(CutButton)
-            .drawBehind {
-                drawRect(rest)
-                drawRect(fill, size = size.copy(width = size.width * wipe))
-            }
+            .drawBehind { efPressSweep(rest, fill, wipe) }
+            .efPressGraphics(source)
             .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = {
                 if (primary) runCatching { view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP) }
                 onClick()
@@ -565,12 +579,21 @@ fun Modifier.efContour(color: Color) = drawBehind {
     val st = 1.dp.toPx()
     val w = size.width
     val h = size.height
+    val c = color.copy(alpha = 0.09f)
     for (i in 0..2) {
-        val path = Path()
-        val off = i * 16.dp.toPx()
-        path.moveTo(-w * 0.04f + off, h * 0.96f)
-        path.cubicTo(w * 0.12f + off, h * 0.62f, w * 0.26f + off, h * 0.44f, w * 0.44f + off, h * 0.38f)
-        drawPath(path, color.copy(alpha = 0.09f), style = Stroke(st))
+        val off = i * 14.dp.toPx()
+        // 左下角
+        val bl = Path().apply {
+            moveTo(-w * 0.04f + off, h * 0.98f)
+            cubicTo(w * 0.10f + off, h * 0.66f, w * 0.24f + off, h * 0.46f, w * 0.42f + off, h * 0.40f)
+        }
+        drawPath(bl, c, style = Stroke(st))
+        // 右上角（镜像）
+        val tr = Path().apply {
+            moveTo(w * 1.04f - off, h * 0.02f)
+            cubicTo(w * 0.90f - off, h * 0.34f, w * 0.76f - off, h * 0.54f, w * 0.58f - off, h * 0.60f)
+        }
+        drawPath(tr, c, style = Stroke(st))
     }
 }
 
