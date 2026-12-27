@@ -1,6 +1,7 @@
 # DSH Lite 进度
 - 更新时间：2026-12-28
-- 当前构建版本：4.0.0-beta.12（versionCode 74）
+- 当前已发布版本：4.0.0-beta.12（versionCode 74）
+- Release：https://github.com/q2yz7/dsh-lite/releases/tag/v4.0.0-beta.12
 - 当前测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.12/DSH-Lite-4.0.0-beta.12-watch.apk`
 - SHA-256：`ff36506aa5903bd754daf53e9fddc87f50f2a7359c4e47c6fe73422d5109e734`
 - 本地状态：按压/换页 WIP 已编译通过，release 构建成功（R8，7m40s）；APK 版本/包名/签名已校验

@@ -1,5 +1,6 @@
 # 当前状态
-- 最新构建版本：4.0.0-beta.12（versionCode 74）
+- 最新发布版本：4.0.0-beta.12（versionCode 74）
+- Release：https://github.com/q2yz7/dsh-lite/releases/tag/v4.0.0-beta.12
 - 最新测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.12/DSH-Lite-4.0.0-beta.12-watch.apk`
 - 大小：1,751,759 字节
 - SHA-256：`ff36506aa5903bd754daf53e9fddc87f50f2a7359c4e47c6fe73422d5109e734`
