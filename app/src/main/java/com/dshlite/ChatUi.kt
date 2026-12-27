@@ -271,8 +271,8 @@ internal fun ChatScreen(
     val busy = runtime.busy
     var pendingAttachments by remember { mutableStateOf(listOf<Attachment>()) }
     var input by remember { mutableStateOf("") }
-    var drawer by remember { mutableFloatStateOf(0f) }
-    var drawerInstant by remember { mutableStateOf(false) }
+    var drawerOpen by remember { mutableStateOf(false) }
+    var drawerNavigating by remember { mutableStateOf(false) }
     var showModelSheet by remember { mutableStateOf(false) }
     var composerHeightPx by remember { mutableStateOf(0) }
     var exportPaths by remember { mutableStateOf<List<String>?>(null) }
@@ -280,11 +280,17 @@ internal fun ChatScreen(
     val scope = rememberCoroutineScope()
     val motion = LocalMotion.current
     fun fromDrawer(navigate: () -> Unit) {
+        if (drawerNavigating) return
+        drawerNavigating = true
+        // 点击立即开始退出，不再先等 180ms；导航等抽屉退场（240ms mech）播完再执行。
+        drawerOpen = false
         scope.launch {
-            kotlinx.coroutines.delay(180)
-            drawer = 0f
-            kotlinx.coroutines.delay(240)
-            navigate()
+            if (motion.enabled) kotlinx.coroutines.delay(240)
+            try {
+                navigate()
+            } finally {
+                drawerNavigating = false
+            }
         }
     }
     val ctx = LocalContext.current
@@ -410,7 +416,7 @@ internal fun ChatScreen(
     BackHandler {
         when {
             showModelSheet -> showModelSheet = false
-            drawer > 0.5f -> drawer = 0f
+            drawerOpen -> drawerOpen = false
             System.currentTimeMillis() - backAt < 2000L -> ctx.startActivity(
                 android.content.Intent(android.content.Intent.ACTION_MAIN).apply {
                     addCategory(android.content.Intent.CATEGORY_HOME)
@@ -585,7 +591,7 @@ internal fun ChatScreen(
                             .drawBehind { efPressSweep(Color.Transparent, Signal, menuPress) }
                             .efPressGraphics(menuSource)
                             .semantics { contentDescription = "打开菜单" }
-                            .clickable(interactionSource = menuSource, indication = null, role = Role.Button) { drawerInstant = false; drawer = 1f },
+                            .clickable(interactionSource = menuSource, indication = null, role = Role.Button) { drawerOpen = true },
                         contentAlignment = Alignment.Center,
                     ) {
                         Canvas(Modifier.size(if (compactScreen) 15.dp else 18.dp)) {
@@ -607,8 +613,8 @@ internal fun ChatScreen(
                 state = listState,
                 modifier = Modifier.fillMaxSize().fillMaxWidth()
                     .padding(horizontal = listPad)
-                    // 左边缘右滑打开抽屉（不消费事件，不影响上下滚动）
-                    .pointerInput(Unit) { awaitRightHalfSwipe { drawerInstant = false; drawer = 1f } }
+                    // 右半屏从左往右滑打开抽屉（不消费事件，不影响上下滚动）
+                    .pointerInput(Unit) { awaitRightHalfSwipe { drawerOpen = true } }
                     // 手指按下即暂停自动跟随，避免流式刷新抢走思考链的点击。
                     .pointerInput(Unit) {
                         awaitPointerEventScope {
@@ -906,7 +912,6 @@ internal fun ChatScreen(
         }
 
         // 功能抽屉（≡ 打开）：用 AnimatedVisibility 管理滑动，不在 ChatScreen 每帧重组。
-        val drawerOpen = drawer > 0.5f && !drawerInstant
         val span = maxWidth * (if (compactScreen) 0.94f else 0.82f)
         AnimatedVisibility(
             visible = drawerOpen,
@@ -916,7 +921,7 @@ internal fun ChatScreen(
         ) {
             Box(
                 Modifier.fillMaxSize().background(Scrim)
-                    .pointerInput(Unit) { detectTapGestures { drawer = 0f } },
+                    .pointerInput(Unit) { detectTapGestures { drawerOpen = false } },
             )
         }
         AnimatedVisibility(
@@ -940,12 +945,12 @@ internal fun ChatScreen(
                 }
                 EfReveal(0) { AccountCard(prefs) { fromDrawer { onAccount() } } }
                 Spacer(Modifier.height(8.dp))
-                EfReveal(1) { DrawerCard("00", "对话", "当前", current = true) { drawer = 0f } }
+                EfReveal(1) { DrawerCard("00", "对话", "当前", current = true) { drawerOpen = false } }
                 EfReveal(2) { DrawerCard("01", "模型", prefs.activeModel()) { fromDrawer { onModel() } } }
                 EfReveal(3) { DrawerCard("02", "会话", "切换 / 管理") { fromDrawer { onSessions() } } }
                 EfReveal(4) { DrawerCard("03", "用量", "按会话统计") { fromDrawer { onUsage() } } }
                 EfReveal(5) { DrawerCard("04", "设置", "模型 / 显示 / 工具") { fromDrawer { onSettings() } } }
-                EfReveal(6) { DrawerCard("05", "导出", "会话 / 日志") { drawer = 0f; confirmExport = true } }
+                EfReveal(6) { DrawerCard("05", "导出", "会话 / 日志") { fromDrawer { confirmExport = true } } }
                 Spacer(Modifier.height(if (compactScreen) 0.dp else 24.dp))
             }
         }

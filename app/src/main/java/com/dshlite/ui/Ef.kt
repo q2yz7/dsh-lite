@@ -264,7 +264,11 @@ fun rememberEfPress(source: InteractionSource): EfPress {
 fun DrawScope.efPressSweep(rest: Color, fill: Color, press: EfPress) {
     if (rest != Color.Transparent) drawRect(rest)
     val f = press.wipe.coerceIn(0f, 1f)
-    if (f > 0f) drawRect(fill, size = androidx.compose.ui.geometry.Size(size.width * f, size.height))
+    if (f <= 0f) return
+    val w = size.width * f
+    // 按下：从左擦入；松开：继续向右滑出（左边界向右走），不从左边退回
+    val x = if (press.pressed) 0f else size.width - w
+    drawRect(fill, topLeft = androidx.compose.ui.geometry.Offset(x, 0f), size = androidx.compose.ui.geometry.Size(w, size.height))
 }
 
 /** 全局按压反馈：不用 Material 涟漪，按下时实心黄从左擦入（画在内容下面），抬起 280ms 退回。 */
@@ -669,8 +673,8 @@ fun EfReveal(index: Int, modifier: Modifier = Modifier, content: @Composable () 
             shown = true
         }
     }
-    val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(if (motion.enabled) 260 else 0, easing = SnapEasing), label = "revealAlpha")
-    val shift by animateDpAsState(if (shown) 0.dp else 10.dp, tween(if (motion.enabled) 300 else 0, easing = SnapEasing), label = "revealShift")
+    val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(if (motion.enabled) 320 else 0, easing = SnapEasing), label = "revealAlpha")
+    val shift by animateDpAsState(if (shown) 0.dp else 10.dp, tween(if (motion.enabled) 320 else 0, easing = SnapEasing), label = "revealShift")
     Box(modifier.graphicsLayer { this.alpha = alpha; translationX = shift.toPx() }) { content() }
 }
 

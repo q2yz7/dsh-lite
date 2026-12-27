@@ -129,3 +129,10 @@ Release 使用固定 debug 签名；换签名需要卸载重装并会丢会话�
 ## 2026-12-28 修复松手不退回（beta.22）
 - efPressSweep 去掉 `if (!press.pressed) return`，按 wipe 绘制填充，松开 280ms 退回；所有按钮沿用返回键那套
 - 状态：versionCode 83，release 成功，APK 1768143 字节 SHA 1176104f07ccdf21ea19b25f370059123441f70d32f9f567041d33a50fda43a3
+
+## 2026-12-28 侧边栏动效（beta.24）
+- 侧边栏行点击立即开始退出（去掉 180ms 预等待），抽屉 240ms mech 退场播完再跳转；加 drawerNavigating 防连点重复跳转
+- 导出也走同一退出再弹确认；系统返回、点遮罩、当前行立即收起；右半屏右滑打开保持
+- 逐行亮起对齐 skill：320ms snap、38ms 错开；抽屉 360/240ms、遮罩 200/160ms，减少动效时全部即时
+- 保持移动端覆盖式抽屉，不做常驻侧栏/悬停/PC 端效果
+- 状态：versionCode 85，release 构建成功（9m15s），APK 1768143 字节 SHA 9788d504eecc9e5d3209e226b1ad4b7962521f7a1b5be86ce22ecd9c0dd51023
