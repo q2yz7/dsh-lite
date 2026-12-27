@@ -2,16 +2,16 @@
 
 手表优先的 DeepSeek Harness 客户端。Android 原生，Kotlin + Jetpack Compose，minSdk 26。
 
-> **当前是测试版：4.0.0-beta.6（versionCode 68）。**
-> 代码、自动测试和 release 构建已完成；**Shizuku 实际调用、平板长会话流畅度、安装后存储占用还没有真机验证**。
+> **当前是测试版：4.0.0-beta.12（versionCode 74）。**
+> release 构建已通过；按用户要求未跑全量测试、未截图。**Shizuku 实际调用、平板长会话流畅度、安装后存储占用还没有真机验证**。
 > 当前状态以 [progress.md](progress.md) 为准；仓库里的旧 `TODO.md` / `STATE.md` 是历史内容，不代表现在。
 
 ## 下载
 
-- Release：<https://github.com/q2yz7/dsh-lite/releases/tag/v4.0.0-beta.6>
-- 附件：`DSH-Lite-4.0.0-beta.6-watch.apk`
-- 大小：1,788,899 字节
-- SHA-256：`47fa1a90f17ff7cfba459374c3a15b9f4be85b5792190d11964c35d0c8ead520`
+- Release：<https://github.com/q2yz7/dsh-lite/releases/tag/v4.0.0-beta.12>
+- 附件：`DSH-Lite-4.0.0-beta.12-watch.apk`
+- 大小：1,751,759 字节
+- SHA-256：`ff36506aa5903bd754daf53e9fddc87f50f2a7359c4e47c6fe73422d5109e734`
 - 该 Release 标记为 prerelease
 - 包名：`com.dshlite`
 

@@ -1,10 +1,10 @@
 # DSH Lite 进度
 - 更新时间：2026-12-28
-- 当前已发布版本：4.0.0-beta.11（versionCode 73）；工作区另有未发布的 beta.12 按压/换页 WIP
-- 当前测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.11/DSH-Lite-4.0.0-beta.11-watch.apk`
-- SHA-256：`359d6272418f841f5d4a7e102fe67d226ac27854f9049e02f19f200cac697c99`
-- 本地状态：beta.11 已发布；WIP 编译一次失败（SettingsUi 缺 efPressGraphics import），交接时已补 import，尚未重新编译；用户要求暂停
-- 目标状态：开发版可体验；真机验证和全量测试待做
+- 当前构建版本：4.0.0-beta.12（versionCode 74）
+- 当前测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.12/DSH-Lite-4.0.0-beta.12-watch.apk`
+- SHA-256：`ff36506aa5903bd754daf53e9fddc87f50f2a7359c4e47c6fe73422d5109e734`
+- 本地状态：按压/换页 WIP 已编译通过，release 构建成功（R8，7m40s）；APK 版本/包名/签名已校验
+- 目标状态：开发版可体验；真机验证和全量测试按用户要求未做
 ## 已完成
 - 统一单一分支，清理多 worktree 遗留
 - 聊天导出拆分：只生成 Markdown + JSON，日志独立导出
@@ -48,7 +48,7 @@ Release 使用固定 debug 签名；换签名需要卸载重装并会丢会话�
 - 真机验证未完成前，不把当前包称为最终完成版。
 - 剩余真机项如发现问题，按问题结果继续修。
 
-## 2026-12-28 按压/换页 WIP（未发布，未 bump 版本）
+## 2026-12-28 按压/换页（beta.12，已构建）
 - 根因：点击设置行/返回键/侧边栏后旧页面立即消失，按压动画被截断；默认黄色擦入是 72% 半透明覆盖层，几乎看不到。
 - 已改：
   - `MainActivity.kt` 根页面、`SettingsUi.kt` 设置子页改为 360ms 推入，旧页保留到转场结束；
@@ -56,5 +56,5 @@ Release 使用固定 debug 签名；换签名需要卸载重装并会丢会话�
   - `FilterChipRow` / `SegRow` / `ToggleRow` / `PageScaffold` 返回键改为底层实心黄色擦入；
   - `EfSwitch` 改为自带 InteractionSource + 实心擦入；
   - 补了 `SettingsUi.kt` 缺失的 `efPressGraphics` import。
-- 状态：WIP 已提交；**尚未重新编译、未生成新 APK**。下一步先跑 `:app:compileReleaseKotlin` 验证，再组装 release。
-- 待用户确认：设置页仍有子页未按 skill 设计，具体页面/范围尚未给出；补齐后一起做 beta.12。
+- 状态：已 bump 到 `4.0.0-beta.12` / `versionCode 74`；`:app:compileReleaseKotlin` 通过，`:app:assembleRelease` 通过并生成 APK。
+- 待用户确认：设置页仍有子页未按 skill 设计，具体页面/范围尚未给出；补齐后做 beta.13。

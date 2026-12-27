@@ -1,11 +1,11 @@
 # 当前状态
-- 最新发布版本：4.0.0-beta.11（versionCode 73），提交 `1c1847f`
-- 最新测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.11/DSH-Lite-4.0.0-beta.11-watch.apk`
-- SHA-256：`359d6272418f841f5d4a7e102fe67d226ac27854f9049e02f19f200cac697c99`
-- 工作区：`1c1847f` 之上有**未发布的 beta.12 按压/换页 WIP**（已提交）；未 bump 版本，无新 APK
-- 构建状态：WIP 编译曾因 `SettingsUi.kt` 缺少 `efPressGraphics` import 失败；交接时已补 import，**尚未重新编译验证**
-- 当前动作：用户要求先暂停并写好交接/上传进度；等用户下一步指示，不自动继续
-- 用户指出还有设置子页未按 `endfield-ui` skill 设计，但具体页面/范围未确认
+- 最新构建版本：4.0.0-beta.12（versionCode 74）
+- 最新测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.12/DSH-Lite-4.0.0-beta.12-watch.apk`
+- 大小：1,751,759 字节
+- SHA-256：`ff36506aa5903bd754daf53e9fddc87f50f2a7359c4e47c6fe73422d5109e734`
+- 构建状态：按压/换页 WIP 已编译通过并成功构建 release（R8，7m40s）；APK 版本与 debug 签名已校验
+- 当前动作：本轮交付完成；按要求未跑全量测试、未截图，真机验收仍未做
+- 用户指出还有设置子页未按 `endfield-ui` skill 设计，具体页面/范围仍未确认
 - 权威进度：`progress.md`（`HANDOVER.md` 仅本地，不提交 GitHub）
 - 用户偏好：不截图、不跑全量测试；点击必须能看到按压反馈，不能只长按可见
 - 例外：分区英文眉标不加中文标题；CHAT 徽标/头像保留切角；数字动画 beta.6 范围；S-07 文案不改
