@@ -11,9 +11,11 @@ import androidx.compose.foundation.border
 import kotlin.random.Random
 import kotlin.math.abs
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.foundation.interaction.InteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.IndicationInstance
 import androidx.compose.foundation.Indication
@@ -181,12 +183,42 @@ private val EfShapes = Shapes(
     large = RoundedCornerShape(0.dp), extraLarge = RoundedCornerShape(0.dp),
 )
 
+/**
+ * 按压视觉锁存：直接监听 PressInteraction，快速点按也能在抬起后保留 holdMs，
+ * 不会因为按下/抬起落在同一帧而被 Compose 合并掉。
+ */
+@Composable
+fun rememberPressLatch(source: InteractionSource, holdMs: Long = 180L): Boolean {
+    val motion = LocalMotion.current
+    var visual by remember { mutableStateOf(false) }
+    LaunchedEffect(source, motion.enabled) {
+        var token = 0
+        source.interactions.collect { interaction ->
+            when (interaction) {
+                is PressInteraction.Press -> {
+                    token++
+                    visual = true
+                }
+                is PressInteraction.Release, is PressInteraction.Cancel -> {
+                    token++
+                    val mine = token
+                    launch {
+                        if (motion.enabled) delay(holdMs)
+                        if (token == mine) visual = false
+                    }
+                }
+            }
+        }
+    }
+    return visual
+}
+
 /** 全局按压反馈：不用 Material 涟漪，按下时黄色从左擦入，抬起退回。 */
 @Suppress("DEPRECATION")
 private object EfPressIndication : Indication {
     @Composable
     override fun rememberUpdatedInstance(interactionSource: InteractionSource): IndicationInstance {
-        val pressed by interactionSource.collectIsPressedAsState()
+        val pressed = rememberPressLatch(interactionSource)
         val motion = LocalMotion.current
         val wipe by animateFloatAsState(
             if (pressed) 1f else 0f,
@@ -264,7 +296,7 @@ fun EfSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, enabled: B
     val motion = LocalMotion.current
     val touch = minTouchDp()
     val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
+    val pressed = rememberPressLatch(source)
     val wipe by animateFloatAsState(
         if (pressed) 1f else 0f,
         tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
@@ -305,7 +337,7 @@ fun EfButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, 
     val view = LocalView.current
     val touch = minTouchDp()
     val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
+    val pressed = rememberPressLatch(source)
     val wipe by animateFloatAsState(if (pressed) 1f else 0f, tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing), label = "efWipe")
     val rest = when { primary -> Signal; danger -> c.panel; else -> c.chip }
     val fill = when { danger -> c.danger; primary -> c.ink.copy(alpha = 0.12f); else -> Signal }
@@ -337,7 +369,7 @@ fun Modifier.efPressGraphics(
     scaleDown: Float = 0.985f,
 ): Modifier {
     val motion = LocalMotion.current
-    val pressed by source.collectIsPressedAsState()
+    val pressed = rememberPressLatch(source)
     val scale by animateFloatAsState(
         if (pressed) scaleDown else 1f,
         tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),

@@ -1,10 +1,10 @@
 # DSH Lite 进度
 - 更新时间：2026-12-28
-- 当前已发布版本：4.0.0-beta.12（versionCode 74）
-- Release：https://github.com/q2yz7/dsh-lite/releases/tag/v4.0.0-beta.12
-- 当前测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.12/DSH-Lite-4.0.0-beta.12-watch.apk`
-- SHA-256：`ff36506aa5903bd754daf53e9fddc87f50f2a7359c4e47c6fe73422d5109e734`
-- 本地状态：按压/换页 WIP 已编译通过，release 构建成功（R8，7m40s）；APK 版本/包名/签名已校验
+- 当前已发布版本：4.0.0-beta.13（versionCode 75）
+- Release：https://github.com/q2yz7/dsh-lite/releases/tag/v4.0.0-beta.13
+- 当前测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.13/DSH-Lite-4.0.0-beta.13-watch.apk`
+- SHA-256：`bb9c056d9b12c3bf8d7a001dff2bdba639cde777b37f520f495bfd00a50549da`
+- 本地状态：beta.13 按压视觉锁存已编译通过，release 构建成功；APK 版本/包名/签名已校验
 - 目标状态：开发版可体验；真机验证和全量测试按用户要求未做
 ## 已完成
 - 统一单一分支，清理多 worktree 遗留
@@ -59,3 +59,10 @@ Release 使用固定 debug 签名；换签名需要卸载重装并会丢会话�
   - 补了 `SettingsUi.kt` 缺失的 `efPressGraphics` import。
 - 状态：已 bump 到 `4.0.0-beta.12` / `versionCode 74`；`:app:compileReleaseKotlin` 通过，`:app:assembleRelease` 通过并生成 APK。
 - 待用户确认：设置页仍有子页未按 skill 设计，具体页面/范围尚未给出；补齐后做 beta.13。
+
+
+## 2026-12-28 按压锁存（beta.13，已构建）
+- 修复用户反馈“所有动画只有长按才有”：按压动画现在直接监听 PressInteraction，并且抬起后保留 180ms；快速点击也能看到。
+- 覆盖 EfPressIndication、EfButton、MiniAction、DialogOption、FeaturePill、DrawerCard、IconBtn、CircleIconButton、FilterChipRow、SegRow、ToggleRow、返回键、设置行/会话行/模型行、EfSwitch、滑动条点击脉冲。
+- 侧边栏：去掉点击前 140ms 等待，点击后立即开始退出；面板 360/240ms mech，遮罩 200/160ms，行按压在退出期间保留。
+- 状态：versionCode 75，release 构建成功，APK 已复制；未跑全量测试/未截图；设置子页仍待用户确认页面后按 skill 修。

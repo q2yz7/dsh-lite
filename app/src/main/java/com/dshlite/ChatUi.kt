@@ -180,6 +180,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.dshlite.net.ChatApi
 import com.dshlite.net.ModelsApi
 import com.dshlite.net.Msg
+import com.dshlite.ui.rememberPressLatch
 import com.dshlite.ui.EfAppear
 import com.dshlite.ui.Trace
 import com.dshlite.ui.EaseEasing
@@ -277,8 +278,6 @@ internal fun ChatScreen(
     val motion = LocalMotion.current
     fun fromDrawer(navigate: () -> Unit) {
         scope.launch {
-            // 先让行的按压反馈显示，再退出抽屉，最后换页。
-            kotlinx.coroutines.delay(140)
             drawer = 0f
             kotlinx.coroutines.delay(240)
             navigate()
@@ -892,8 +891,8 @@ internal fun ChatScreen(
         val span = maxWidth * (if (compactScreen) 0.94f else 0.82f)
         AnimatedVisibility(
             visible = drawerOpen,
-            enter = fadeIn(if (motion.enabled) springSpec else tween(0)),
-            exit = fadeOut(if (motion.enabled) springSpec else tween(80)),
+            enter = fadeIn(if (motion.enabled) tween(200) else tween(0)),
+            exit = fadeOut(if (motion.enabled) tween(160) else tween(0)),
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(
@@ -903,8 +902,8 @@ internal fun ChatScreen(
         }
         AnimatedVisibility(
             visible = drawerOpen,
-            enter = slideInHorizontally(if (motion.enabled) tween(280, easing = MechEasing) else tween(0)) { -it },
-            exit = slideOutHorizontally(if (motion.enabled) tween(220, easing = MechEasing) else tween(0)) { -it },
+            enter = slideInHorizontally(if (motion.enabled) tween(360, easing = MechEasing) else tween(0)) { -it },
+            exit = slideOutHorizontally(if (motion.enabled) tween(240, easing = MechEasing) else tween(0)) { -it },
             modifier = Modifier.align(Alignment.CenterStart).fillMaxHeight(),
         ) {
             Column(
@@ -965,7 +964,7 @@ internal fun DrawerCard(index: String, title: String, sub: String, current: Bool
     val motion = LocalMotion.current
     val touch = minTouchDp()
     val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
+    val pressed = rememberPressLatch(source)
     val bar by animateFloatAsState(if (pressed) 1f else 0f, tween(if (motion.enabled) 200 else 0, easing = SnapEasing), label = "drawerBar")
     val shift by animateDpAsState(if (pressed) 6.dp else 0.dp, tween(if (motion.enabled) 250 else 0, easing = SnapEasing), label = "drawerShift")
     val barColor = Trace
@@ -1012,7 +1011,7 @@ internal fun IconBtn(
     onClick: () -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
+    val pressed = rememberPressLatch(source)
     Box(Modifier.size(size).clip(CutSmall)
         .semantics { this.contentDescription = contentDescription }
         .graphicsLayer { translationY = if (pressed) 1.dp.toPx() else 0f }
@@ -1562,7 +1561,7 @@ private fun FeaturePill(label: String, active: Boolean, compact: Boolean = false
     val motion = LocalMotion.current
     val touch = minTouchDp()
     val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
+    val pressed = rememberPressLatch(source)
     val wipe by animateFloatAsState(
         if (pressed) 1f else 0f,
         tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
@@ -1593,7 +1592,7 @@ private fun CircleIconButton(
     content: @Composable () -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
+    val pressed = rememberPressLatch(source)
     Box(
         modifier = modifier.clip(CutSmall).background(background)
             .then(if (contentDescription != null) Modifier.semantics { this.contentDescription = contentDescription } else Modifier)

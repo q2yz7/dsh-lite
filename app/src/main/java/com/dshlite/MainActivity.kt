@@ -166,6 +166,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.dshlite.net.ChatApi
 import com.dshlite.net.ModelsApi
 import com.dshlite.net.Msg
+import com.dshlite.ui.rememberPressLatch
 import com.dshlite.ui.Ink2
 import com.dshlite.ui.SnapEasing
 import com.dshlite.ui.MechEasing
@@ -369,7 +370,7 @@ internal fun MiniAction(label: String, color: Color, small: Boolean = false, onC
     val danger = color == DangerColor
     val motion = LocalMotion.current
     val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
+    val pressed = rememberPressLatch(source)
     val touch = minTouchDp()
     val wipe by androidx.compose.animation.core.animateFloatAsState(
         if (pressed) 1f else 0f,
@@ -412,7 +413,7 @@ internal fun DialogOption(label: String, color: Color, onClick: () -> Unit) {
     val motion = LocalMotion.current
     val touch = minTouchDp()
     val source = remember { MutableInteractionSource() }
-    val pressed by source.collectIsPressedAsState()
+    val pressed = rememberPressLatch(source)
     val wipe by androidx.compose.animation.core.animateFloatAsState(
         if (pressed) 1f else 0f,
         tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
