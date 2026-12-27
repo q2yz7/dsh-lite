@@ -280,6 +280,7 @@ internal fun ChatScreen(
     val motion = LocalMotion.current
     fun fromDrawer(navigate: () -> Unit) {
         scope.launch {
+            kotlinx.coroutines.delay(180)
             drawer = 0f
             kotlinx.coroutines.delay(240)
             navigate()

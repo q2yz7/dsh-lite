@@ -317,7 +317,7 @@ internal fun AppDialog(
     LaunchedEffect(closing) {
         if (closing) {
             // 按钮抬起后的按压动画先显示完，再开始对话框退出。
-            kotlinx.coroutines.delay(if (motion.enabled) 160L else 0L)
+            kotlinx.coroutines.delay(if (motion.enabled) 180L else 0L)
             leaving = true
         }
     }

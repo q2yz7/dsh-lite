@@ -72,6 +72,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -419,14 +421,23 @@ fun Modifier.efDriveReveal(progress: Float): Modifier = drawWithContent {
 @Composable
 fun EfEyebrow(text: String, modifier: Modifier = Modifier, style: TextStyle = EyebrowStyle) {
     val motion = LocalMotion.current
+    val view = LocalView.current
     var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { shown = true }
     val drive by animateFloatAsState(
         if (shown) 1f else 0f,
-        tween(if (motion.enabled) 360 else 0, easing = MechEasing),
+        tween(if (motion.enabled) 620 else 0, easing = MechEasing),
         label = "eyebrowDrive",
     )
-    androidx.compose.material3.Text(text, style = style, modifier = modifier.efDriveReveal(drive))
+    androidx.compose.material3.Text(
+        text,
+        style = style,
+        modifier = modifier.onGloballyPositioned { coords ->
+            if (!shown) {
+                val y = coords.positionInWindow().y
+                if (y + coords.size.height > 0f && y < view.height) shown = true
+            }
+        }.efDriveReveal(drive),
+    )
 }
 
 /** 终末地看板：白板，顶边 5dp 粗墨页签，右下切角。 */
@@ -465,20 +476,25 @@ fun EfPanel(
 @Composable
 fun EfSectionTitle(text: String, modifier: Modifier = Modifier) {
     val motion = LocalMotion.current
+    val view = LocalView.current
     var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { shown = true }
     val reveal by animateFloatAsState(
         if (shown) 1f else 0f,
-        tween(if (motion.enabled) 360 else 0, easing = MechEasing),
+        tween(if (motion.enabled) 620 else 0, easing = MechEasing),
         label = "sectionReveal",
     )
     val shift by animateDpAsState(
         if (shown) 0.dp else 8.dp,
-        tween(if (motion.enabled) 360 else 0, easing = MechEasing),
+        tween(if (motion.enabled) 620 else 0, easing = MechEasing),
         label = "sectionShift",
     )
     Row(
-        modifier.fillMaxWidth().graphicsLayer { alpha = reveal; translationX = shift.toPx() },
+        modifier.fillMaxWidth().onGloballyPositioned { coords ->
+            if (!shown) {
+                val y = coords.positionInWindow().y
+                if (y + coords.size.height > 0f && y < view.height) shown = true
+            }
+        }.graphicsLayer { alpha = reveal; translationX = shift.toPx() },
         verticalAlignment = Alignment.CenterVertically,
     ) {
         androidx.compose.material3.Text(text, style = EyebrowStyle, modifier = Modifier.efDriveReveal(reveal))
