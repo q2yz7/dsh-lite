@@ -4,7 +4,7 @@
 - Release：https://github.com/q2yz7/dsh-lite/releases/tag/v4.0.0-beta.16
 - 当前测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.16/DSH-Lite-4.0.0-beta.16-watch.apk`
 - SHA-256：`7c705925dab85eae38a9f21b4083d69f603e6863568e45b426c97e496bfa4643`
-- 本地状态：beta.16 可见区眉标动画与行反馈延迟已编译通过，release 构建成功；APK 版本/包名/签名已校验
+- 本地状态：beta.16 可见区眉标动画与行反馈延迟已编译通过，release 构建成功；**当前按压反馈 bug 未解决，用户已叫停**
 - 目标状态：开发版可体验；真机验证和全量测试按用户要求未做
 ## 已完成
 - 统一单一分支，清理多 worktree 遗留
@@ -48,6 +48,16 @@ Release 使用固定 debug 签名；换签名需要卸载重装并会丢会话�
 ## 已知事项
 - 真机验证未完成前，不把当前包称为最终完成版。
 - 剩余真机项如发现问题，按问题结果继续修。
+
+## 2026-12-28 阻塞：按压反馈（beta.16 未解决）
+
+- 用户最新结论：**除设置页返回按钮外，其他可点控件的按压反馈全部不对/看不到**（设置行、侧边栏、按钮、开关、筛选块、分段、滑块、模型面板、对话框、对话页控件）。
+- 已确认不是安装问题：Shizuku `dumpsys package com.dshlite` 显示 versionCode 78 / versionName 4.0.0-beta.16；`dshlite.xml` 中 `animations=true`；系统 `animator_duration_scale=null`（默认），transition/window scale 1.0。
+- 用户录屏：`/sdcard/Pictures/Screenshots/SVID_20261228_022231_1.mp4`（41.3s，1280x800）。录屏中侧边栏 “设置” 行按下确实出现一条很细的黄色 trace 条，但用户仍认为只有返回按钮正常；说明“事件完全没触发”不是全部事实，视觉强度和动作时序仍然是问题。
+- 已试过的方向（均未解决）：`LocalIndication` 移入 MaterialTheme（beta.11）、换页快门、实心黄擦入、侧边栏去黄色扫光、`rememberPressLatch` + `emitPressPulse`、设置行/侧边栏延迟 180ms、对话框按钮延迟退出、可见区眉标。
+- 当前工作区已回退到 beta.16；未发布的 beta.17 尝试保存为 `scratch/press-fix-beta17-wip.patch`（给按钮/默认 clickable 加 160ms 动作延迟、主按钮反色增强等），**未构建、未验证、不要当修复**。
+- 用户要求：**停止开发，把 bug 写进交接和进度**。不要再发布新包，不要未经允许查看用户屏幕。
+- 下一步需要：在用户允许的前提下真机复现和录屏对照，确认按压反馈为何只有返回按钮有效；不要仅凭猜测继续改。
 
 ## 2026-12-28 按压/换页（beta.12，已构建）
 - 根因：点击设置行/返回键/侧边栏后旧页面立即消失，按压动画被截断；默认黄色擦入是 72% 半透明覆盖层，几乎看不到。
