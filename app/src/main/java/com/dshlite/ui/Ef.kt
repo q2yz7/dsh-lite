@@ -219,34 +219,26 @@ fun rememberPressLatch(source: InteractionSource, holdMs: Long = 180L): Boolean 
     return visual
 }
 
-/** 通用按压视觉：pressed 为锁存后的按下态（含快速点按补齐），wipe 为填充擦入进度。 */
+/** 通用按压视觉：与设置页返回键一致——按下黄底擦入 100ms、抬起退回 280ms，锁存 180ms。 */
 @Stable
 class EfPress internal constructor(
     internal val latched: MutableState<Boolean>,
-    internal val cleared: MutableState<Boolean>,
     internal val wipeState: State<Float>,
 ) {
-    val pressed: Boolean get() = latched.value && !cleared.value
+    val pressed: Boolean get() = latched.value
     val wipe: Float get() = wipeState.value
-
-    /** 打开新页面/遮罩前立刻收起高亮，避免黄块拖进转场或被遮罩压暗。 */
-    fun dismiss() {
-        cleared.value = true
-    }
 }
 
 @Composable
 fun rememberEfPress(source: InteractionSource): EfPress {
     val motion = LocalMotion.current
     val latched = remember { mutableStateOf(false) }
-    val cleared = remember { mutableStateOf(false) }
     LaunchedEffect(source, motion.enabled) {
         var token = 0
         source.interactions.collect { interaction ->
             when (interaction) {
                 is PressInteraction.Press -> {
                     token++
-                    cleared.value = false
                     latched.value = true
                 }
                 is PressInteraction.Release, is PressInteraction.Cancel -> {
@@ -260,35 +252,20 @@ fun rememberEfPress(source: InteractionSource): EfPress {
             }
         }
     }
-    val clearedNow = cleared.value
-    val visible = latched.value && !clearedNow
     val wipeState = animateFloatAsState(
-        if (visible) 1f else 0f,
-        tween(if (!motion.enabled || clearedNow) 0 else if (visible) 100 else 280, easing = MechEasing),
+        if (latched.value) 1f else 0f,
+        tween(if (!motion.enabled) 0 else if (latched.value) 100 else 280, easing = MechEasing),
         label = "efPressWipe",
     )
-    return EfPress(latched, cleared, wipeState)
+    return EfPress(latched, wipeState)
 }
 
-/**
- * skill 按钮按压擦入：常驻 rest；fill 从左推进，前沿带一条 3dp 墨色扫描线。
- * 按下 100ms 从左扫到右并带亮边，抬起 280ms 退回；亮边只在按下时出现，末段 10% 淡出。
- */
+/** 按钮按压：和设置页返回键同一套——按下时底色从左擦入，抬起退回，不加黑线。 */
 fun DrawScope.efPressSweep(rest: Color, fill: Color, press: EfPress) {
     if (rest != Color.Transparent) drawRect(rest)
+    if (!press.pressed) return
     val f = press.wipe.coerceIn(0f, 1f)
-    val w = size.width * f
-    if (w > 0f) drawRect(fill, size = androidx.compose.ui.geometry.Size(w, size.height))
-    if (press.pressed && f > 0.005f && f < 0.995f) {
-        val lw = 3.dp.toPx().coerceAtMost(size.width)
-        val left = (w - lw).coerceIn(0f, size.width - lw)
-        val alpha = if (f > 0.9f) ((1f - f) / 0.1f).coerceIn(0f, 1f) else 1f
-        drawRect(
-            OnSignal.copy(alpha = alpha),
-            topLeft = androidx.compose.ui.geometry.Offset(left, 0f),
-            size = androidx.compose.ui.geometry.Size(lw, size.height),
-        )
-    }
+    if (f > 0f) drawRect(fill, size = androidx.compose.ui.geometry.Size(size.width * f, size.height))
 }
 
 /** 全局按压反馈：不用 Material 涟漪，按下时实心黄从左擦入（画在内容下面），抬起 280ms 退回。 */
@@ -410,12 +387,12 @@ fun Modifier.efPressGraphics(
     val pressed = rememberPressLatch(source)
     val scale by animateFloatAsState(
         if (pressed) scaleDown else 1f,
-        tween(if (!motion.enabled) 0 else 100, easing = MechEasing),
+        tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
         label = "efPressScale",
     )
     val sinkDp by animateDpAsState(
         if (pressed && sink) 1.dp else 0.dp,
-        tween(if (!motion.enabled) 0 else 100, easing = MechEasing),
+        tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
         label = "efPressSink",
     )
     return graphicsLayer { scaleX = scale; scaleY = scale; translationY = sinkDp.toPx() }

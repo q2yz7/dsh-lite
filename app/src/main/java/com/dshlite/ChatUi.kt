@@ -564,13 +564,7 @@ internal fun ChatScreen(
                             .drawBehind { efPressSweep(Color.Transparent, Signal, modelPress) }
                             .efPressGraphics(modelSource)
                             .semantics { contentDescription = "选择模型" }
-                            .clickable(interactionSource = modelSource, indication = null, role = Role.Button) {
-                                scope.launch {
-                                    if (motion.enabled) delay(180)
-                                    modelPress.dismiss()
-                                    showModelSheet = true
-                                }
-                            }.padding(horizontal = 4.dp),
+                            .clickable(interactionSource = modelSource, indication = null, role = Role.Button) { showModelSheet = true }.padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.widthIn(max = if (compactScreen) 116.dp else 220.dp)) {
@@ -591,14 +585,7 @@ internal fun ChatScreen(
                             .drawBehind { efPressSweep(Color.Transparent, Signal, menuPress) }
                             .efPressGraphics(menuSource)
                             .semantics { contentDescription = "打开菜单" }
-                            .clickable(interactionSource = menuSource, indication = null, role = Role.Button) {
-                                scope.launch {
-                                    if (motion.enabled) delay(180)
-                                    menuPress.dismiss()
-                                    drawerInstant = false
-                                    drawer = 1f
-                                }
-                            },
+                            .clickable(interactionSource = menuSource, indication = null, role = Role.Button) { drawerInstant = false; drawer = 1f },
                         contentAlignment = Alignment.Center,
                     ) {
                         Canvas(Modifier.size(if (compactScreen) 15.dp else 18.dp)) {

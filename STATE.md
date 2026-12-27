@@ -1,9 +1,9 @@
 # 当前状态
-- 最新发布版本：4.0.0-beta.20（versionCode 81）
-- Release：https://github.com/q2yz7/dsh-lite/releases/tag/v4.0.0-beta.20
-- 最新测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.20/DSH-Lite-4.0.0-beta.20-watch.apk
-- 大小：1768143 字节；SHA-256：`f1c26c2f16b8f79bb61ec05aae07fd8ac4abac3c1431a06ed975a3b472fd799b`
-- 当前动作：按压统一为 EfPress（100ms 擦入带黑线 / 280ms 退回，黑线仅按下时出现并淡出）；切换/打开类按钮先播完按压再收起高亮；返回箭头黄底墨色；思考胶囊定宽；关于页更新记录补齐（beta.20，待真机验收）
+- 最新发布版本：4.0.0-beta.21（versionCode 82）
+- Release：https://github.com/q2yz7/dsh-lite/releases/tag/v4.0.0-beta.21
+- 最新测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.21/DSH-Lite-4.0.0-beta.21-watch.apk
+- 大小：1768143 字节；SHA-256：`971c47fbda1564466cda7bb59630368e8219875b773a34c799a974a2d6eac668`
+- 当前动作：全部按钮按压统一照抄设置页返回键（黄底擦入100ms/抬起280ms/下沉缩放，无黑线无延迟）；思考胶囊定宽；关于页更新记录补全（beta.21，待真机验收）
 - 权威进度：`progress.md`（`HANDOVER.md` 仅本地，不提交 GitHub）
 - 用户偏好：不截图、不跑全量测试；中文简短；点击必须能看到按压反馈
 - 例外：分区英文眉标不加中文标题；CHAT 徽标/头像保留切角；数字动画 beta.6 范围；S-07 文案不改
