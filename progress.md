@@ -125,3 +125,7 @@ Release 使用固定 debug 签名；换签名需要卸载重装并会丢会话�
 - 全部按钮改用 rememberEfPress + efPressSweep：仅按下时黄底从左擦入（100ms），抬起 280ms 退回，efPressGraphics 下沉缩放 100/280；无黑线、无点击延迟
 - 返回键恢复 beta.16 原样；IconBack 黄底切 OnSignal；思考胶囊固定「思考」定字重；关于页更新记录补全
 - 状态：versionCode 82，release 构建成功，APK 1768143 字节 SHA 971c47fbda1564466cda7bb59630368e8219875b773a34c799a974a2d6eac668
+
+## 2026-12-28 修复松手不退回（beta.22）
+- efPressSweep 去掉 `if (!press.pressed) return`，按 wipe 绘制填充，松开 280ms 退回；所有按钮沿用返回键那套
+- 状态：versionCode 83，release 成功，APK 1768143 字节 SHA 1176104f07ccdf21ea19b25f370059123441f70d32f9f567041d33a50fda43a3

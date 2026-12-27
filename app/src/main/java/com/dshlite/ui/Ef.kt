@@ -263,7 +263,6 @@ fun rememberEfPress(source: InteractionSource): EfPress {
 /** 按钮按压：和设置页返回键同一套——按下时底色从左擦入，抬起退回，不加黑线。 */
 fun DrawScope.efPressSweep(rest: Color, fill: Color, press: EfPress) {
     if (rest != Color.Transparent) drawRect(rest)
-    if (!press.pressed) return
     val f = press.wipe.coerceIn(0f, 1f)
     if (f > 0f) drawRect(fill, size = androidx.compose.ui.geometry.Size(size.width * f, size.height))
 }
