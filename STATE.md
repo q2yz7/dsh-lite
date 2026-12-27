@@ -6,7 +6,7 @@
 - 构建状态：WIP 编译曾因 `SettingsUi.kt` 缺少 `efPressGraphics` import 失败；交接时已补 import，**尚未重新编译验证**
 - 当前动作：用户要求先暂停并写好交接/上传进度；等用户下一步指示，不自动继续
 - 用户指出还有设置子页未按 `endfield-ui` skill 设计，但具体页面/范围未确认
-- 权威进度：`HANDOVER.md` / `progress.md`
+- 权威进度：`progress.md`（`HANDOVER.md` 仅本地，不提交 GitHub）
 - 用户偏好：不截图、不跑全量测试；点击必须能看到按压反馈，不能只长按可见
 - 例外：分区英文眉标不加中文标题；CHAT 徽标/头像保留切角；数字动画 beta.6 范围；S-07 文案不改
 - 坑：`LocalIndication` 必须放在 `MaterialTheme` 内部；release 固定 debug 签名；构建后清理 Java 进程，平板内存紧
