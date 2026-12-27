@@ -172,9 +172,10 @@ import androidx.compose.ui.window.DialogProperties
 import com.dshlite.net.ChatApi
 import com.dshlite.net.ModelsApi
 import com.dshlite.net.Msg
-import com.dshlite.ui.emitPressPulse
 import com.dshlite.ui.EfEyebrow
 import com.dshlite.ui.rememberPressLatch
+import com.dshlite.ui.rememberEfPress
+import com.dshlite.ui.efPressFill
 import com.dshlite.ui.efHatch
 import com.dshlite.ui.Trace
 import com.dshlite.ui.efContour
@@ -401,12 +402,7 @@ internal fun FilterChipRow(options: List<Pair<String, String>>, selected: String
             val sel = selected == id
             val motion = LocalMotion.current
             val source = remember(id) { MutableInteractionSource() }
-            val pressed = rememberPressLatch(source)
-            val wipe by animateFloatAsState(
-                if (pressed) 1f else 0f,
-                tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
-                label = "chipWipe",
-            )
+            val press = rememberEfPress(source)
             val bg by animateColorAsState(
                 if (sel) Signal else Chip,
                 tween(if (motion.enabled) 280 else 0, easing = MechEasing),
@@ -419,18 +415,13 @@ internal fun FilterChipRow(options: List<Pair<String, String>>, selected: String
             )
             Box(
                 Modifier.widthIn(min = touch).heightIn(min = touch).clip(CutSmall)
-                    .drawBehind {
-                        drawRect(bg)
-                        if (pressed) {
-                            drawRect(Signal, size = size.copy(width = size.width * wipe))
-                            if (wipe > 0.02f && wipe < 0.995f) drawRect(Paper.copy(alpha = 0.85f), topLeft = androidx.compose.ui.geometry.Offset(size.width * wipe - 4.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
-                        }
-                    }
                     .efPressGraphics(source)
+                    .efPressFill(bg, Signal, press.wipe)
                     .semantics { this.selected = sel }
-                    .clickable(interactionSource = source, indication = null, role = Role.Tab) { emitPressPulse(source); onPick(id) }.padding(horizontal = 8.dp),
+                    .clickable(interactionSource = source, indication = null, role = Role.Tab) { onPick(id) }
+                    .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(label, style = TextStyle(fontSize = 11.sp, color = if (sel || pressed) OnSignal else fg), maxLines = 1) }
+            ) { Text(label, style = TextStyle(fontSize = 11.sp, color = if (sel || press.ink) OnSignal else fg), maxLines = 1) }
         }
     }
 }
@@ -619,7 +610,7 @@ internal fun ModelFields(prefs: Prefs, onSaved: () -> Unit = {}, showSaveButton:
                             .drawBehind { if (rowBar > 0f) drawRect(Trace, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * rowBar)) }
                             .graphicsLayer { translationX = rowShift.toPx() }
                             .semantics { this.selected = selectedModel }
-                            .clickable(interactionSource = rowSource, indication = null, role = Role.Button) { emitPressPulse(rowSource); model = m }
+                            .clickable(interactionSource = rowSource, indication = null, role = Role.Button) { model = m }
                             .padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -780,9 +771,13 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
         onBack = onBack,
         meta = list.size.toString() + " 个",
         actions = {
+            val newSource = remember { MutableInteractionSource() }
+            val newPress = rememberEfPress(newSource)
             Box(
-                Modifier.size(touch).clip(CutSmall).background(Signal).semantics { contentDescription = "新对话" }
-                    .clickable(role = Role.Button) { onNew() }.testTag(Tags.NEW_SESSION),
+                Modifier.size(touch).clip(CutSmall).efPressGraphics(newSource)
+                    .efPressFill(Signal, Ink.copy(alpha = 0.12f), newPress.wipe)
+                    .semantics { contentDescription = "新对话" }
+                    .clickable(interactionSource = newSource, indication = null, role = Role.Button) { onNew() }.testTag(Tags.NEW_SESSION),
                 contentAlignment = Alignment.Center,
             ) { IconPlus() }
         },
@@ -798,12 +793,15 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
                 decorationBox = { inner -> if (q.isBlank()) Text("搜索会话", fontSize = 13.sp, color = Dim); inner() },
             )
             if (q.isNotBlank()) {
+                val clearSource = remember { MutableInteractionSource() }
+                val clearPress = rememberEfPress(clearSource)
                 Box(
-                    Modifier.size(touch)
+                    Modifier.size(touch).clip(CutSmall).efPressGraphics(clearSource)
+                        .efPressFill(Color.Transparent, Signal, clearPress.wipe)
                         .semantics { contentDescription = "清空搜索" }
-                        .clickable(role = Role.Button) { q = "" },
+                        .clickable(interactionSource = clearSource, indication = null, role = Role.Button) { q = "" },
                     contentAlignment = Alignment.Center,
-                ) { Text("×", fontSize = 16.sp, color = Dim) }
+                ) { Text("×", fontSize = 16.sp, color = if (clearPress.ink) OnSignal else Dim) }
             }
         }
         Spacer(Modifier.height(6.dp))
@@ -841,7 +839,6 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
                         }
                         .graphicsLayer { translationX = pressShift.toPx() }
                         .clickable(interactionSource = source, indication = null, role = Role.Button) {
-                            emitPressPulse(source)
                             scope.launch { delay(180); onOpen(s.id) }
                         }
                         .padding(horizontal = 10.dp),
@@ -878,12 +875,15 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
                         )
                     }
                     Spacer(Modifier.width(4.dp))
+                    val menuSource = remember { MutableInteractionSource() }
+                    val menuPress = rememberEfPress(menuSource)
                     Box(
-                        Modifier.size(touch).clip(CutSmall)
+                        Modifier.size(touch).clip(CutSmall).efPressGraphics(menuSource)
+                            .efPressFill(Color.Transparent, Signal, menuPress.wipe)
                             .semantics { contentDescription = "会话操作" }
-                            .clickable(role = Role.Button) { menuFor = s },
+                            .clickable(interactionSource = menuSource, indication = null, role = Role.Button) { menuFor = s },
                         contentAlignment = Alignment.Center,
-                    ) { IconMore() }
+                    ) { IconMore(if (menuPress.ink) OnSignal else Dim) }
                 }
             }
         }
@@ -907,17 +907,17 @@ internal fun IconMenu() = Canvas(Modifier.size(20.dp)) {
 }
 
 @Composable
-internal fun IconDown() = Canvas(Modifier.size(16.dp)) {
+internal fun IconDown(c: Color = Blue) = Canvas(Modifier.size(16.dp)) {
     val w = size.width; val st = 1.8.dp.toPx()
-    drawLine(Blue, Offset(w * 0.25f, w * 0.38f), Offset(w * 0.5f, w * 0.66f), st, StrokeCap.Round)
-    drawLine(Blue, Offset(w * 0.5f, w * 0.66f), Offset(w * 0.75f, w * 0.38f), st, StrokeCap.Round)
+    drawLine(c, Offset(w * 0.25f, w * 0.38f), Offset(w * 0.5f, w * 0.66f), st, StrokeCap.Round)
+    drawLine(c, Offset(w * 0.5f, w * 0.66f), Offset(w * 0.75f, w * 0.38f), st, StrokeCap.Round)
 }
 
 @Composable
-internal fun IconPlus() = Canvas(Modifier.size(18.dp)) {
+internal fun IconPlus(c: Color = OnSignal) = Canvas(Modifier.size(18.dp)) {
     val w = size.width; val st = 1.6.dp.toPx()
-    drawLine(Blue, Offset(w * 0.2f, w * 0.5f), Offset(w * 0.8f, w * 0.5f), st, StrokeCap.Round)
-    drawLine(Blue, Offset(w * 0.5f, w * 0.2f), Offset(w * 0.5f, w * 0.8f), st, StrokeCap.Round)
+    drawLine(c, Offset(w * 0.2f, w * 0.5f), Offset(w * 0.8f, w * 0.5f), st, StrokeCap.Round)
+    drawLine(c, Offset(w * 0.5f, w * 0.2f), Offset(w * 0.5f, w * 0.8f), st, StrokeCap.Round)
 }
 
 @Composable
@@ -967,11 +967,11 @@ internal fun PageScaffold(
             Box(
                 Modifier.size(touch).clip(CutSmall)
                     .drawBehind {
-                        if (backPressed) drawRect(Signal, size = size.copy(width = size.width * backWipe))
+                        if (backWipe > 0f) drawRect(Signal, size = size.copy(width = size.width * backWipe))
                     }
                     .efPressGraphics(backSource)
                     .semantics { contentDescription = "返回" }
-                    .clickable(interactionSource = backSource, indication = null, role = Role.Button) { emitPressPulse(backSource); onBack() }.testTag(Tags.BACK),
+                    .clickable(interactionSource = backSource, indication = null, role = Role.Button) { onBack() }.testTag(Tags.BACK),
                 contentAlignment = Alignment.Center,
             ) { IconBack() }
             Column(
@@ -1130,7 +1130,6 @@ private fun HomeRow(title: String, value: String, icon: String, index: String = 
                 .drawBehind { if (bar > 0f) drawRect(barColor, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * bar)) }
                 .graphicsLayer { translationX = shift.toPx() }
                 .clickable(interactionSource = source, indication = null, role = Role.Button) {
-                    emitPressPulse(source)
                     scope.launch { delay(180); onClick() }
                 }.padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1722,7 +1721,6 @@ internal fun SettingRow(title: String, value: String, onClick: () -> Unit) {
                 .drawBehind { if (bar > 0f) drawRect(barColor, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * bar)) }
                 .graphicsLayer { translationX = shift.toPx() }
                 .clickable(interactionSource = source, indication = null, role = Role.Button) {
-                    emitPressPulse(source)
                     scope.launch { delay(180); onClick() }
                 }.padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -1818,33 +1816,22 @@ internal fun SegRow(options: List<Pair<String, String>>, selected: String, onPic
         val sel = id == selected
         val animate = LocalMotion.current.enabled
         val source = remember(id) { MutableInteractionSource() }
-        val pressed = rememberPressLatch(source)
-        val wipe by animateFloatAsState(
-            if (pressed) 1f else 0f,
-            tween(if (!animate) 0 else if (pressed) 100 else 280, easing = MechEasing),
-            label = "segWipe",
-        )
+        val press = rememberEfPress(source)
         val bg by animateColorAsState(if (sel) Ink else Chip, tween(if (animate) 280 else 0, easing = MechEasing), label = "segBg")
         val fg by animateColorAsState(if (sel) Paper else Ink, tween(if (animate) 280 else 0, easing = MechEasing), label = "segFg")
         Box(
             modifier.heightIn(min = touch).clip(CutSmall)
-                .drawBehind {
-                    drawRect(bg)
-                    if (pressed) {
-                        drawRect(Signal, size = size.copy(width = size.width * wipe))
-                        if (wipe > 0.02f && wipe < 0.995f) drawRect(Paper.copy(alpha = 0.85f), topLeft = androidx.compose.ui.geometry.Offset(size.width * wipe - 4.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
-                    }
-                }
                 .efPressGraphics(source)
+                .efPressFill(bg, Signal, press.wipe)
                 .semantics { this.selected = sel }
-                .clickable(interactionSource = source, indication = null, role = Role.Tab) { emitPressPulse(source); onPick(id) },
+                .clickable(interactionSource = source, indication = null, role = Role.Tab) { onPick(id) },
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 label,
                 style = TextStyle(
                     fontSize = if (env.compact) 12.sp else 13.sp,
-                    color = if (pressed) OnSignal else fg,
+                    color = if (press.ink) OnSignal else fg,
                     fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
                 ),
                 modifier = Modifier.padding(horizontal = 8.dp),
@@ -1871,32 +1858,21 @@ internal fun SegRow(options: List<Pair<String, String>>, selected: String, onPic
 internal fun ToggleRow(title: String, value: Boolean, enabled: Boolean = true, description: String? = null, onChange: (Boolean) -> Unit) {
     val env = LocalEnv.current
     val touch = minTouchDp()
-    val motion = LocalMotion.current
     val source = remember { MutableInteractionSource() }
-    val pressed = rememberPressLatch(source)
-    val wipe by animateFloatAsState(
-        if (pressed) 1f else 0f,
-        tween(if (!motion.enabled) 0 else if (pressed) 100 else 280, easing = MechEasing),
-        label = "toggleRowWipe",
-    )
+    val press = rememberEfPress(source)
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = touch)
-                .drawBehind {
-                    if (pressed) {
-                        drawRect(Signal, size = size.copy(width = size.width * wipe))
-                        if (wipe > 0.02f && wipe < 0.995f) drawRect(Paper.copy(alpha = 0.85f), topLeft = androidx.compose.ui.geometry.Offset(size.width * wipe - 4.dp.toPx(), 0f), size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height))
-                    }
-                }
                 .efPressGraphics(source)
-                .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Switch) { emitPressPulse(source); onChange(!value) }
+                .efPressFill(Color.Transparent, Signal, press.wipe)
+                .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Switch) { onChange(!value) }
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(title, style = BodyStyle.copy(fontSize = if (env.compact) 14.sp else 16.sp, fontWeight = FontWeight.SemiBold, color = if (pressed) OnSignal else if (enabled) Ink else Dim))
+                Text(title, style = BodyStyle.copy(fontSize = if (env.compact) 14.sp else 16.sp, fontWeight = FontWeight.SemiBold, color = if (press.ink) OnSignal else if (enabled) Ink else Dim))
                 if (!description.isNullOrBlank()) {
-                    Text(description, style = SmallStyle.copy(fontSize = 11.sp, lineHeight = 15.sp, color = if (pressed) OnSignal.copy(alpha = 0.75f) else SmallStyle.color))
+                    Text(description, style = SmallStyle.copy(fontSize = 11.sp, lineHeight = 15.sp, color = if (press.ink) OnSignal.copy(alpha = 0.75f) else SmallStyle.color))
                 }
             }
             EfSwitch(checked = value, onCheckedChange = null, enabled = enabled, contentDescription = title)
@@ -2131,12 +2107,18 @@ internal fun AdvancedToolsSection(prefs: Prefs) {
         }
         files.forEachIndexed { i, f ->
             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Hairline))
+            val fileSource = remember { MutableInteractionSource() }
+            val filePress = rememberEfPress(fileSource)
             Row(
-                Modifier.fillMaxWidth().heightIn(min = touch).clickable(role = Role.Button) { preview = f.path },
+                Modifier.fillMaxWidth().heightIn(min = touch).clip(CutSmall)
+                    .efPressGraphics(fileSource)
+                    .efPressFill(Color.Transparent, Signal, filePress.wipe)
+                    .clickable(interactionSource = fileSource, indication = null, role = Role.Button) { preview = f.path }
+                    .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(f.name, fontSize = 12.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                Text((f.size / 1024).toString() + " KB", style = MetaStyle)
+                Text(f.name, fontSize = 12.sp, color = if (filePress.ink) OnSignal else Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                Text((f.size / 1024).toString() + " KB", style = MetaStyle.copy(color = if (filePress.ink) OnSignal.copy(alpha = 0.75f) else Dim))
             }
         }
     }
@@ -2211,19 +2193,22 @@ internal fun BoxScope.ModelSheet(prefs: Prefs, onClose: () -> Unit, onManage: ()
 internal fun ModelRow(name: String, hint: String, selected: Boolean, onClick: () -> Unit) {
     val touch = minTouchDp()
     val motion = LocalMotion.current
+    val source = remember { MutableInteractionSource() }
+    val press = rememberEfPress(source)
     val bg by animateColorAsState(if (selected) Ink else Chip, tween(if (motion.enabled) 280 else 0, easing = MechEasing), label = "modelRowBg")
     val fg by animateColorAsState(if (selected) Paper else Ink, tween(if (motion.enabled) 280 else 0, easing = MechEasing), label = "modelRowFg")
     Row(
         Modifier.fillMaxWidth().heightIn(min = touch).testTag(Tags.modelRow(name)).clip(CutSmall)
-            .background(bg)
+            .efPressGraphics(source)
+            .efPressFill(bg, Signal, press.wipe)
             .semantics { this.selected = selected }
-            .clickable(role = Role.Tab) { onClick() }
+            .clickable(interactionSource = source, indication = null, role = Role.Tab) { onClick() }
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(name, style = TextStyle(fontFamily = saira(600, 112f), fontSize = 13.sp, color = fg), maxLines = 1,
+        Text(name, style = TextStyle(fontFamily = saira(600, 112f), fontSize = 13.sp, color = if (press.ink) OnSignal else fg), maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-        Text(hint, style = MetaStyle.copy(color = if (selected) Paper else Dim))
+        Text(hint, style = MetaStyle.copy(color = if (press.ink) OnSignal.copy(alpha = 0.7f) else if (selected) Paper else Dim))
     }
 }
 
@@ -2320,7 +2305,7 @@ internal fun AccountCard(prefs: Prefs, onClick: () -> Unit) {
             .background(CommandBarRaised, CutSmall).border(1.dp, CommandBarText.copy(alpha = 0.18f), CutSmall)
             .semantics { contentDescription = "DeepSeek 账号" }
             .efPressGraphics(source)
-            .clickable(interactionSource = source, indication = null, role = Role.Button) { emitPressPulse(source); onClick() }
+            .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }
             .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

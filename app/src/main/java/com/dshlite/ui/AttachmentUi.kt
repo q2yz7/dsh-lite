@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,8 +23,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
@@ -58,13 +62,17 @@ fun AttachmentStrip(attachments: List<Attachment>, onRemove: (Attachment) -> Uni
                     fontSize = 10.sp, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 96.dp),
                 )
+                val removeSource = remember { MutableInteractionSource() }
+                val removePress = rememberEfPress(removeSource)
                 Box(
-                    Modifier.size(minTouchDp())
+                    Modifier.size(minTouchDp()).clip(CutSmall)
+                        .efPressGraphics(removeSource)
+                        .efPressFill(Color.Transparent, Signal, removePress.wipe)
                         .semantics { contentDescription = "移除附件 " + a.name }
-                        .clickable(role = Role.Button) { onRemove(a) },
+                        .clickable(interactionSource = removeSource, indication = null, role = Role.Button) { onRemove(a) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("×", fontSize = 14.sp, color = Dim)
+                    Text("×", fontSize = 14.sp, color = if (removePress.ink) OnSignal else Dim)
                 }
             }
         }
