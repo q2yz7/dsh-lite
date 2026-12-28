@@ -2,17 +2,17 @@
 
 手表优先的 DeepSeek Harness 客户端。Android 原生，Kotlin + Jetpack Compose，minSdk 26。
 
-> **当前是测试版：1.0（versionCode 100）。**
-> release 构建已通过（beta.26 约 5 分钟）；按用户要求未跑全量测试、未截图。**Shizuku 实际调用、平板长会话流畅度、安装后存储占用还没有真机验证**；beta.23–beta.26 的交互观感也待用户真机验收。
+> **当前正式版：1.0.0（versionCode 100）。**
+> release 构建已通过（1.0.0 约 5 分钟）；按用户要求未跑全量测试、未截图。**Shizuku 实际调用、平板长会话流畅度、安装后存储占用还没有真机验证**；beta.23–1.0.0 的交互改动也待用户真机验收。
 > 当前状态以 [progress.md](progress.md) / [STATE.md](STATE.md) 为准；[ISSUES.md](ISSUES.md) 是 beta.7 时期的审计记录，[DEVICE-CHECK.md](DEVICE-CHECK.md) 是真机验收清单。
 
 ## 下载
 
 - Release：<https://github.com/q2yz7/dsh-lite/releases/tag/v1.0.0>
 - 附件：`DSH-Lite-1.0.0-watch.apk`
-- 大小：1,768,143 字节
-- SHA-256：`9788d504eecc9e5d3209e226b1ad4b7962521f7a1b5be86ce22ecd9c0dd51023`
-- 该 Release 标记为 prerelease
+- 大小：1,784,519 字节
+- SHA-256：`ac2763ceeb6089a14e0e9bdf6ae380d239c080976e60777df7bc1d2749440eaa`
+- 正式 Release（非 prerelease）
 - 包名：`com.dshlite`
 
 ## 功能
@@ -42,12 +42,14 @@
 ### 界面与系统
 
 - endfield-ui 风格的纸/墨浅色与深色主题、切角、Saira 字体
-- 主题、字号、消息密度、聊天时常亮、自动跟随等显示设置
+- 主题、字号、显示大小（滑杆）、消息密度、聊天时常亮、自动跟随等显示设置；主题切换带圆形扩散动画
 - 按压反馈按 endfield-ui Flutter 文档：按下黄底从左擦入 100ms，松手 280ms 向右滑出，下沉 1px/缩放 1.5%，黄底文字图标墨色；记录行用 trace 色条 + 右移 6px
-- 侧边栏为移动端覆盖式抽屉：右半屏从左往右滑打开，点击行立即开始退场、240ms 退场后跳转，逐行亮起 320ms/38ms 错开；无 PC 悬停/常驻侧栏
+- 侧边栏为深色命令栏/移动端覆盖式抽屉：右半屏从左往右滑打开，点击行立即开始退场、240ms 退场后跳转，逐行亮起 320ms/38ms 错开；按压条统一黄色、无 PC 悬停/常驻侧栏
+- 对话页等高线背景、助手消息板底细线、新消息 320ms 入场；设置页 push/pop 转场
+- 附件“+”展开面板、回到底部按钮、关于页默认 5 个版本可展开更早更新
 - 所有可点控件物理热区 ≥48dp（手表也已计入密度缩放）
 - 产品要求例外：完成绿 / 失败红（不使用 skill 默认状态色）
-- 性能页展示真实请求耗时、首字延迟、工具耗时、token、上下文、内存和缓存
+- 性能页展示真实请求耗时、首字延迟、工具耗时、token、上下文、内存和缓存；历史消息不常驻 graphicsLayer、等高线用轻量 Canvas
 - Agent 运行期间前台保活服务 + 通知；任务结束/中断自动停止；后台完成/失败与等待确认通知
 - 记忆插件：自动保存、手动新增/编辑/删除/清空
 
@@ -128,21 +130,21 @@ DEVICE-CHECK.md                                   真机验收清单
 
 ## 回归测试
 
-测试入口：`LocalRegressionTest`、`SettingsNavTest`、`WatchUiCheckTest`、`DesignPreviewTest`、`AppStartupTest`。
+测试入口：`LocalRegressionTest`、`SettingsNavTest`、`WatchUiCheckTest`、`DesignPreviewTest`、`AppStartupTest`、`ShizukuBridgeTest`。
 
-现有覆盖包括：Markdown 表格不露生管道符、过程事件顺序、搜索不强制 Flash、会话导出不含 `.log`、Shizuku 无授权时失败、ShizukuProvider 导出标记、Shizuku 输出超时/截断、MainActivity 启动、可用工具挂载、设置返回栈、手表宽度下按钮适配。
+现有覆盖包括：Markdown 表格不露生管道符、过程事件顺序、搜索不强制 Flash、会话导出不含 `.log`、Shizuku 无授权时失败、ShizukuProvider 导出标记、Shizuku 输出超时/截断与 waitFor 修复（ShizukuBridgeTest 2 项通过）、MainActivity 启动、可用工具挂载、设置返回栈、手表宽度下按钮适配。
 
-**当前未跑全量测试/未截图（按用户要求节省成本）**；beta.24 只完成了 release 构建与发布。
+**当前未跑全量测试/未截图（按用户要求节省成本）**；1.0.0 只完成了 release 构建与发布。
 
 ## 当前未完成 / 待真机
 
 1. 有 Shizuku 的设备授权应用并实际调用 `shizuku_shell`
 2. 平板长会话滚动流畅度
 3. 安装后存储占用
-4. beta.23/24 的按钮松手向右滑出、侧边栏退场/逐行亮起真机观感（等用户反馈）
+4. beta.23–1.0.0 的按钮按压、侧边栏、主题圆形切换、附件面板、Welcome/关于页等交互观感（等用户反馈）
 5. 逐页视觉审计、部分无障碍细节、长期性能优化（P-03/P-05 等）按用户指示延后，未宣称完成
 
-真机验证未完成前，不把这版称为最终完成版。验收步骤和反馈模板见 [DEVICE-CHECK.md](DEVICE-CHECK.md)。
+真机验证未完成前，不宣称全部真机验收通过。验收步骤和反馈模板见 [DEVICE-CHECK.md](DEVICE-CHECK.md)。
 
 ## 许可
 

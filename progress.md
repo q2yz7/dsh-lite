@@ -1,13 +1,13 @@
 # DSH Lite 进度
-- 更新时间：2026-12-28（beta.26 后核对整理）
-- 当前已发布版本：4.0.0-beta.26（versionCode 87）
-- Release：https://github.com/q2yz7/dsh-lite/releases/tag/v4.0.0-beta.26
-- 当前测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.26/DSH-Lite-4.0.0-beta.26-watch.apk`
-- 大小：1,834,111 字节；SHA-256：`03e94410be4f4b902e8f2dc199e4742094ea1da25a74692beb2d3dc1315606ae`
-- 本地状态：main 与 GitHub 同步；release 构建成功（beta.26 约 4m56s）；按用户要求未跑全量测试、未截图
-- 当前验收重点：beta.25 手表输入/多页修复；beta.26 对话页背景/消息动画、设置页 push/pop 返回、按钮按压还原 beta.24（100ms 擦入 / 280ms 向右滑出、点击延迟 180ms 还原）、模型页小保存按钮
-- 目标状态：开发测试版；3 项真机验证未完成，不把当前包称为最终完成版
-- 文档状态：`README.md` / `STATE.md` / `progress.md` / `CHANGELOG.md` 已同步到 beta.26；`ISSUES.md` 为 beta.7 审计历史；`HANDOVER.md` 仅本地不提交
+- 更新时间：2026-12-28（1.0.0 正式版）
+- 当前已发布版本：1.0.0（versionCode 100，正式 Release 非 prerelease）
+- Release：https://github.com/q2yz7/dsh-lite/releases/tag/v1.0.0
+- 当前安装包：`/sdcard/Download/DSH-Go/dsh-lite-1.0.0/DSH-Lite-1.0.0-watch.apk`
+- 大小：1,784,519 字节；SHA-256：`ac2763ceeb6089a14e0e9bdf6ae380d239c080976e60777df7bc1d2749440eaa`
+- 本地状态：release 构建成功（1.0.0 约 5m06s）；按用户要求未跑全量测试、未截图；ShizukuBridgeTest 2 项通过
+- 当前验收重点：beta.27 动画修正、beta.28 主题圆形切换/侧边栏黄条/附件面板、beta.29 Shizuku waitFor 修复/性能优化/关于页等、1.0.0 关于页展开更新动画
+- 目标状态：正式版 1.0.0 已发布；3 项真机验证未完成，交互观感待用户真机验收
+- 文档状态：`README.md` / `STATE.md` / `progress.md` / `CHANGELOG.md` 已同步到 1.0.0；`ISSUES.md` 为 beta.7 审计历史；`HANDOVER.md` 仅本地不提交
 ## 已完成（累计）
 - 统一单一分支，清理多 worktree 遗留
 - 聊天导出拆分：只生成 Markdown + JSON，日志独立导出；导出前二次确认
@@ -47,11 +47,15 @@
 - beta.24 侧边栏退场/逐行亮起按 skill 对齐；点击立即退场，退场 240ms 播完再跳转，防连点重复跳转
 - beta.25 手表 Android 8.1 输入法不再自动弹出；输入面板/消息操作行/回到底部压缩；设置选项按压统一 trace 条+右移；等高线用 skill contour 资源；显示页显示大小/字号滑杆；欢迎引导/用量页/关于页重做
 - beta.26 对话页整块等高线背景、助手消息板底细线、新消息 320ms snap 入场；设置/子页 push/pop 推入返回；按钮/分段/开关/筛选块按压还原 beta.24 黄色擦入 + 280ms 向右滑出 + 点击延迟 180ms；模型页“粘贴密钥/读取模型列表”行加小号保存按钮
+- beta.27 返回动画修复（目标页 360ms 渐显 + 当前页右滑出）；模型面板/对话框遮罩时序；设置页通电延后 120ms + 520ms；工具卡 320ms snap、欢迎副标题划线 420ms
+- beta.28 主题切换圆形扩散（3000px/s，240–600ms，减少动画即时）；侧边栏深色命令栏按压条统一黄色；附件“+”面板三格切角按钮与展开/收起动画
+- beta.29 Shizuku `waitFor` 修复（`ShizukuBridgeTest` 2 项通过）；历史消息不常驻 graphicsLayer、等高线改轻量 Canvas；用量会话切换 180ms；关于页展开更早更新；回到底部切角小方块；⋯ 菜单 180ms；账号刷新状态与提示
+- 1.0.0 正式版：版本 1.0.0 / versionCode 100；关于页“查看更早更新”展开/收起加 animateItem 动画；正式 Release（非 prerelease）
 ## 待真机验证
 1. 在有 Shizuku 的设备上授权应用，并实际调用 `shizuku_shell`
 2. 平板长会话滚动与性能
 3. 安装后存储占用
-4. beta.23/24 按钮松手向右滑出、侧边栏动效，以及 beta.25/26 的输入/面板/设置页过渡/保存按钮观感（等用户真机反馈）
+4. beta.23–1.0.0 的按钮按压、侧边栏、主题圆形切换、附件面板、输入法/输入面板、关于页等交互观感（等用户真机反馈）
 当前环境没有已授权的在线手表/平板，以上无法由本地会话代测。
 ## 构建
 ```bash
@@ -67,7 +71,7 @@ pkill -x java
 Release 使用固定 debug 签名；换签名需要卸载重装并会丢会话。
 ## 已知事项
 - 真机验证未完成前，不把当前包称为最终完成版。
-- 按用户要求不截图、不跑全量测试；全量测试和新功能测试未在 beta.26 运行。
+- 按用户要求不截图、不跑全量测试；全量测试和新功能测试未在 1.0.0 运行（仅 ShizukuBridgeTest 2 项通过）。
 - 逐页视觉审计、部分无障碍细节、P-03/P-05 等长期性能优化按用户指示延后。
 - S-07 文案按用户要求不改。
 - 历史记录见下方；`beta.16 阻塞` 已在 beta.18–beta.24 解决，仅作存档。
