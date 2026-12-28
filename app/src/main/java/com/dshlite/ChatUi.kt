@@ -972,17 +972,17 @@ internal fun ChatScreen(
         // 模型切换面板：画在当前页面里（系统底部弹层比手表屏幕还高）
         AnimatedVisibility(
             visible = showModelSheet,
-            enter = fadeIn(if (motion.enabled) springSpec else tween(0)),
-            exit = fadeOut(if (motion.enabled) springSpec else tween(80)),
+            enter = fadeIn(tween(if (motion.enabled) 200 else 0, easing = MechEasing)),
+            exit = fadeOut(tween(if (motion.enabled) 160 else 0, easing = MechEasing)),
             modifier = Modifier.fillMaxSize(),
         ) {
             Box(Modifier.fillMaxSize().background(Scrim).pointerInput(Unit) { detectTapGestures { showModelSheet = false } })
         }
         AnimatedVisibility(
             visible = showModelSheet,
-            enter = if (motion.enabled) slideInVertically(tween(280, easing = MechEasing)) { it }
+            enter = if (motion.enabled) slideInVertically(tween(360, easing = MechEasing)) { it }
             else slideInVertically(tween(0)) { it },
-            exit = if (motion.enabled) slideOutVertically(tween(220, easing = MechEasing)) { it }
+            exit = if (motion.enabled) slideOutVertically(tween(240, easing = MechEasing)) { it }
             else slideOutVertically(tween(0)) { it },
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -1160,7 +1160,7 @@ internal fun ToolCallCards(records: List<ToolCallRecord>, compact: Boolean) {
     LaunchedEffect(Unit) { shown = true }
     val appear by animateFloatAsState(
         targetValue = if (shown) 1f else 0f,
-        animationSpec = if (motion.enabled) springSpec else tween(0),
+        animationSpec = if (motion.enabled) tween(320, easing = SnapEasing) else tween(0),
         label = "toolCardsAppear",
     )
     val ok = records.count { it.status == "success" }

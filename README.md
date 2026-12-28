@@ -2,14 +2,14 @@
 
 手表优先的 DeepSeek Harness 客户端。Android 原生，Kotlin + Jetpack Compose，minSdk 26。
 
-> **当前是测试版：4.0.0-beta.26（versionCode 87）。**
+> **当前是测试版：4.0.0-beta.27（versionCode 88）。**
 > release 构建已通过（beta.26 约 5 分钟）；按用户要求未跑全量测试、未截图。**Shizuku 实际调用、平板长会话流畅度、安装后存储占用还没有真机验证**；beta.23–beta.26 的交互观感也待用户真机验收。
 > 当前状态以 [progress.md](progress.md) / [STATE.md](STATE.md) 为准；[ISSUES.md](ISSUES.md) 是 beta.7 时期的审计记录，[DEVICE-CHECK.md](DEVICE-CHECK.md) 是真机验收清单。
 
 ## 下载
 
-- Release：<https://github.com/q2yz7/dsh-lite/releases/tag/v4.0.0-beta.26>
-- 附件：`DSH-Lite-4.0.0-beta.26-watch.apk`
+- Release：<https://github.com/q2yz7/dsh-lite/releases/tag/v4.0.0-beta.27>
+- 附件：`DSH-Lite-4.0.0-beta.27-watch.apk`
 - 大小：1,768,143 字节
 - SHA-256：`9788d504eecc9e5d3209e226b1ad4b7962521f7a1b5be86ce22ecd9c0dd51023`
 - 该 Release 标记为 prerelease
@@ -43,7 +43,7 @@
 
 - endfield-ui 风格的纸/墨浅色与深色主题、切角、Saira 字体
 - 主题、字号、消息密度、聊天时常亮、自动跟随等显示设置
-- 按压反馈按 endfield-ui Android 文档：按下黄底从左擦入 100ms，松手 280ms 向右滑出，下沉 1px/缩放 1.5%，黄底文字图标墨色；记录行用 trace 色条 + 右移 6px
+- 按压反馈按 endfield-ui Flutter 文档：按下黄底从左擦入 100ms，松手 280ms 向右滑出，下沉 1px/缩放 1.5%，黄底文字图标墨色；记录行用 trace 色条 + 右移 6px
 - 侧边栏为移动端覆盖式抽屉：右半屏从左往右滑打开，点击行立即开始退场、240ms 退场后跳转，逐行亮起 320ms/38ms 错开；无 PC 悬停/常驻侧栏
 - 所有可点控件物理热区 ≥48dp（手表也已计入密度缩放）
 - 产品要求例外：完成绿 / 失败红（不使用 skill 默认状态色）

@@ -23,7 +23,7 @@
 - Shizuku API 接入：可用工具页授权 / 刷新 / 状态；`shizuku_shell` 仅在已运行且授权后执行，未授权直接失败
 - Agent 运行期前台保活服务 + 通知；任务结束 / 中断自动停止
 - 后台通知权限入口；任务完成/失败与等待确认通知
-- 按 endfield-ui skill：图标点击区恢复 48dp，按压反馈按 Android 文档重做（beta.18–beta.24），清理遗留非零圆角，常驻装饰动效移除
+- 按 endfield-ui skill：图标点击区恢复 48dp，按压反馈按 Flutter 文档重做（beta.18–beta.24），清理遗留非零圆角，常驻装饰动效移除
 - 产品覆盖：完成绿 / 失败红保留
 - 数字落定动画覆盖 StatRow、用量、费用、页头 meta、状态行
 - 自动跟随最新输出可作为真实设置项
@@ -41,7 +41,7 @@
 - beta.7：物理 48dp 热区；设置冲突/口径修正（工具轮数统一、自动允许只读、思考强度持久化、显示页真实预览、首页真实计数、模型页编辑态）；长会话 Markdown/流式/缓存优化；后台完成/失败与等待确认通知；双击返回、自动跟随、删除会话释放运行层、登录 token 加密；移除工作区/旧调试死代码
 
 ## 最近修复（beta.17–beta.26）
-- beta.17 回退；beta.18 按 Android 文档重做按钮按压；beta.19 曾加黑线/缩小对话框/权限框防误触
+- beta.17 回退；beta.18 按 Flutter 文档重做按钮按压；beta.19 曾加黑线/缩小对话框/权限框防误触
 - beta.20–beta.22 统一按压：黑线去掉；点击无延迟；返回键恢复；松手 280ms 回退
 - beta.23 松手后黄底继续向右滑出（左边界右移），不再向左退回（并入 beta.24 发布）
 - beta.24 侧边栏退场/逐行亮起按 skill 对齐；点击立即退场，退场 240ms 播完再跳转，防连点重复跳转
@@ -89,7 +89,7 @@ Release 使用固定 debug 签名；换签名需要卸载重装并会丢会话�
 - beta.11：修复 `LocalIndication` 放在 `MaterialTheme` 外被覆盖导致普通 clickable 没有按压反馈的问题
 
 ## 2026-12-28 按压中间版（beta.17，已回退）
-- 曾给按钮/默认 clickable 加 160ms 动作延迟、主按钮反色增强；用户验收不通过，已回退到 beta.16，随后 beta.18 按 Android 文档重做
+- 曾给按钮/默认 clickable 加 160ms 动作延迟、主按钮反色增强；用户验收不通过，已回退到 beta.16，随后 beta.18 按 Flutter 文档重做
 
 ## 2026-12-28 按压/换页（beta.12，已构建）
 - 根因：点击设置行/返回键/侧边栏后旧页面立即消失，按压动画被截断；默认黄色擦入是 72% 半透明覆盖层，几乎看不到。
@@ -132,8 +132,8 @@ Release 使用固定 debug 签名；换签名需要卸载重装并会丢会话�
 - 状态：versionCode 78，release 构建成功，APK 已复制；未截图、未跑全量测试，待真机验收。
 - 设置子页仍未改，等用户确认范围。
 
-## 2026-12-28 按压反馈按 Android 文档重做（beta.18）
-- 严格按 endfield-ui `references/platforms/android.md` 按钮示例：实心黄从左擦入（按下 100ms / 抬起 280ms mech），黄底内容切 `OnSignal`，主按钮（黄底）按下叠 12% 墨色；去掉 Web/PC 的 1.5% 缩放 + 1px 下沉、移动白边亮条、`EfPressIndication` 72% 半透明覆盖。
+## 2026-12-28 按压反馈按 Flutter 文档重做（beta.18）
+- 严格按 endfield-ui `references/platforms/flutter.md` 按钮示例：实心黄从左擦入（按下 100ms / 抬起 280ms mech），黄底内容切 `OnSignal`，主按钮（黄底）按下叠 12% 墨色；去掉 Web/PC 的 1.5% 缩放 + 1px 下沉、移动白边亮条、`EfPressIndication` 72% 半透明覆盖。
 - 保留 `rememberPressLatch`（按压事件锁存，抬起后保持 180ms）保证快速点按也能看到完整擦入；删除 `emitPressPulse`。
 - 改写：`EfButton`、`EfSwitch`、`MiniAction`、`DialogOption`、`FilterChipRow`、`SegRow`、`ToggleRow`、`ModelRow`、顶栏 ≡ / 模型胶囊、思考行、回到底部、发送/停止/附件/消息图标、新对话/清空搜索/会话操作/文件预览、附件移除。
 - 侧边栏、设置记录行保持 trace 色条 + 右移 6px（用户认定正确）。
@@ -185,3 +185,9 @@ Release 使用固定 debug 签名；换签名需要卸载重装并会丢会话�
 - 设置/子页推入 360ms、通电 520ms、返回当前页向右滑出（对话框不滑入）；按钮/分段/开关/筛选块按压还原 beta.24 黄色擦入与 180ms 行延迟；记录行保持 trace
 - 模型页“粘贴密钥/读取模型列表”行最右加小号保存（即存、短显已保存）；欢迎引导第二页同款，底部大保存移除
 - 状态：versionCode 87，release 构建成功（4m56s），APK 1834111 字节 SHA 03e94410be4f4b902e8f2dc199e4742094ea1da25a74692beb2d3dc1315606ae
+
+## 2026-12-28 beta.27：动画 bug 修复
+- 返回动画恢复：返回时当前设置页向右滑出，目标页 360ms 渐显（不再 EnterTransition.None 直接盖住）
+- 模型切换面板 360/240ms mech、遮罩 200/160ms mech；AppDialog 遮罩 200/160ms mech
+- 设置页通电改为延后 120ms + 520ms（不吞标题/眉标动画）；工具卡 320ms snap；欢迎副标题划线延后 420ms
+- 状态：versionCode 88，release 构建成功（5m06s），APK 1834111 字节 SHA e7aa3b3c5993afeb87c79fc0d8b4d104c55df45d9b9eac628530558cb67d5518

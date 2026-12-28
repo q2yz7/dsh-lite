@@ -306,7 +306,7 @@ internal fun WelcomeScreen(onNext: () -> Unit) {
     val enterOffset = with(LocalDensity.current) { 12.dp.toPx() }
     val enterY by animateFloatAsState(if (entered) 0f else enterOffset, tween(if (motion.enabled) 360 else 0, easing = SnapEasing), label = "welcomeY")
     val triSweep by animateFloatAsState(if (entered) 1f else 0f, tween(if (motion.enabled) 600 else 0, easing = EaseEasing), label = "triSweep")
-    val markerSweep by animateFloatAsState(if (entered) 1f else 0f, tween(if (motion.enabled) 420 else 0, delayMillis = if (motion.enabled) 220 else 0, easing = MechEasing), label = "markerSweep")
+    val markerSweep by animateFloatAsState(if (entered) 1f else 0f, tween(if (motion.enabled) 420 else 0, delayMillis = if (motion.enabled) 420 else 0, easing = MechEasing), label = "markerSweep")
     val wordOne by animateFloatAsState(if (entered) 1f else 0f, tween(if (motion.enabled) 620 else 0, easing = MechEasing), label = "welcomeWordOne")
     val wordTwo by animateFloatAsState(if (secondLine) 1f else 0f, tween(if (motion.enabled) 620 else 0, easing = MechEasing), label = "welcomeWordTwo")
     val taglineAlpha by animateFloatAsState(if (taglineShown) 1f else 0f, tween(if (motion.enabled) 360 else 0, easing = SnapEasing), label = "welcomeTaglineAlpha")
@@ -1178,7 +1178,7 @@ private fun SettingsPageEnter(compact: Boolean, content: @Composable () -> Unit)
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         // 等页面推入完成后再开始通电扫下，避免界面还没出现就扫完。
-        if (motion.enabled) delay(360)
+        if (motion.enabled) delay(120)
         shown = true
     }
     val progress by animateFloatAsState(
@@ -1297,7 +1297,7 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                 }
                 val back = depth(targetState) < depth(initialState)
                 if (back) {
-                    androidx.compose.animation.EnterTransition.None togetherWith
+                    fadeIn(tween(if (motionEnabled) 360 else 0, easing = MechEasing)) togetherWith
                         slideOutHorizontally(tween(if (motionEnabled) 360 else 0, easing = MechEasing)) { it }
                 } else {
                     slideInHorizontally(tween(if (motionEnabled) 360 else 0, easing = MechEasing)) { it } togetherWith
@@ -2443,7 +2443,10 @@ internal fun AccountCard(prefs: Prefs, onClick: () -> Unit) {
     }
 }
 
-private val ABOUT_CHANGELOG = """4.0.0-beta.26
+private val ABOUT_CHANGELOG = """4.0.0-beta.27
+· 返回动画恢复（当前页右滑、目标页渐显）；模型面板/遮罩与设置通电时序按 skill 修正
+
+4.0.0-beta.26
 · 对话页等高线背景、消息底板与发出动画；设置/子页返回改成当前页向右滑出；按钮按压还原黄色擦入；模型页粘贴密钥行加保存按钮
 
 4.0.0-beta.25

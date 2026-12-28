@@ -84,7 +84,7 @@ APK 版本：4.0.0-beta.26（versionCode 87）
 
 - 启动闪退根因（`ShizukuProvider` 的 `android:exported=false`）在 beta.6 修复，之后无启动崩溃报告。
 - `shizuku_shell` 未授权 fail-closed、输出超时/截断有 JVM 回归测试。
-- 按压反馈在 beta.18–beta.24 重做：按 endfield-ui Android 文档 + 用户要求，无黑线、无点击延迟、松手向右滑出。
+- 按压反馈在 beta.18–beta.24 重做：按 endfield-ui Flutter 文档 + 用户要求，无黑线、无点击延迟、松手向右滑出。
 - 侧边栏 beta.24 已按 skill 对齐退场/遮罩/逐行亮起时长。
 
 > 真机项（Shizuku 实际调用、平板长会话、安装占用）未完成前，不把 beta.26 称为最终完成版。

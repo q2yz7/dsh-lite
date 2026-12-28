@@ -329,9 +329,14 @@ internal fun AppDialog(
         animationSpec = if (motion.enabled) tween(if (leaving) 180 else 280, easing = MechEasing) else tween(0),
         label = "dialogAppear",
     )
+    val scrimAppear by animateFloatAsState(
+        targetValue = if (shown && !leaving) 1f else 0f,
+        animationSpec = if (motion.enabled) tween(if (leaving) 160 else 200, easing = MechEasing) else tween(0),
+        label = "dialogScrim",
+    )
     Dialog(onDismissRequest = { dismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         BoxWithConstraints(
-            Modifier.fillMaxSize().background(Scrim)
+            Modifier.fillMaxSize().background(Scrim.copy(alpha = Scrim.alpha * scrimAppear))
                 .pointerInput(Unit) { detectTapGestures { dismiss() } }
                 .padding(if (env.compact) 10.dp else 16.dp),
             contentAlignment = Alignment.Center,
@@ -678,7 +683,7 @@ class MainActivity : ComponentActivity() {
                                             val back = targetState == Screen.Chat && initialState != Screen.Welcome
                                             if (back) {
                                                 // 返回：当前设置/会话页向右滑出，露出底下的对话页；对话页不参与滑动。
-                                                EnterTransition.None togetherWith
+                                                fadeIn(tween(if (motionEnabled) 360 else 0, easing = MechEasing)) togetherWith
                                                     slideOutHorizontally(tween(if (motionEnabled) 360 else 0, easing = MechEasing)) { it }
                                             } else {
                                                 slideInHorizontally(tween(if (motionEnabled) 360 else 0, easing = MechEasing)) { it } togetherWith
