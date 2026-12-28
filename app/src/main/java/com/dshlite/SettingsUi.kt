@@ -129,6 +129,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -404,25 +405,25 @@ internal fun FilterChipRow(options: List<Pair<String, String>>, selected: String
             val sel = selected == id
             val motion = LocalMotion.current
             val source = remember(id) { MutableInteractionSource() }
-            val rowPress = rememberEfRowPress(source)
+            val press = rememberEfPress(source)
             val bg by animateColorAsState(
                 if (sel) Signal else Chip,
                 tween(if (motion.enabled) 280 else 0, easing = MechEasing),
                 label = "chipBg",
             )
+            val fg by animateColorAsState(
+                if (sel) OnSignal else Ink,
+                tween(if (motion.enabled) 280 else 0, easing = MechEasing),
+                label = "chipFg",
+            )
             Box(
                 Modifier.widthIn(min = touch).heightIn(min = touch).clip(CutSmall)
-                    .background(bg)
-                    .drawBehind {
-                        if (!sel && rowPress.bar > 0f) {
-                            drawRect(Trace, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * rowPress.bar))
-                        }
-                    }
-                    .graphicsLayer { translationX = rowPress.shift.toPx() }
+                    .drawBehind { efPressSweep(bg, Signal, press) }
+                    .efPressGraphics(source)
                     .semantics { this.selected = sel }
                     .clickable(interactionSource = source, indication = null, role = Role.Tab) { onPick(id) }.padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(label, style = TextStyle(fontSize = 11.sp, color = if (sel) OnSignal else Ink), maxLines = 1) }
+            ) { Text(label, style = TextStyle(fontSize = 11.sp, color = if (sel || press.pressed) OnSignal else fg), maxLines = 1) }
         }
     }
 }
@@ -573,7 +574,7 @@ internal fun ModelFields(prefs: Prefs, onSaved: () -> Unit = {}, showSaveButton:
         }
         EfTextField(value = model, onValueChange = { model = it }, label = "模型名")
         Spacer(Modifier.height(10.dp))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             MiniAction("粘贴密钥", Blue) {
                 val t = clip.getText()?.text
                 if (!t.isNullOrBlank()) { key = t.trim(); msg = "已粘贴密钥" } else msg = "剪贴板是空的"
@@ -588,6 +589,21 @@ internal fun ModelFields(prefs: Prefs, onSaved: () -> Unit = {}, showSaveButton:
                     loading = false
                     res.onSuccess { models = it; msg = if (it.isEmpty()) "没有返回模型" else "读到 " + it.size + " 个" }
                         .onFailure { msg = "读取失败：" + (it.message ?: "") }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            MiniAction(if (saving) "已保存" else "保存", Blue) {
+                if (saving) return@MiniAction
+                if (commit()) {
+                    saving = true
+                    scope.launch {
+                        if (motion.enabled) delay(600)
+                        if (showSaveButton) onSaved() else {
+                            msg = "已保存"
+                            delay(700)
+                            saving = false
+                        }
+                    }
                 }
             }
         }
@@ -637,39 +653,7 @@ internal fun ModelFields(prefs: Prefs, onSaved: () -> Unit = {}, showSaveButton:
                 }
             }
         }
-        if (showSaveButton) {
-            Spacer(Modifier.height(12.dp))
-            val saveSource = remember { MutableInteractionSource() }
-            val savePress = rememberEfPress(saveSource)
-            val saveSweep by animateFloatAsState(
-                if (saving) 1f else 0f,
-                tween(if (motion.enabled) 600 else 0, easing = MechEasing),
-                label = "saveSweep",
-            )
-            Box(
-                Modifier.fillMaxWidth().heightIn(min = touch).clip(CutButton)
-                    .drawBehind {
-                        drawRect(Signal)
-                        efPressSweep(Signal, Ink.copy(alpha = 0.12f), savePress)
-                        if (saving) {
-                            drawRect(Ink.copy(alpha = 0.16f), size = androidx.compose.ui.geometry.Size(size.width * saveSweep, size.height))
-                        }
-                    }
-                    .clickable(interactionSource = saveSource, indication = null, enabled = !saving, role = Role.Button) {
-                        if (commit()) {
-                            saving = true
-                            scope.launch {
-                                if (motion.enabled) delay(600)
-                                onSaved()
-                            }
-                        }
-                    }
-                    .testTag(Tags.SAVE),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(if (saving) "已保存" else "保存", style = TextStyle(fontSize = 13.sp, color = OnSignal, fontWeight = FontWeight.Bold))
-            }
-        }
+
     }
 }
 
@@ -873,7 +857,7 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
                         }
                         .graphicsLayer { translationX = pressShift.toPx() }
                         .clickable(interactionSource = source, indication = null, role = Role.Button) {
-                            onOpen(s.id)
+                            scope.launch { delay(180); onOpen(s.id) }
                         }
                         .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1168,7 +1152,7 @@ private fun HomeRow(title: String, value: String, icon: String, index: String = 
                 .drawBehind { if (bar > 0f) drawRect(barColor, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * bar)) }
                 .graphicsLayer { translationX = shift.toPx() }
                 .clickable(interactionSource = source, indication = null, role = Role.Button) {
-                    onClick()
+                    scope.launch { delay(180); onClick() }
                 }.padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1199,7 +1183,7 @@ private fun SettingsPageEnter(compact: Boolean, content: @Composable () -> Unit)
     }
     val progress by animateFloatAsState(
         if (shown) 1f else 0f,
-        tween(if (!motion.enabled) 0 else 420, easing = MechEasing),
+        tween(if (!motion.enabled) 0 else 520, easing = MechEasing),
         label = "settingsPageEnter",
     )
     Box(
@@ -1306,15 +1290,26 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
         AnimatedContent(
             targetState = page,
             transitionSpec = {
-                val back = targetState == SettingsPage.Home
-                val enter = if (back) slideInHorizontally(tween(if (motionEnabled) 360 else 0, easing = MechEasing)) { -it }
-                else slideInHorizontally(tween(if (motionEnabled) 360 else 0, easing = MechEasing)) { it }
-                enter togetherWith fadeOut(tween(if (motionEnabled) 360 else 0))
+                fun depth(p: SettingsPage) = when (p) {
+                    SettingsPage.Home -> 0
+                    SettingsPage.Advanced -> 2
+                    else -> 1
+                }
+                val back = depth(targetState) < depth(initialState)
+                if (back) {
+                    androidx.compose.animation.EnterTransition.None togetherWith
+                        slideOutHorizontally(tween(if (motionEnabled) 360 else 0, easing = MechEasing)) { it }
+                } else {
+                    slideInHorizontally(tween(if (motionEnabled) 360 else 0, easing = MechEasing)) { it } togetherWith
+                        fadeOut(tween(if (motionEnabled) 240 else 0))
+                }
             },
             label = "settingsPage",
             modifier = Modifier.fillMaxSize().testTag(Tags.SETTINGS_ROOT),
         ) { curPage ->
+            val exiting = curPage != page
             val scroll = scrollStates.getOrPut(curPage) { ScrollState(0) }
+            Box(Modifier.fillMaxSize().zIndex(if (exiting) 1f else 0f)) {
             SettingsPageEnter(compact = env.compact) {
             if (curPage == SettingsPage.About) {
                 AboutPage(onReplayGuide)
@@ -1526,6 +1521,7 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                     UsageSection(prefs)
                 }
                 SettingsPage.About -> { AboutPage(onReplayGuide) }
+            }
             }
             }
             }
@@ -1827,7 +1823,7 @@ internal fun SettingRow(title: String, value: String, onClick: () -> Unit) {
                 .drawBehind { if (bar > 0f) drawRect(barColor, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * bar)) }
                 .graphicsLayer { translationX = shift.toPx() }
                 .clickable(interactionSource = source, indication = null, role = Role.Button) {
-                    onClick()
+                    scope.launch { delay(180); onClick() }
                 }.padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1922,17 +1918,13 @@ internal fun SegRow(options: List<Pair<String, String>>, selected: String, onPic
         val sel = id == selected
         val animate = LocalMotion.current.enabled
         val source = remember(id) { MutableInteractionSource() }
-        val rowPress = rememberEfRowPress(source)
+        val press = rememberEfPress(source)
         val bg by animateColorAsState(if (sel) Signal else Chip, tween(if (animate) 280 else 0, easing = MechEasing), label = "segBg")
+        val fg by animateColorAsState(if (sel) OnSignal else Ink, tween(if (animate) 280 else 0, easing = MechEasing), label = "segFg")
         Box(
             modifier.heightIn(min = touch).clip(CutSmall)
-                .background(bg)
-                .drawBehind {
-                    if (!sel && rowPress.bar > 0f) {
-                        drawRect(Trace, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * rowPress.bar))
-                    }
-                }
-                .graphicsLayer { translationX = rowPress.shift.toPx() }
+                .drawBehind { efPressSweep(bg, Signal, press) }
+                .efPressGraphics(source)
                 .semantics { this.selected = sel }
                 .clickable(interactionSource = source, indication = null, role = Role.Tab) { onPick(id) },
             contentAlignment = Alignment.Center,
@@ -1941,7 +1933,7 @@ internal fun SegRow(options: List<Pair<String, String>>, selected: String, onPic
                 label,
                 style = TextStyle(
                     fontSize = if (env.compact) 12.sp else 13.sp,
-                    color = if (sel) OnSignal else Ink,
+                    color = if (press.pressed) OnSignal else fg,
                     fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
                 ),
                 modifier = Modifier.padding(horizontal = 8.dp),
@@ -1970,26 +1962,20 @@ internal fun ToggleRow(title: String, value: Boolean, enabled: Boolean = true, d
     val touch = minTouchDp()
     val motion = LocalMotion.current
     val source = remember { MutableInteractionSource() }
-    val rowPress = rememberEfRowPress(source)
-    val bg by animateColorAsState(if (rowPress.pressed) Chip else Color.Transparent, tween(if (motion.enabled) 100 else 0, easing = SnapEasing), label = "toggleBg")
+    val press = rememberEfPress(source)
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = touch)
-                .background(bg)
-                .drawBehind {
-                    if (rowPress.bar > 0f) {
-                        drawRect(Trace, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * rowPress.bar))
-                    }
-                }
-                .graphicsLayer { translationX = rowPress.shift.toPx() }
+                .drawBehind { efPressSweep(Color.Transparent, Signal, press) }
+                .efPressGraphics(source)
                 .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Switch) { onChange(!value) }
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(title, style = BodyStyle.copy(fontSize = if (env.compact) 14.sp else 16.sp, fontWeight = FontWeight.SemiBold, color = if (enabled) Ink else Dim))
+                Text(title, style = BodyStyle.copy(fontSize = if (env.compact) 14.sp else 16.sp, fontWeight = FontWeight.SemiBold, color = if (press.pressed) OnSignal else if (enabled) Ink else Dim))
                 if (!description.isNullOrBlank()) {
-                    Text(description, style = SmallStyle.copy(fontSize = 11.sp, lineHeight = 15.sp, color = SmallStyle.color))
+                    Text(description, style = SmallStyle.copy(fontSize = 11.sp, lineHeight = 15.sp, color = if (press.pressed) OnSignal.copy(alpha = 0.75f) else SmallStyle.color))
                 }
             }
             EfSwitch(checked = value, onCheckedChange = null, enabled = enabled, contentDescription = title)
@@ -2457,7 +2443,10 @@ internal fun AccountCard(prefs: Prefs, onClick: () -> Unit) {
     }
 }
 
-private val ABOUT_CHANGELOG = """4.0.0-beta.25
+private val ABOUT_CHANGELOG = """4.0.0-beta.26
+· 对话页等高线背景、消息底板与发出动画；设置/子页返回改成当前页向右滑出；按钮按压还原黄色擦入；模型页粘贴密钥行加保存按钮
+
+4.0.0-beta.25
 · 手表输入法不再自动弹出、密钥掩码显示、输入面板与消息操作行压缩；侧边栏式选项按压、等高线/看板页签/显示大小与字号滑杆、欢迎引导、保存动画、用量页重做、关于页性能
 
 4.0.0-beta.24

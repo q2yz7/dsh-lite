@@ -190,6 +190,7 @@ import com.dshlite.ui.Trace
 import com.dshlite.ui.EaseEasing
 import com.dshlite.ui.CommandBarRaised
 import com.dshlite.ui.EfContour
+import com.dshlite.ui.EfMessageIn
 import com.dshlite.ui.efTapToFocus
 import com.dshlite.ui.efHatch
 import com.dshlite.ui.NumStyle
@@ -268,6 +269,7 @@ internal fun ChatScreen(
     // 运行层独立于本页面：切去设置/会话页不会销毁它，生成和工具循环继续跑。
     val runtime = remember(session.id) { ChatRuntimeManager.get(session.id).also { it.bind(session) } }
     val messages = runtime.messages
+    val initialMessageIds = remember(session.id) { messages.map { it.id }.toSet() }
     val stream = runtime.stream
     val busy = runtime.busy
     var pendingAttachments by remember { mutableStateOf(listOf<Attachment>()) }
@@ -617,6 +619,7 @@ internal fun ChatScreen(
             // 圆屏上消息列表两端也要往里收一点
             val listPad = if (env.isRound) maxOf(if (compactScreen) 10.dp else 14.dp, roundInset(env, 52f) + 4.dp) else if (compactScreen) 8.dp else 14.dp
             Box(Modifier.weight(1f).fillMaxWidth()) {
+                EfContour(Modifier.matchParentSize())
                 val bottomPad = with(LocalDensity.current) { composerHeightPx.toDp() }
             LazyColumn(
                 state = listState,
@@ -655,8 +658,6 @@ internal fun ChatScreen(
                             enter = fadeIn(tween(if (motion.enabled) 280 else 0, easing = EaseEasing)) +
                                 slideInVertically(tween(if (motion.enabled) 360 else 0, easing = SnapEasing)) { it / 8 },
                         ) {
-                        Box(Modifier.fillMaxWidth()) {
-                        EfContour(Modifier.matchParentSize())
                         Column(
                             Modifier.fillMaxWidth().padding(top = if (compactScreen) 10.dp else 56.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -670,7 +671,6 @@ internal fun ChatScreen(
                             )
                             Spacer(Modifier.height(if (compactScreen) 4.dp else 8.dp))
                             Text("从下方输入，或在右半屏从左往右滑打开菜单", style = SmallStyle, textAlign = TextAlign.Center)
-                        }
                         }
                         }
                     }
@@ -716,6 +716,7 @@ internal fun ChatScreen(
                         }
                     } else null
                     Box {
+                        EfMessageIn(animate = m.id !in initialMessageIds, modifier = Modifier.fillMaxWidth()) {
                         Bubble(
                             m,
                             onSpeak = { speak(m.content) },
@@ -726,6 +727,7 @@ internal fun ChatScreen(
                             compact = compactScreen,
                             densityCompact = prefs.compactMessages(),
                         )
+                        }
                     }
                 }
                 if (stream.active || runtime.activeTools.isNotEmpty()) {
@@ -1352,9 +1354,9 @@ internal fun Bubble(
                     }
                 } else {
                     Column(
-                        Modifier.fillMaxWidth().padding(
-                            horizontal = if (compact) 2.dp else 4.dp,
-                            vertical = if (densityCompact) 3.dp else 5.dp,
+                        Modifier.fillMaxWidth().background(Panel, R).border(1.dp, Rule, R).padding(
+                            horizontal = if (compact) 8.dp else 10.dp,
+                            vertical = if (densityCompact) 4.dp else 7.dp,
                         ),
                     ) {
                         val process = m.reasoning.trim()

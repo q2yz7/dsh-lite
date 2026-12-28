@@ -728,6 +728,28 @@ fun EfReveal(index: Int, modifier: Modifier = Modifier, content: @Composable () 
     Box(modifier.graphicsLayer { this.alpha = alpha; translationX = shift.toPx() }) { content() }
 }
 
+/** 新消息入场（只播一次）：320ms snap，透明度 + 自下而上 10dp。 */
+@Composable
+fun EfMessageIn(animate: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    val motion = LocalMotion.current
+    var shown by remember { mutableStateOf(!animate || !motion.enabled) }
+    LaunchedEffect(Unit) { if (!shown) shown = true }
+    val alpha by animateFloatAsState(
+        if (shown) 1f else 0f,
+        tween(if (motion.enabled) 320 else 0, easing = SnapEasing),
+        label = "msgInAlpha",
+    )
+    val shift by animateDpAsState(
+        if (shown) 0.dp else 10.dp,
+        tween(if (motion.enabled) 320 else 0, easing = SnapEasing),
+        label = "msgInShift",
+    )
+    Box(modifier.graphicsLayer {
+        this.alpha = alpha
+        translationY = shift.toPx()
+    }) { content() }
+}
+
 /** 大数字落定：首次出现时用随机数字滚动，最终停在真值；只做一次。 */
 @Composable
 fun EfScrambleNumber(value: Long, style: TextStyle, modifier: Modifier = Modifier) {

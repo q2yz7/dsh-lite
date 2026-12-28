@@ -10,8 +10,8 @@ android {
         applicationId = "com.dshlite"
         minSdk = 26
         targetSdk = 34
-        versionCode = 86
-        versionName = "4.0.0-beta.25"
+        versionCode = 87
+        versionName = "4.0.0-beta.26"
     }
     buildTypes {
         release {

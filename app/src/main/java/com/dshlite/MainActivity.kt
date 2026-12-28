@@ -123,6 +123,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.draw.drawWithContent
@@ -675,13 +676,17 @@ class MainActivity : ComponentActivity() {
                                         targetState = screen,
                                         transitionSpec = {
                                             val back = targetState == Screen.Chat && initialState != Screen.Welcome
-                                            val enter = if (back) slideInHorizontally(tween(if (motionEnabled) 360 else 0, easing = MechEasing)) { -it }
-                                            else slideInHorizontally(tween(if (motionEnabled) 360 else 0, easing = MechEasing)) { it }
-                                            val exit = fadeOut(tween(if (motionEnabled) 360 else 0))
-                                            enter togetherWith exit
+                                            if (back) {
+                                                // 返回：当前设置/会话页向右滑出，露出底下的对话页；对话页不参与滑动。
+                                                EnterTransition.None togetherWith
+                                                    slideOutHorizontally(tween(if (motionEnabled) 360 else 0, easing = MechEasing)) { it }
+                                            } else {
+                                                slideInHorizontally(tween(if (motionEnabled) 360 else 0, easing = MechEasing)) { it } togetherWith
+                                                    fadeOut(tween(if (motionEnabled) 240 else 0))
+                                            }
                                         },
                                         label = "rootScreen",
-                                    ) { cur -> Box(Modifier.fillMaxSize().background(Paper)) { content(cur) } }
+                                    ) { cur -> val exiting = cur != screen; Box(Modifier.fillMaxSize().background(Paper).zIndex(if (exiting) 1f else 0f)) { content(cur) } }
                                 }
                             }
                         }

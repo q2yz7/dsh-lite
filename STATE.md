@@ -1,9 +1,9 @@
 # 当前状态
-- 最新版本：4.0.0-beta.25（versionCode 86）
-- Release：https://github.com/q2yz7/dsh-lite/releases/tag/v4.0.0-beta.25
-- 最新测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.25/DSH-Lite-4.0.0-beta.25-watch.apk`
-- 大小：1834115 字节；SHA-256：`05ec31b051a62c2fdcced563b50efb951044ee98ae07a5aaa02cfd4837577e64`
-- 当前动作：beta.25 手表输入法/密钥掩码/输入面板/消息操作行/设置选项按压/等高线/显示滑杆/欢迎引导/保存/用量页/页签/进场/关于页性能修复，待真机验收
+- 最新版本：4.0.0-beta.26（versionCode 87）
+- Release：https://github.com/q2yz7/dsh-lite/releases/tag/v4.0.0-beta.26
+- 最新测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.26/DSH-Lite-4.0.0-beta.26-watch.apk`
+- 大小：1834111 字节；SHA-256：`03e94410be4f4b902e8f2dc199e4742094ea1da25a74692beb2d3dc1315606ae`
+- 当前动作：beta.26 对话页背景/消息动画、设置页推入返回修正、按压反馈还原 beta.24、模型页小保存按钮，待真机验收
 - 权威进度：`progress.md`（`HANDOVER.md` 仅本地，不提交 GitHub）
 - 用户偏好：不截图、不跑全量测试；中文简短；点击必须能看到按压反馈
 - 例外：分区英文眉标不加中文标题；CHAT 徽标/头像保留切角；数字动画 beta.6 范围；S-07 文案不改
