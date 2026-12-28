@@ -4,6 +4,10 @@
 
 > 最近更新：2026-12-28（v4.0.0-beta.26，对话背景/转场/按钮反馈还原）
 
+## v1.0.0 — 2026-12-28
+- 正式版：汇总 beta.1–29 全部功能与修复（手表输入法/密钥掩码/输入面板/消息与背景/等高线/侧边栏黄条/主题圆形切换/附件面板/显示滑杆/欢迎引导/用量页/关于页/Shizuku/性能等）
+- 关于页“查看更早更新”展开/收起加动画：新版本块 320ms snap 淡入、240ms mech 位置过渡、收起 180ms mech 淡出
+
 ## v4.0.0-beta.29 — 2026-12-28
 - Shizuku：修 `collectOutput` 误用带超时 waitFor 触发 `process hasn't exited`，改为阻塞 waitFor 线程 + join 超时；补单元测试
 - 性能：历史消息不再创建 graphicsLayer；等高线改回 skill Flutter CustomPainter 等价轻量 Canvas（移除 70KB 轮廓矢量资源）

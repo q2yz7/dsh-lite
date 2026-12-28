@@ -206,3 +206,9 @@ Release 使用固定 debug 签名；换签名需要卸载重装并会丢会话�
 - 模型页粘贴密钥/读取/保存改次级按钮；欢迎副标题改实心黄底墨字；关于页默认 5 版 + 查看更早；账号刷新改次级按钮+刷新中状态
 
 - 状态：versionCode 90，release 构建成功（4m48s），APK 1784527 字节 SHA a77d5e97ddd67ffdf91ce527622f46f9ad10e2859cf6aff17d9449ab1a385308；ShizukuBridgeTest 2 项通过
+
+## 2026-12-28 1.0.0 正式版
+- 版本改为 1.0（versionCode 100），正式发行（非 prerelease）
+- 关于页展开更多更新加 animateItem：新版本块 320ms snap 淡入、位置 240ms mech、收起 180ms mech 淡出；键控版本标题
+
+- 状态：正式版 1.0.0（versionCode 100），release 构建成功（5m06s），APK 1784519 字节 SHA ac2763ceeb6089a14e0e9bdf6ae380d239c080976e60777df7bc1d2749440eaa；注意：关于页展开更多更新 animateItem 改动随本版

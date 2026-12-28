@@ -1,8 +1,8 @@
 # 当前状态
-- 最新版本：4.0.0-beta.29（versionCode 90）
-- Release：https://github.com/q2yz7/dsh-lite/releases/tag/v4.0.0-beta.29
-- 最新测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.29/DSH-Lite-4.0.0-beta.29-watch.apk`
-- 大小：1784527 字节；SHA-256：`a77d5e97ddd67ffdf91ce527622f46f9ad10e2859cf6aff17d9449ab1a385308`
+- 最新版本：1.0.0（versionCode 100）
+- Release：https://github.com/q2yz7/dsh-lite/releases/tag/v1.0.0
+- 最新测试包：`/sdcard/Download/DSH-Go/dsh-lite-1.0.0/DSH-Lite-1.0.0-watch.apk`
+- 大小：1784519 字节；SHA-256：`ac2763ceeb6089a14e0e9bdf6ae380d239c080976e60777df7bc1d2749440eaa`
 - 当前动作：beta.26 对话页背景/消息动画、设置页推入返回修正、按压反馈还原 beta.24、模型页小保存按钮，待真机验收
 - 权威进度：`progress.md`（`HANDOVER.md` 仅本地，不提交 GitHub）
 - 用户偏好：不截图、不跑全量测试；中文简短；点击必须能看到按压反馈

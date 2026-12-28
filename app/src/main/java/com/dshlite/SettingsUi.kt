@@ -2464,7 +2464,10 @@ internal fun AccountCard(prefs: Prefs, onClick: () -> Unit) {
     }
 }
 
-private val ABOUT_CHANGELOG = """4.0.0-beta.29
+private val ABOUT_CHANGELOG = """1.0.0
+· 正式版发布；关于页查看更早更新展开/收起加动画
+
+4.0.0-beta.29
 · Shizuku 命令超时问题修复；历史消息不再套层、等高线轻量化、启动和滚动更顺；用量会话切换/附件面板/回到底部/⋯/刷新/关于页更新日志优化
 
 4.0.0-beta.28
@@ -2688,9 +2691,15 @@ internal fun AboutPage(onReplayGuide: () -> Unit) {
                 EfSectionTitle("// CHANGELOG")
             }
         }
-        items(visibleCount) { i ->
+        items(visibleCount, key = { ABOUT_BLOCKS[it].first }) { i ->
             val (title, body) = ABOUT_BLOCKS[i]
-            Column(Modifier.fillMaxWidth()) {
+            Column(
+                Modifier.fillMaxWidth().animateItem(
+                    fadeInSpec = tween(320, easing = SnapEasing),
+                    placementSpec = tween(240, easing = MechEasing),
+                    fadeOutSpec = tween(180, easing = MechEasing),
+                ),
+            ) {
                 Text(title, style = LabelStyle.copy(color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold))
                 if (body.isNotBlank()) {
                     Spacer(Modifier.height(2.dp))
@@ -2699,8 +2708,10 @@ internal fun AboutPage(onReplayGuide: () -> Unit) {
             }
         }
         if (ABOUT_BLOCKS.size > 5) {
-            item {
-                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth()) {
+            item(key = "about-toggle") {
+                androidx.compose.foundation.layout.Box(
+                    Modifier.fillMaxWidth().animateItem(placementSpec = tween(240, easing = MechEasing)),
+                ) {
                     EfButton(
                         if (showAll) "收起更早更新" else "查看更早更新（${ABOUT_BLOCKS.size - 5} 个版本）",
                         onClick = { showAll = !showAll },
