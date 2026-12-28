@@ -1010,7 +1010,7 @@ internal fun DrawerCard(index: String, title: String, sub: String, current: Bool
         tween(if (motion.enabled) 100 else 0, easing = SnapEasing),
         label = "drawerBg",
     )
-    val barColor = Trace
+    val barColor = Signal
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = touch).clip(CutSmall)
@@ -1510,9 +1510,9 @@ internal fun InputBar(
     ) {
         AnimatedVisibility(
             visible = showAttach,
-            enter = if (motion.enabled) slideInVertically(tween(240, easing = MechEasing)) { it / 2 } + fadeIn(tween(240, easing = MechEasing))
+            enter = if (motion.enabled) slideInVertically(tween(360, easing = MechEasing)) { it / 2 } + fadeIn(tween(360, easing = MechEasing))
             else slideInVertically(tween(0)) { it / 2 } + fadeIn(tween(0)),
-            exit = if (motion.enabled) slideOutVertically(tween(180, easing = MechEasing)) { it / 2 } + fadeOut(tween(180, easing = MechEasing))
+            exit = if (motion.enabled) slideOutVertically(tween(240, easing = MechEasing)) { it / 2 } + fadeOut(tween(240, easing = MechEasing))
             else slideOutVertically(tween(0)) { it / 2 } + fadeOut(tween(0)),
         ) {
             Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -1663,17 +1663,18 @@ private fun AttachTile(label: String, modifier: Modifier, icon: @Composable (Col
     val source = remember { MutableInteractionSource() }
     val press = rememberEfPress(source)
     Column(
-        modifier.heightIn(min = touch).clip(CutSmall)
-            .drawBehind { efPressSweep(Card, Signal, press) }
+        modifier.heightIn(min = touch).clip(CutButton).background(Chip).border(1.dp, Rule, CutButton)
+            .drawBehind { efPressSweep(Chip, Signal, press) }
             .efPressGraphics(source)
-            .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() },
+            .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }
+            .padding(horizontal = 6.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         val fg = if (press.pressed) OnSignal else Ink
         icon(fg)
         Spacer(Modifier.height(2.dp))
-        Text(label, fontSize = 11.sp, color = fg)
+        Text(label, fontSize = 11.sp, lineHeight = 13.sp, color = fg, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 

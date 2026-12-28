@@ -191,3 +191,10 @@ Release 使用固定 debug 签名；换签名需要卸载重装并会丢会话�
 - 模型切换面板 360/240ms mech、遮罩 200/160ms mech；AppDialog 遮罩 200/160ms mech
 - 设置页通电改为延后 120ms + 520ms（不吞标题/眉标动画）；工具卡 320ms snap；欢迎副标题划线延后 420ms
 - 状态：versionCode 88，release 构建成功（5m06s），APK 1834111 字节 SHA e7aa3b3c5993afeb87c79fc0d8b4d104c55df45d9b9eac628530558cb67d5518
+
+## 2026-12-28 beta.28
+- 主题切换：内存截图旧主题 + 新主题圆形扩散揭示，原点取主题选项中心，3000px/s、240–600ms、减少动效直接切换
+- 侧边栏按压条固定黄（Signal）；设置页记录行保持浅墨/深黄
+- 加号附件面板改 Chip 底切角按钮（拍照/相册/文件）+ 细线，展开 360/收起 240 mech
+- 注意事项已补“侧边栏为深色命令栏，按压条统一黄”
+- 状态：versionCode 89，release 构建成功（6m39s），APK 1850495 字节 SHA 921d6b06c3a3aefeda7ca3789306f0b25a1558b349b6d60ffb5b38fe23fde656

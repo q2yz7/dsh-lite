@@ -2,6 +2,14 @@ package com.dshlite
 
 import com.dshlite.ui.efPressSweep
 import com.dshlite.ui.rememberEfPress
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.foundation.Image
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.geometry.Rect
 import android.app.Activity
 import android.Manifest
 import android.content.ContentValues
@@ -558,15 +566,41 @@ class MainActivity : ComponentActivity() {
             }
             CompositionLocalProvider(LocalEnv provides env, LocalMotion provides LiteMotion(prefs.animations)) {
             val base = LocalDensity.current
+            val motion = LocalMotion.current
+            val rootView = LocalView.current
+            var shownDark by remember { mutableStateOf(dark) }
+            var revealOverlay by remember { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
+            val reveal = remember { Animatable(1f) }
             LaunchedEffect(dark) {
+                if (dark == shownDark) return@LaunchedEffect
+                if (!motion.enabled) { shownDark = dark; return@LaunchedEffect }
+                val w = rootView.width
+                val h = rootView.height
+                if (w <= 0 || h <= 0) { shownDark = dark; return@LaunchedEffect }
+                val bmp = runCatching {
+                    val b = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+                    rootView.draw(android.graphics.Canvas(b))
+                    b
+                }.getOrNull()
+                if (bmp == null) { shownDark = dark; return@LaunchedEffect }
+                reveal.snapTo(0f)
+                revealOverlay = bmp.asImageBitmap()
+                shownDark = dark
+                val maxR = kotlin.math.hypot(w / 2.0, h / 2.0).toFloat()
+                val dur = (maxR / 3f).toLong().coerceIn(240L, 600L).toInt()
+                reveal.animateTo(1f, tween(dur, easing = LinearEasing))
+                revealOverlay = null
+                reveal.snapTo(1f)
+            }
+            LaunchedEffect(shownDark) {
                 val w = activity.window
-                val bar = if (dark) 0xFF000000.toInt() else 0xFFF4F4F2.toInt()
+                val bar = if (shownDark) 0xFF000000.toInt() else 0xFFF4F4F2.toInt()
                 w.statusBarColor = bar
                 w.navigationBarColor = bar
                 var flags = w.decorView.systemUiVisibility
-                flags = if (dark) flags and android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
+                flags = if (shownDark) flags and android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR.inv()
                         else flags or android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-                flags = if (dark) flags and android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
+                flags = if (shownDark) flags and android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR.inv()
                         else flags or android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
                 w.decorView.systemUiVisibility = flags
             }
@@ -586,7 +620,7 @@ class MainActivity : ComponentActivity() {
                     ctrl.show(WindowInsetsCompat.Type.systemBars())
                 }
             }
-            EfTheme(dark = dark) {
+            EfTheme(dark = shownDark) {
                 Surface(color = Paper) {
                     Box(Modifier.fillMaxSize().background(Paper), contentAlignment = Alignment.TopCenter) {
                         CompositionLocalProvider(LocalDensity provides Density(base.density * env.dpScale, base.fontScale * env.fontScale)) {
@@ -694,6 +728,23 @@ class MainActivity : ComponentActivity() {
                                     ) { cur -> val exiting = cur != screen; Box(Modifier.fillMaxSize().background(Paper).zIndex(if (exiting) 1f else 0f)) { content(cur) } }
                                 }
                             }
+                        }
+                        revealOverlay?.let { old ->
+                            Image(
+                                bitmap = old,
+                                contentDescription = null,
+                                contentScale = ContentScale.FillBounds,
+                                modifier = Modifier.matchParentSize().drawWithContent {
+                                    val maxR = kotlin.math.hypot(size.width / 2f, size.height / 2f)
+                                    val ox = if (com.dshlite.ui.EfThemeRevealOrigin.x.isFinite()) com.dshlite.ui.EfThemeRevealOrigin.x else size.width / 2f
+                                    val oy = if (com.dshlite.ui.EfThemeRevealOrigin.y.isFinite()) com.dshlite.ui.EfThemeRevealOrigin.y else size.height / 2f
+                                    val r = maxR * reveal.value
+                                    val path = Path().apply {
+                                        addOval(Rect(Offset(ox - r, oy - r), Size(r * 2, r * 2)))
+                                    }
+                                    clipPath(path, ClipOp.Difference) { this@drawWithContent.drawContent() }
+                                },
+                            )
                         }
                     }
                 }

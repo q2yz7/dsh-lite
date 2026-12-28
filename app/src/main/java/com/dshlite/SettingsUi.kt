@@ -1,6 +1,8 @@
 package com.dshlite
 
 import com.dshlite.ui.efPressSweep
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import com.dshlite.ui.efTapToFocus
 import com.dshlite.ui.rememberEfPress
 import com.dshlite.ui.rememberEfRowPress
@@ -1429,7 +1431,13 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                     Spacer(Modifier.height(14.dp))
                     EfSectionTitle("// THEME")
                     Spacer(Modifier.height(6.dp))
-                    SegRow(listOf("auto" to "跟随系统", "light" to "浅色", "dark" to "深色"), prefs.theme) { prefs.theme = it }
+                    Box(Modifier.onGloballyPositioned { coords ->
+                        val b = coords.boundsInRoot()
+                        com.dshlite.ui.EfThemeRevealOrigin.x = b.center.x
+                        com.dshlite.ui.EfThemeRevealOrigin.y = b.center.y
+                    }) {
+                        SegRow(listOf("auto" to "跟随系统", "light" to "浅色", "dark" to "深色"), prefs.theme) { prefs.theme = it }
+                    }
                     Spacer(Modifier.height(14.dp))
                     EfSectionTitle("// TYPE")
                     Spacer(Modifier.height(6.dp))
@@ -2443,7 +2451,10 @@ internal fun AccountCard(prefs: Prefs, onClick: () -> Unit) {
     }
 }
 
-private val ABOUT_CHANGELOG = """4.0.0-beta.27
+private val ABOUT_CHANGELOG = """4.0.0-beta.28
+· 主题切换圆形扩散、侧边栏黄条、附件面板样式重做
+
+4.0.0-beta.27
 · 返回动画恢复（当前页右滑、目标页渐显）；模型面板/遮罩与设置通电时序按 skill 修正
 
 4.0.0-beta.26

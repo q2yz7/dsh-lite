@@ -135,6 +135,11 @@ val TriA = Color(0xFFFF00F0)
 val TriB = Color(0xFFFFFA00)
 val TriC = Color(0xFF00FFA2)
 
+object EfThemeRevealOrigin {
+    var x: Float = Float.NaN
+    var y: Float = Float.NaN
+}
+
 object EfRuntime {
     var colors by mutableStateOf(EfLight)
     var dark by mutableStateOf(false)
