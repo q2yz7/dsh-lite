@@ -853,16 +853,22 @@ internal fun ChatScreen(
                 val scrollSource = remember { MutableInteractionSource() }
                 val scrollPress = rememberEfPress(scrollSource)
                 Box(
-                    Modifier.size(touch).clip(CutSmall).testTag(Tags.SCROLL_DOWN)
-                        .drawBehind { if (scrollPress.pressed) efPressSweep(Color.Transparent, Signal, scrollPress) }
-                        .efPressGraphics(scrollSource)
+                    Modifier.size(touch).testTag(Tags.SCROLL_DOWN)
                         .semantics { contentDescription = "回到底部" }
                         .clickable(interactionSource = scrollSource, indication = null, role = Role.Button) {
                             if (prefs.autoFollow) autoFollow = true
                             scope.launch { runCatching { scrollToBottom(listState, animate = false) } }
                         },
                     contentAlignment = Alignment.Center,
-                ) { IconDown(if (scrollPress.pressed) OnSignal else Blue) }
+                ) {
+                    Box(
+                        Modifier.size(if (compactScreen) 34.dp else 40.dp).clip(CutSmall)
+                            .background(Card).border(1.dp, Rule, CutSmall)
+                            .drawBehind { efPressSweep(Card, Signal, scrollPress) }
+                            .efPressGraphics(scrollSource),
+                        contentAlignment = Alignment.Center,
+                    ) { IconDown(if (scrollPress.pressed) OnSignal else Blue) }
+                }
             }
         }
 
@@ -1333,6 +1339,7 @@ internal fun Bubble(
         m.content.startsWith("额度不足") || m.content.startsWith("请求被拒绝"))
     var thinkOpen by remember(m.id, thinkDefault) { mutableStateOf(thinkDefault) }
     var menuOpen by remember(m.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val padH = if (compact) 9.dp else 12.dp
     val padV = if (densityCompact) 5.dp else if (compact) 7.dp else 9.dp
     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m.role == "user") Arrangement.End else Arrangement.Start) {
@@ -1458,7 +1465,12 @@ internal fun Bubble(
                                 }
                                 if (moreMenu != null) {
                                     Box {
-                                        IconBtn(icon = { IconMore(it) }, contentDescription = "更多操作") { menuOpen = true }
+                                        IconBtn(icon = { IconMore(it) }, contentDescription = "更多操作") {
+                                            scope.launch {
+                                                if (motion.enabled) delay(180)
+                                                menuOpen = true
+                                            }
+                                        }
                                         DropdownMenu(
                                             expanded = menuOpen,
                                             onDismissRequest = { menuOpen = false },
@@ -1510,15 +1522,28 @@ internal fun InputBar(
     ) {
         AnimatedVisibility(
             visible = showAttach,
-            enter = if (motion.enabled) slideInVertically(tween(360, easing = MechEasing)) { it / 2 } + fadeIn(tween(360, easing = MechEasing))
-            else slideInVertically(tween(0)) { it / 2 } + fadeIn(tween(0)),
-            exit = if (motion.enabled) slideOutVertically(tween(240, easing = MechEasing)) { it / 2 } + fadeOut(tween(240, easing = MechEasing))
-            else slideOutVertically(tween(0)) { it / 2 } + fadeOut(tween(0)),
+            enter = if (motion.enabled) expandVertically(tween(360, easing = MechEasing)) + fadeIn(tween(240, easing = MechEasing))
+            else expandVertically(tween(0)) + fadeIn(tween(0)),
+            exit = if (motion.enabled) shrinkVertically(tween(240, easing = MechEasing)) + fadeOut(tween(160, easing = MechEasing))
+            else shrinkVertically(tween(0)) + fadeOut(tween(0)),
         ) {
-            Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                AttachTile("拍照", Modifier.weight(1f), { IconCamera(it) }) { showAttach = false; onPickCamera() }
-                AttachTile("相册", Modifier.weight(1f), { IconGallery(it) }) { showAttach = false; onPickGallery() }
-                AttachTile("文件", Modifier.weight(1f), { IconAttach(it) }) { showAttach = false; onPickFile() }
+            Column(
+                Modifier.fillMaxWidth().padding(bottom = 4.dp).clip(CutSmall)
+                    .background(Panel).border(1.dp, Rule, CutSmall),
+            ) {
+                EfEyebrow(
+                    "// ATTACH",
+                    style = EyebrowStyle.copy(fontSize = 8.sp, lineHeight = 10.sp, letterSpacing = 1.2.sp),
+                    modifier = Modifier.padding(start = 8.dp, top = 4.dp, bottom = 2.dp),
+                )
+                val cellH = minTouchDp()
+                Row(Modifier.fillMaxWidth()) {
+                    AttachTile("拍照", Modifier.weight(1f), { IconCamera(it) }) { showAttach = false; onPickCamera() }
+                    Box(Modifier.width(1.dp).height(cellH).background(Rule))
+                    AttachTile("相册", Modifier.weight(1f), { IconGallery(it) }) { showAttach = false; onPickGallery() }
+                    Box(Modifier.width(1.dp).height(cellH).background(Rule))
+                    AttachTile("文件", Modifier.weight(1f), { IconAttach(it) }) { showAttach = false; onPickFile() }
+                }
             }
         }
         Column(
@@ -1663,11 +1688,11 @@ private fun AttachTile(label: String, modifier: Modifier, icon: @Composable (Col
     val source = remember { MutableInteractionSource() }
     val press = rememberEfPress(source)
     Column(
-        modifier.heightIn(min = touch).clip(CutButton).background(Chip).border(1.dp, Rule, CutButton)
-            .drawBehind { efPressSweep(Chip, Signal, press) }
+        modifier.heightIn(min = touch).clip(CutSmall)
+            .drawBehind { efPressSweep(Color.Transparent, Signal, press) }
             .efPressGraphics(source)
             .clickable(interactionSource = source, indication = null, role = Role.Button) { onClick() }
-            .padding(horizontal = 6.dp, vertical = 4.dp),
+            .padding(horizontal = 6.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {

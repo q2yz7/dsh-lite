@@ -347,16 +347,17 @@ internal fun WelcomeScreen(onNext: () -> Unit) {
             Spacer(Modifier.height(8.dp))
             Text(
                 "手腕上的 AI，一屏一件事",
-                style = BodyStyle.copy(fontWeight = FontWeight.SemiBold),
+                style = BodyStyle.copy(fontWeight = FontWeight.Bold, color = OnSignal),
                 modifier = Modifier
                     .drawBehind {
                         val w = size.width * markerSweep
-                        if (w > 0f) drawRect(Signal.copy(alpha = 0.55f), size = androidx.compose.ui.geometry.Size(w, size.height))
+                        if (w > 0f) drawRect(Signal, size = androidx.compose.ui.geometry.Size(w, size.height))
                     }
                     .graphicsLayer {
                         alpha = taglineAlpha
                         translationY = (1f - taglineAlpha) * 8.dp.toPx()
-                    },
+                    }
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
             )
             Spacer(Modifier.height(if (env.compact) 14.dp else 28.dp))
             Column(
@@ -577,11 +578,11 @@ internal fun ModelFields(prefs: Prefs, onSaved: () -> Unit = {}, showSaveButton:
         EfTextField(value = model, onValueChange = { model = it }, label = "模型名")
         Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            MiniAction("粘贴密钥", Blue) {
+            MiniAction("粘贴密钥", Dim) {
                 val t = clip.getText()?.text
                 if (!t.isNullOrBlank()) { key = t.trim(); msg = "已粘贴密钥" } else msg = "剪贴板是空的"
             }
-            MiniAction(if (loading) "读取中…" else "读取模型列表", Blue) {
+            MiniAction(if (loading) "读取中…" else "读取模型列表", Dim) {
                 if (loading) return@MiniAction
                 if (!isDeepSeek && key.isBlank()) { msg = "先填接口密钥"; return@MiniAction }
                 if (isDeepSeek && key.isBlank() && prefs.dsToken.isBlank()) { msg = "先登录账号或填接口密钥"; return@MiniAction }
@@ -594,7 +595,7 @@ internal fun ModelFields(prefs: Prefs, onSaved: () -> Unit = {}, showSaveButton:
                 }
             }
             Spacer(Modifier.weight(1f))
-            MiniAction(if (saving) "已保存" else "保存", Blue) {
+            MiniAction(if (saving) "已保存" else "保存", Dim) {
                 if (saving) return@MiniAction
                 if (commit()) {
                     saving = true
@@ -1654,6 +1655,8 @@ internal fun UsageSection(prefs: Prefs) {
         }
     }
     var picker by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val usageMotion = LocalMotion.current
     if (picker) {
         AppDialog(onDismiss = { picker = false }, title = "选择会话", text = "") { close, _ ->
             Column(Modifier.fillMaxWidth().heightIn(max = 170.dp).verticalScroll(rememberScrollState()),
@@ -1672,9 +1675,12 @@ internal fun UsageSection(prefs: Prefs) {
                             }
                             .graphicsLayer { translationX = rowPress.shift.toPx() }
                             .clickable(interactionSource = rowSource, indication = null, role = Role.Button) {
-                                close {
-                                    selectedId = s.id
-                                    picker = false
+                                scope.launch {
+                                    if (usageMotion.enabled) delay(180)
+                                    close {
+                                        selectedId = s.id
+                                        picker = false
+                                    }
                                 }
                             }.padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1746,7 +1752,12 @@ internal fun UsageSection(prefs: Prefs) {
                     }
                 }
                 .graphicsLayer { translationX = rowPress.shift.toPx() }
-                .clickable(interactionSource = rowSource, indication = null, role = Role.Button) { selectedId = row.id }
+                .clickable(interactionSource = rowSource, indication = null, role = Role.Button) {
+                    scope.launch {
+                        if (usageMotion.enabled) delay(180)
+                        selectedId = row.id
+                    }
+                }
                 .padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -2332,7 +2343,7 @@ internal fun AccountPage(prefs: Prefs) {
     val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
     ) { tick++ }
-    LaunchedEffect(token, tick) { if (token.isNotBlank()) AccountCache.ensure(token, force = tick > 0) }
+    LaunchedEffect(token) { if (token.isNotBlank()) AccountCache.ensure(token) }
 
     fun open(url: String) {
         runCatching {
@@ -2380,7 +2391,9 @@ internal fun AccountPage(prefs: Prefs) {
                         style = TextStyle(fontSize = 22.sp, color = Ink, fontWeight = FontWeight.SemiBold),
                         modifier = Modifier.weight(1f),
                     )
-                    MiniAction("刷新", Blue) { tick++; scope.launch { AccountCache.ensure(token, force = true) } }
+                    MiniAction(if (AccountCache.loading) "刷新中…" else "刷新", Dim) {
+                        if (!AccountCache.loading) scope.launch { AccountCache.ensure(token, force = true) }
+                    }
                 }
             }
         }
@@ -2451,7 +2464,10 @@ internal fun AccountCard(prefs: Prefs, onClick: () -> Unit) {
     }
 }
 
-private val ABOUT_CHANGELOG = """4.0.0-beta.28
+private val ABOUT_CHANGELOG = """4.0.0-beta.29
+· Shizuku 命令超时问题修复；历史消息不再套层、等高线轻量化、启动和滚动更顺；用量会话切换/附件面板/回到底部/⋯/刷新/关于页更新日志优化
+
+4.0.0-beta.28
 · 主题切换圆形扩散、侧边栏黄条、附件面板样式重做
 
 4.0.0-beta.27
@@ -2656,6 +2672,8 @@ private val ABOUT_BLOCKS: List<Pair<String, String>> by lazy {
 
 @Composable
 internal fun AboutPage(onReplayGuide: () -> Unit) {
+    var showAll by remember { mutableStateOf(false) }
+    val visibleCount = if (showAll) ABOUT_BLOCKS.size else minOf(5, ABOUT_BLOCKS.size)
     LazyColumn(
         Modifier.fillMaxSize().background(Paper),
         contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 16.dp),
@@ -2670,13 +2688,24 @@ internal fun AboutPage(onReplayGuide: () -> Unit) {
                 EfSectionTitle("// CHANGELOG")
             }
         }
-        items(ABOUT_BLOCKS.size) { i ->
+        items(visibleCount) { i ->
             val (title, body) = ABOUT_BLOCKS[i]
             Column(Modifier.fillMaxWidth()) {
                 Text(title, style = LabelStyle.copy(color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold))
                 if (body.isNotBlank()) {
                     Spacer(Modifier.height(2.dp))
                     Text(body, style = MetaStyle.copy(lineHeight = 15.sp))
+                }
+            }
+        }
+        if (ABOUT_BLOCKS.size > 5) {
+            item {
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxWidth()) {
+                    EfButton(
+                        if (showAll) "收起更早更新" else "查看更早更新（${ABOUT_BLOCKS.size - 5} 个版本）",
+                        onClick = { showAll = !showAll },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
             }
         }

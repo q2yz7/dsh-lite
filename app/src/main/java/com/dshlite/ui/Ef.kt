@@ -60,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.animation.core.Animatable
@@ -671,13 +672,28 @@ fun Modifier.efHatch(color: Color, step: androidx.compose.ui.unit.Dp = 9.2.dp) =
 /** skill 的真实等高线（contour-a.svg），墨色 9%，只放在对话页空状态一处。 */
 @Composable
 fun EfContour(modifier: Modifier = Modifier, color: Color = LocalEf.current.ink) {
-    androidx.compose.foundation.Image(
-        painter = painterResource(AppR.drawable.ef_contour_a),
-        contentDescription = null,
-        colorFilter = ColorFilter.tint(color.copy(alpha = 0.09f)),
-        contentScale = ContentScale.FillBounds,
-        modifier = modifier,
-    )
+    val c = color.copy(alpha = 0.09f)
+    Box(modifier.drawWithCache {
+        val stroke = Stroke(1.dp.toPx())
+        val paths = ArrayList<Path>(22)
+        fun field(originX: Float, originY: Float, reach: Float, dir: Float, seed: Double) {
+            for (i in 0 until 11) {
+                val r = reach * (0.18f + i * 0.075f)
+                val path = Path()
+                for (a in 0..60) {
+                    val t = a / 60.0 * Math.PI / 2.0
+                    val wobble = (1.0 + 0.07 * kotlin.math.sin(t * 5 + seed + i * 0.6) + 0.04 * kotlin.math.sin(t * 11 + seed * 2)).toFloat()
+                    val x = originX - dir * kotlin.math.cos(t).toFloat() * r * wobble
+                    val y = originY + dir * kotlin.math.sin(t).toFloat() * r * wobble * 0.85f
+                    if (a == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                paths.add(path)
+            }
+        }
+        field(size.width, 0f, size.width * 0.8f, 1f, 3.1)
+        field(0f, size.height, size.width * 0.9f, -1f, 7.7)
+        onDrawBehind { paths.forEach { drawPath(it, c, style = stroke) } }
+    })
 }
 
 /** 新页面用斜切快门从右推入（360ms，mech）；减少动效时直接显示。 */
@@ -738,7 +754,14 @@ fun EfReveal(index: Int, modifier: Modifier = Modifier, content: @Composable () 
 fun EfMessageIn(animate: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val motion = LocalMotion.current
     var shown by remember { mutableStateOf(!animate || !motion.enabled) }
-    LaunchedEffect(Unit) { if (!shown) shown = true }
+    var done by remember { mutableStateOf(!animate || !motion.enabled) }
+    LaunchedEffect(animate, motion.enabled) {
+        if (animate && motion.enabled) {
+            shown = true
+            delay(320)
+            done = true
+        }
+    }
     val alpha by animateFloatAsState(
         if (shown) 1f else 0f,
         tween(if (motion.enabled) 320 else 0, easing = SnapEasing),
@@ -749,10 +772,14 @@ fun EfMessageIn(animate: Boolean, modifier: Modifier = Modifier, content: @Compo
         tween(if (motion.enabled) 320 else 0, easing = SnapEasing),
         label = "msgInShift",
     )
-    Box(modifier.graphicsLayer {
-        this.alpha = alpha
-        translationY = shift.toPx()
-    }) { content() }
+    // 历史消息、动画结束后的消息都不再创建 graphicsLayer，避免每条消息多一层离屏层。
+    val layer = if (animate && !done && motion.enabled) {
+        Modifier.graphicsLayer {
+            this.alpha = alpha
+            translationY = shift.toPx()
+        }
+    } else Modifier
+    Box(modifier.then(layer)) { content() }
 }
 
 /** 大数字落定：首次出现时用随机数字滚动，最终停在真值；只做一次。 */

@@ -198,3 +198,11 @@ Release 使用固定 debug 签名；换签名需要卸载重装并会丢会话�
 - 加号附件面板改 Chip 底切角按钮（拍照/相册/文件）+ 细线，展开 360/收起 240 mech
 - 注意事项已补“侧边栏为深色命令栏，按压条统一黄”
 - 状态：versionCode 89，release 构建成功（6m39s），APK 1850495 字节 SHA 921d6b06c3a3aefeda7ca3789306f0b25a1558b349b6d60ffb5b38fe23fde656
+
+## 2026-12-28 beta.29
+- Shizuku collectOutput 改用阻塞 waitFor 线程+join 超时，修复 process hasn't exited；新增 ShizukuBridgeTest（已通过）
+- EfMessageIn 历史消息不建 graphicsLayer，动画完成移除层；EfContour 改 skill Flutter 等价 Canvas 轻量实现，删除两个大矢量资源
+- 用量会话行/选择弹窗点击后延迟 180ms 切换；附件面板展开 360/收起 240 + 三格无边框面板动作条；回到底部 34dp 可见切角方块；⋯ 等 180ms 弹菜单
+- 模型页粘贴密钥/读取/保存改次级按钮；欢迎副标题改实心黄底墨字；关于页默认 5 版 + 查看更早；账号刷新改次级按钮+刷新中状态
+
+- 状态：versionCode 90，release 构建成功（4m48s），APK 1784527 字节 SHA a77d5e97ddd67ffdf91ce527622f46f9ad10e2859cf6aff17d9449ab1a385308；ShizukuBridgeTest 2 项通过

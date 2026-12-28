@@ -63,15 +63,23 @@ object ShizukuBridge {
         }
         val outThread = drain(p.inputStream, out)
         val errThread = drain(p.errorStream, err)
-        val finished = try {
-            p.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
+        // ShizukuRemoteProcess 只实现了阻塞 waitFor()，没有实现带超时的 waitFor(timeout)；
+        // Android 的带超时实现会调用 exitValue() 探测，Shizuku 在进程未退出时抛
+        // IllegalThreadStateException("process hasn't exited")。这里改成后台线程阻塞等待 + join 超时。
+        val waiter = Thread {
+            runCatching { p.waitFor() }
+        }
+        waiter.isDaemon = true
+        waiter.start()
+        try {
+            waiter.join(timeoutMs)
         } catch (e: InterruptedException) {
             Thread.currentThread().interrupt()
-            false
         }
+        val finished = !waiter.isAlive
         if (!finished) {
             runCatching { p.destroy() }
-            runCatching { p.waitFor(1000, TimeUnit.MILLISECONDS) }
+            runCatching { waiter.join(1000) }
         }
         runCatching { outThread.join(500) }
         runCatching { errThread.join(500) }
