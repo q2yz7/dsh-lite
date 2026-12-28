@@ -1,14 +1,16 @@
 # DSH Lite 进度
-- 更新时间：2026-12-28
-- 当前已发布版本：4.0.0-beta.16（versionCode 78）
-- Release：https://github.com/q2yz7/dsh-lite/releases/tag/v4.0.0-beta.16
-- 当前测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.16/DSH-Lite-4.0.0-beta.16-watch.apk`
-- SHA-256：`7c705925dab85eae38a9f21b4083d69f603e6863568e45b426c97e496bfa4643`
-- 本地状态：beta.16 可见区眉标动画与行反馈延迟已编译通过，release 构建成功；**当前按压反馈 bug 未解决，用户已叫停**
-- 目标状态：开发版可体验；真机验证和全量测试按用户要求未做
-## 已完成
+- 更新时间：2026-12-28（beta.24 后核对整理）
+- 当前已发布版本：4.0.0-beta.24（versionCode 85）
+- Release：https://github.com/q2yz7/dsh-lite/releases/tag/v4.0.0-beta.24
+- 当前测试包：`/sdcard/Download/DSH-Go/dsh-lite-4.0.0-beta.24/DSH-Lite-4.0.0-beta.24-watch.apk`
+- 大小：1,768,143 字节；SHA-256：`9788d504eecc9e5d3209e226b1ad4b7962521f7a1b5be86ce22ecd9c0dd51023`
+- 本地状态：main 与 GitHub 同步；release 构建成功（约 9 分钟）；按用户要求未跑全量测试、未截图
+- 当前验收重点：beta.23 按钮松手黄底继续向右滑出；beta.24 侧边栏点击立即退场、240ms 退完后跳转、逐行亮起 320ms/38ms 错开、右半屏从左往右滑打开
+- 目标状态：开发测试版；3 项真机验证未完成，不把当前包称为最终完成版
+- 文档状态：`README.md` / `STATE.md` / `progress.md` / `CHANGELOG.md` 已同步到 beta.24；`ISSUES.md` 为 beta.7 审计历史；`HANDOVER.md` 仅本地不提交
+## 已完成（累计）
 - 统一单一分支，清理多 worktree 遗留
-- 聊天导出拆分：只生成 Markdown + JSON，日志独立导出
+- 聊天导出拆分：只生成 Markdown + JSON，日志独立导出；导出前二次确认
 - 思考 / 工具 / 联网搜索按 DSH 式有序事件保存、流式显示、可导出
 - 错误双写、空助手消息、重复工具卡、流式截断修复
 - 会话列表长按改显式点击菜单；置顶保留
@@ -20,8 +22,8 @@
 - 记忆插件支持时间、来源与手动新增 / 编辑 / 删除 / 清空
 - Shizuku API 接入：可用工具页授权 / 刷新 / 状态；`shizuku_shell` 仅在已运行且授权后执行，未授权直接失败
 - Agent 运行期前台保活服务 + 通知；任务结束 / 中断自动停止
-- 后台通知权限入口
-- 按 endfield-ui skill：图标点击区恢复 48dp，按钮 / 图标补黄色擦入按压反馈，清理遗留非零圆角，常驻装饰动效移除
+- 后台通知权限入口；任务完成/失败与等待确认通知
+- 按 endfield-ui skill：图标点击区恢复 48dp，按压反馈按 Android 文档重做（beta.18–beta.24），清理遗留非零圆角，常驻装饰动效移除
 - 产品覆盖：完成绿 / 失败红保留
 - 数字落定动画覆盖 StatRow、用量、费用、页头 meta、状态行
 - 自动跟随最新输出可作为真实设置项
@@ -29,27 +31,37 @@
 - beta.5 用户反馈打不开：确认是 `ShizukuProvider` 的 `exported=false` 触发启动崩溃；beta.6 改回官方要求的 `true`（仍由 `INTERACT_ACROSS_USERS_FULL` 权限保护），并补启动回归测试
 - `shizuku_shell` 同时读取 stdout/stderr，加 60 秒超时、输出上限和进程终止；补 JVM 回归测试
 - 新增 MainActivity 启动冒烟测试，覆盖进程启动、主题与首个页面创建
+## 最近修复（beta.17–beta.24）
+- beta.17 回退；beta.18 按 Android 文档重做按钮按压；beta.19 曾加黑线/缩小对话框/权限框防误触
+- beta.20–beta.22 统一按压：黑线去掉；点击无延迟；返回键恢复；松手 280ms 回退
+- beta.23 松手后黄底继续向右滑出（左边界右移），不再向左退回（并入 beta.24 发布）
+- beta.24 侧边栏退场/逐行亮起按 skill 对齐；点击立即退场，退场 240ms 播完再跳转，防连点重复跳转
 ## 待真机验证
 1. 在有 Shizuku 的设备上授权应用，并实际调用 `shizuku_shell`
 2. 平板长会话滚动与性能
 3. 安装后存储占用
-当前环境 `adb devices` 只有 `emulator-5554 unauthorized`，没有在线手表或平板，因此上述三项无法由当前会话完成。
+4. beta.23/24 的按钮松手向右滑出、侧边栏退场与逐行亮起观感（等用户真机反馈）
+当前环境没有已授权的在线手表/平板，以上无法由本地会话代测。
 ## 构建
 ```bash
 export ANDROID_HOME=/root/android-sdk
 export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-arm64
-export PATH=/usr/lib/jvm/java-17-openjdk-arm64/bin:$PATH
+export PATH=$JAVA_HOME/bin:$PATH
 /root/gradle-8.9/bin/gradle :app:assembleRelease \
   --offline --no-daemon --max-workers=1 \
   -Pkotlin.compiler.execution.strategy=in-process \
   -Dorg.gradle.jvmargs="-Xmx640m -XX:+UseSerialGC -XX:MaxMetaspaceSize=384m"
+pkill -x java
 ```
 Release 使用固定 debug 签名；换签名需要卸载重装并会丢会话。
 ## 已知事项
 - 真机验证未完成前，不把当前包称为最终完成版。
-- 剩余真机项如发现问题，按问题结果继续修。
+- 按用户要求不截图、不跑全量测试；全量测试和新功能测试未在 beta.24 运行。
+- 逐页视觉审计、部分无障碍细节、P-03/P-05 等长期性能优化按用户指示延后。
+- S-07 文案按用户要求不改。
+- 历史记录见下方；`beta.16 阻塞` 已在 beta.18–beta.24 解决，仅作存档。
 
-## 2026-12-28 阻塞：按压反馈（beta.16 未解决）
+## 历史：按压反馈阻塞（beta.16 时未解决；后由 beta.18–beta.24 重做）
 
 - 用户最新结论：**除设置页返回按钮外，其他可点控件的按压反馈全部不对/看不到**（设置行、侧边栏、按钮、开关、筛选块、分段、滑块、模型面板、对话框、对话页控件）。
 - 已确认不是安装问题：Shizuku `dumpsys package com.dshlite` 显示 versionCode 78 / versionName 4.0.0-beta.16；`dshlite.xml` 中 `animations=true`；系统 `animator_duration_scale=null`（默认），transition/window scale 1.0。
@@ -129,6 +141,10 @@ Release 使用固定 debug 签名；换签名需要卸载重装并会丢会话�
 ## 2026-12-28 修复松手不退回（beta.22）
 - efPressSweep 去掉 `if (!press.pressed) return`，按 wipe 绘制填充，松开 280ms 退回；所有按钮沿用返回键那套
 - 状态：versionCode 83，release 成功，APK 1768143 字节 SHA 1176104f07ccdf21ea19b25f370059123441f70d32f9f567041d33a50fda43a3
+
+## 2026-12-28 按钮松手向右滑出（beta.23）
+- 松开后黄底继续向右滑出（左边界右移、右边缘不动），不再向左退回；未单独发布，已并入 beta.24
+- 状态：versionCode 84，改动：`Ef.kt` / `SettingsUi.kt`（changelog）/ `app/build.gradle.kts`
 
 ## 2026-12-28 侧边栏动效（beta.24）
 - 侧边栏行点击立即开始退出（去掉 180ms 预等待），抽屉 240ms mech 退场播完再跳转；加 drawerNavigating 防连点重复跳转

@@ -1,5 +1,7 @@
 # DSH Lite 进度
 
+> 历史文件（v1.6/v3.x 时期，已过时）。当前进度以 [progress.md](progress.md) / [STATE.md](STATE.md) 为准。
+
 ## 已完成
 - [x] 单 Activity + Compose，minSdk 26，圆/方屏自适应、字号随屏宽缩放
 - [x] 设置页父子结构、会话列表、自动保存、新对话
