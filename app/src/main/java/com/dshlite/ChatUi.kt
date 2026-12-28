@@ -189,7 +189,8 @@ import com.dshlite.ui.EfAppear
 import com.dshlite.ui.Trace
 import com.dshlite.ui.EaseEasing
 import com.dshlite.ui.CommandBarRaised
-import com.dshlite.ui.efContour
+import com.dshlite.ui.EfContour
+import com.dshlite.ui.efTapToFocus
 import com.dshlite.ui.efHatch
 import com.dshlite.ui.NumStyle
 import com.dshlite.ui.CutPanel
@@ -364,6 +365,13 @@ internal fun ChatScreen(
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = restoreIdx)
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
+    // 打开任何浮层/弹窗时立刻清焦点并藏键盘，手表 Android 8.1 不会再把输入法顶起来。
+    LaunchedEffect(drawerOpen, showModelSheet, confirmExport, exportPaths, runtime.pendingApproval) {
+        if (drawerOpen || showModelSheet || confirmExport || exportPaths != null || runtime.pendingApproval != null) {
+            focusManager.clearFocus(force = true)
+            keyboard?.hide()
+        }
+    }
     val env = LocalEnv.current
     val compactScreen = env.compact
     val touch = minTouchDp()
@@ -494,7 +502,8 @@ internal fun ChatScreen(
         androidx.compose.runtime.derivedStateOf {
             val info = listState.layoutInfo
             val last = info.visibleItemsInfo.lastOrNull()
-            last == null || (last.index == info.totalItemsCount - 1 && last.offset + last.size <= info.viewportEndOffset + 1)
+            last == null || !listState.canScrollForward ||
+                (last.index == info.totalItemsCount - 1 && last.offset + last.size <= info.viewportEndOffset + 1)
         }
     }
 
@@ -646,6 +655,8 @@ internal fun ChatScreen(
                             enter = fadeIn(tween(if (motion.enabled) 280 else 0, easing = EaseEasing)) +
                                 slideInVertically(tween(if (motion.enabled) 360 else 0, easing = SnapEasing)) { it / 8 },
                         ) {
+                        Box(Modifier.fillMaxWidth()) {
+                        EfContour(Modifier.matchParentSize())
                         Column(
                             Modifier.fillMaxWidth().padding(top = if (compactScreen) 10.dp else 56.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -659,6 +670,7 @@ internal fun ChatScreen(
                             )
                             Spacer(Modifier.height(if (compactScreen) 4.dp else 8.dp))
                             Text("从下方输入，或在右半屏从左往右滑打开菜单", style = SmallStyle, textAlign = TextAlign.Center)
+                        }
                         }
                         }
                     }
@@ -813,7 +825,7 @@ internal fun ChatScreen(
                     .onFailure { Toast.makeText(ctx, "打不开相册", Toast.LENGTH_SHORT).show() } },
                 onPickFile = { runCatching { fileLauncher.launch(arrayOf("*/*")) }
                     .onFailure { Toast.makeText(ctx, "打不开文件选择器", Toast.LENGTH_SHORT).show() } },
-                onSend = { send(input); keyboard?.hide() },
+                onSend = { send(input); focusManager.clearFocus(force = true); keyboard?.hide() },
                 onStop = {
                     runtime.stop(prefs, session)
                 },
@@ -824,7 +836,7 @@ internal fun ChatScreen(
 
         // ↓ 回到底部（切角方块，浮在输入区上方）
         AnimatedVisibility(
-            visible = !atBottom,
+            visible = !atBottom && listState.canScrollForward,
             enter = fadeIn(tween(if (motion.enabled) 160 else 0)) + slideInVertically(tween(if (motion.enabled) 180 else 0, easing = SnapEasing)) { it / 4 },
             exit = fadeOut(tween(if (motion.enabled) 250 else 0)) + slideOutVertically(tween(if (motion.enabled) 140 else 0, easing = MechEasing)) { it / 4 },
             modifier = Modifier.fillMaxSize(),
@@ -839,8 +851,8 @@ internal fun ChatScreen(
                 val scrollSource = remember { MutableInteractionSource() }
                 val scrollPress = rememberEfPress(scrollSource)
                 Box(
-                    Modifier.size(touch).clip(CutSmall).background(Card).border(1.dp, Rule, CutSmall).testTag(Tags.SCROLL_DOWN)
-                        .drawBehind { efPressSweep(Card, Signal, scrollPress) }
+                    Modifier.size(touch).clip(CutSmall).testTag(Tags.SCROLL_DOWN)
+                        .drawBehind { if (scrollPress.pressed) efPressSweep(Color.Transparent, Signal, scrollPress) }
                         .efPressGraphics(scrollSource)
                         .semantics { contentDescription = "回到底部" }
                         .clickable(interactionSource = scrollSource, indication = null, role = Role.Button) {
@@ -1428,18 +1440,20 @@ internal fun Bubble(
                                     }
                                 }
                                 Spacer(Modifier.weight(1f))
-                                if (isErr) {
-                                    Box(Modifier.size(6.dp).background(DangerColor))
-                                    Spacer(Modifier.width(3.dp))
-                                    Text("出错", style = MetaStyle.copy(color = Ink))
-                                    Spacer(Modifier.width(4.dp))
-                                } else if (m.usage != null) {
-                                    Box(Modifier.size(6.dp).background(SuccessColor))
-                                    Spacer(Modifier.width(3.dp))
-                                    Text("完成", style = MetaStyle.copy(color = Ink))
-                                    Spacer(Modifier.width(4.dp))
+                                if (!compact) {
+                                    if (isErr) {
+                                        Box(Modifier.size(6.dp).background(DangerColor))
+                                        Spacer(Modifier.width(3.dp))
+                                        Text("出错", style = MetaStyle.copy(color = Ink))
+                                        Spacer(Modifier.width(4.dp))
+                                    } else if (m.usage != null) {
+                                        Box(Modifier.size(6.dp).background(SuccessColor))
+                                        Spacer(Modifier.width(3.dp))
+                                        Text("完成", style = MetaStyle.copy(color = Ink))
+                                        Spacer(Modifier.width(4.dp))
+                                    }
+                                    if (showTime) Text(SimpleDateFormat("HH:mm", Locale.US).format(Date(m.time)), style = MetaStyle)
                                 }
-                                if (showTime) Text(SimpleDateFormat("HH:mm", Locale.US).format(Date(m.time)), style = MetaStyle)
                                 if (moreMenu != null) {
                                     Box {
                                         IconBtn(icon = { IconMore(it) }, contentDescription = "更多操作") { menuOpen = true }
@@ -1509,39 +1523,34 @@ internal fun InputBar(
             Modifier.fillMaxWidth().clip(R).background(Panel)
                 .border(1.dp, focusBorder, R),
         ) {
-            Row(
-                Modifier.fillMaxWidth().padding(
-                    start = if (compact) 5.dp else 8.dp,
-                    end = if (compact) 5.dp else 8.dp,
-                    top = if (compact) 2.dp else 4.dp,
-                    bottom = if (compact) 1.dp else 2.dp,
-                ),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(if (compact) 3.dp else 4.dp).background(Signal))
-                Spacer(Modifier.width(if (compact) 3.dp else 4.dp))
-                EfEyebrow(
-                    "// MESSAGE",
-                    style = EyebrowStyle.copy(
-                        fontSize = if (compact) 7.5f.sp else 9.sp,
-                        lineHeight = if (compact) 9.sp else 12.sp,
-                        letterSpacing = 1.2.sp,
+            if (!compact) {
+                Row(
+                    Modifier.fillMaxWidth().padding(
+                        start = 8.dp, end = 8.dp, top = 4.dp, bottom = 2.dp,
                     ),
-                )
-                Spacer(Modifier.weight(1f))
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(4.dp).background(Signal))
+                    Spacer(Modifier.width(4.dp))
+                    EfEyebrow(
+                        "// MESSAGE",
+                        style = EyebrowStyle.copy(fontSize = 9.sp, lineHeight = 12.sp, letterSpacing = 1.2.sp),
+                    )
+                    Spacer(Modifier.weight(1f))
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Rule))
             }
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Rule))
             Column(
                 Modifier.fillMaxWidth().padding(
                     horizontal = if (compact) 4.dp else 8.dp,
-                    vertical = if (compact) 2.dp else 5.dp,
+                    vertical = if (compact) 1.dp else 5.dp,
                 ),
             ) {
             BasicTextField(
                 value = input, onValueChange = onChange,
-                modifier = Modifier.fillMaxWidth().heightIn(min = touch)
+                modifier = Modifier.fillMaxWidth().heightIn(min = if (compact) 32.dp else touch)
                     .onFocusChanged { focused = it.isFocused }
-                    .focusRequester(focus).testTag(Tags.INPUT),
+                    .efTapToFocus(focus).testTag(Tags.INPUT),
                 textStyle = LocalTextStyle.current.copy(fontSize = if (compact) 11.sp else 13.sp, lineHeight = if (compact) 14.sp else 16.sp, color = Ink),
                 cursorBrush = SolidColor(Ink),
                 maxLines = 2,

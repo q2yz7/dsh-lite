@@ -253,6 +253,22 @@ class Prefs(ctx: Context) {
     /** 用户选的字号倍率，乘在小屏自动倍率上 */
     fun fontFactor(): Float = when (fontScale) { 1 -> 0.85f; 2 -> 1.2f; 3 -> 1.4f; else -> 1f }
 
+    /** 显示大小：缩放整个界面（dp + 字体），默认 1.0。 */
+    var uiScale: Float
+        get() { read(); return sp.getFloat("uiScale", 1f).coerceIn(0.8f, 1.3f) }
+        set(v) { sp.edit().putFloat("uiScale", v.coerceIn(0.8f, 1.3f)).apply(); bump() }
+
+    /** 字号大小：只缩放文字，默认沿用旧 fontScale 的换算值。 */
+    var textScale: Float
+        get() {
+            read()
+            if (!sp.contains("textScale")) return fontFactor()
+            return sp.getFloat("textScale", 1f).coerceIn(0.8f, 1.4f)
+        }
+        set(v) { sp.edit().putFloat("textScale", v.coerceIn(0.8f, 1.4f)).apply(); bump() }
+
+    fun textFactor(): Float = textScale
+
     val ready: Boolean
         get() { read(); return apiKey.isNotBlank() && baseUrl.isNotBlank() && model.isNotBlank() }
 }

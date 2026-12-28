@@ -189,7 +189,6 @@ import com.dshlite.ui.AttachmentStrip
 import com.dshlite.ui.AttachmentList
 import com.dshlite.ui.Ink
 import com.dshlite.ui.efHatch
-import com.dshlite.ui.efContour
 import com.dshlite.ui.Dim
 import com.dshlite.ui.Blue
 import com.dshlite.ui.EfTheme
@@ -247,7 +246,7 @@ internal data class Env(
 
 internal val LocalEnv = staticCompositionLocalOf { Env(false, 360, 800, 1f, false, 0f) }
 
-private fun detectEnv(c: Configuration, userFontScale: Float): Env {
+private fun detectEnv(c: Configuration, userFontScale: Float, userUiScale: Float = 1f): Env {
     val w = c.screenWidthDp
     val h = c.screenHeightDp
     val round = c.isScreenRound
@@ -260,12 +259,12 @@ private fun detectEnv(c: Configuration, userFontScale: Float): Env {
         else -> 1f
     }
     // 小屏/手表把整套 dp 一起收一档，否则只缩字、按钮和栏仍然巨大。
-    val dpScale = when {
+    val dpScale = (when {
         watch -> 0.82f
         h < 250 || w < 200 -> 0.88f
         compact -> 0.94f
         else -> 1f
-    }
+    }) * userUiScale.coerceIn(0.8f, 1.3f)
     val layoutW = (w / dpScale).toInt()
     val layoutH = (h / dpScale).toInt()
     val radius = if (round) minOf(layoutW, layoutH) / 2f else 0f
@@ -336,9 +335,9 @@ internal fun AppDialog(
                 .padding(if (env.compact) 10.dp else 16.dp),
             contentAlignment = Alignment.Center,
         ) {
-            val maxDialogHeight = maxHeight * if (env.compact) 0.86f else 0.78f
+            val maxDialogHeight = maxHeight * if (env.compact) 0.62f else 0.78f
             Column(
-                Modifier.fillMaxWidth().widthIn(max = if (env.compact) 280.dp else 300.dp).heightIn(max = maxDialogHeight)
+                Modifier.fillMaxWidth().widthIn(max = if (env.compact) 238.dp else 300.dp).heightIn(max = maxDialogHeight)
                     .clip(CutPanel).background(Panel).border(1.dp, Hairline, CutPanel)
                     .graphicsLayer {
                         alpha = appear
@@ -348,8 +347,7 @@ internal fun AppDialog(
                         if (!motion.enabled || appear >= 0.999f) drawContent()
                         else clipRect(right = size.width, bottom = size.height * appear) { this@drawWithContent.drawContent() }
                     }
-                    .efContour(Ink)
-                    .padding(if (env.compact) 12.dp else 16.dp),
+                    .padding(if (env.compact) 10.dp else 16.dp),
             ) {
                 Box(Modifier.fillMaxWidth().height(6.dp).efHatch(Ink.copy(alpha = 0.18f)))
                 Spacer(Modifier.height(6.dp))
@@ -528,6 +526,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 手表 Android 8.1：窗口获得焦点时绝不自动把输入法拉起来，只有用户点输入框才显示。
+        window.setSoftInputMode(
+            android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN or
+                android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
+        )
         prefs = Prefs(this)
         Store.init(this)
         handleOpenIntent(intent)
@@ -541,7 +544,7 @@ class MainActivity : ComponentActivity() {
         val activity = this
         setContent {
             // 跟随 Configuration 变化（清单里声明了 configChanges，Activity 不会重建）
-            val env = detectEnv(LocalConfiguration.current, prefs.fontFactor())
+            val env = detectEnv(LocalConfiguration.current, prefs.fontFactor() * prefs.textFactor(), prefs.uiScale)
             val dark = when (prefs.theme) {
                 "dark" -> true
                 "light" -> false

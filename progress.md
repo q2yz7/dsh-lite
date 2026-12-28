@@ -152,3 +152,10 @@ Release 使用固定 debug 签名；换签名需要卸载重装并会丢会话�
 - 逐行亮起对齐 skill：320ms snap、38ms 错开；抽屉 360/240ms、遮罩 200/160ms，减少动效时全部即时
 - 保持移动端覆盖式抽屉，不做常驻侧栏/悬停/PC 端效果
 - 状态：versionCode 85，release 构建成功（9m15s），APK 1768143 字节 SHA 9788d504eecc9e5d3209e226b1ad4b7962521f7a1b5be86ce22ecd9c0dd51023
+
+## 2026-12-28 beta.25：手表输入/多页修复
+- 输入法防自动弹出（efTapToFocus + 浮层清焦点 + softInputMode）；密钥框掩码；输入面板/操作行/回到底部压缩；对话框 compact 收紧
+- 设置选项按压统一 trace 条+右移、点击延迟去掉；EfPanel 顶部页签静态；等高线用 skill contour 资源只放对话页
+- 显示页显示大小/字号滑杆；欢迎引导重做（去三色条、副标题划线）；保存按钮保存/已保存；用量页控制台重做与会话选择去黄色
+- 设置页通电在推入后开始；关于页 LazyColumn + 解析缓存
+- 状态：versionCode 86，release 构建成功（6m40s），APK 1834115 字节 SHA 05ec31b051a62c2fdcced563b50efb951044ee98ae07a5aaa02cfd4837577e64

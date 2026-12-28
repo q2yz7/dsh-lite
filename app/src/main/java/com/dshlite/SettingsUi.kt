@@ -1,7 +1,9 @@
 package com.dshlite
 
 import com.dshlite.ui.efPressSweep
+import com.dshlite.ui.efTapToFocus
 import com.dshlite.ui.rememberEfPress
+import com.dshlite.ui.rememberEfRowPress
 import android.app.Activity
 import android.Manifest
 import android.content.ContentValues
@@ -178,7 +180,6 @@ import com.dshlite.ui.EfEyebrow
 import com.dshlite.ui.rememberPressLatch
 import com.dshlite.ui.efHatch
 import com.dshlite.ui.Trace
-import com.dshlite.ui.efContour
 import com.dshlite.ui.CommandBarRaised
 import com.dshlite.ui.CommandBarText
 import com.dshlite.ui.CommandBar
@@ -316,10 +317,6 @@ internal fun WelcomeScreen(onNext: () -> Unit) {
                 .graphicsLayer { alpha = enterAlpha; translationY = enterY }
                 .padding(horizontal = if (env.compact) 14.dp else 22.dp, vertical = if (env.compact) 12.dp else 16.dp),
         ) {
-            Box(Modifier.fillMaxWidth().height(3.dp).graphicsLayer {
-                scaleX = triSweep
-                transformOrigin = TransformOrigin(0f, 0.5f)
-            }) { EfTriStrip() }
             Spacer(Modifier.height(if (env.compact) 12.dp else 18.dp))
             Text("// WATCH AI", style = EyebrowStyle, modifier = Modifier.efDriveReveal(wordOne))
             Spacer(Modifier.height(6.dp))
@@ -348,11 +345,16 @@ internal fun WelcomeScreen(onNext: () -> Unit) {
             Text(
                 "手腕上的 AI，一屏一件事",
                 style = BodyStyle.copy(fontWeight = FontWeight.SemiBold),
-                modifier = Modifier.graphicsLayer { alpha = taglineAlpha; translationY = (1f - taglineAlpha) * 8.dp.toPx() },
+                modifier = Modifier
+                    .drawBehind {
+                        val w = size.width * markerSweep
+                        if (w > 0f) drawRect(Signal.copy(alpha = 0.55f), size = androidx.compose.ui.geometry.Size(w, size.height))
+                    }
+                    .graphicsLayer {
+                        alpha = taglineAlpha
+                        translationY = (1f - taglineAlpha) * 8.dp.toPx()
+                    },
             )
-            Box(Modifier.width(if (env.compact) 96.dp else 150.dp).height(3.dp).drawBehind {
-                drawRect(Signal, size = androidx.compose.ui.geometry.Size(size.width * markerSweep, size.height))
-            })
             Spacer(Modifier.height(if (env.compact) 14.dp else 28.dp))
             Column(
                 Modifier.fillMaxWidth().graphicsLayer {
@@ -402,25 +404,25 @@ internal fun FilterChipRow(options: List<Pair<String, String>>, selected: String
             val sel = selected == id
             val motion = LocalMotion.current
             val source = remember(id) { MutableInteractionSource() }
-            val press = rememberEfPress(source)
+            val rowPress = rememberEfRowPress(source)
             val bg by animateColorAsState(
                 if (sel) Signal else Chip,
                 tween(if (motion.enabled) 280 else 0, easing = MechEasing),
                 label = "chipBg",
             )
-            val fg by animateColorAsState(
-                if (sel) OnSignal else Ink,
-                tween(if (motion.enabled) 280 else 0, easing = MechEasing),
-                label = "chipFg",
-            )
             Box(
                 Modifier.widthIn(min = touch).heightIn(min = touch).clip(CutSmall)
-                    .drawBehind { efPressSweep(bg, Signal, press) }
-                    .efPressGraphics(source)
+                    .background(bg)
+                    .drawBehind {
+                        if (!sel && rowPress.bar > 0f) {
+                            drawRect(Trace, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * rowPress.bar))
+                        }
+                    }
+                    .graphicsLayer { translationX = rowPress.shift.toPx() }
                     .semantics { this.selected = sel }
                     .clickable(interactionSource = source, indication = null, role = Role.Tab) { onPick(id) }.padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
-            ) { Text(label, style = TextStyle(fontSize = 11.sp, color = if (sel || press.pressed) OnSignal else fg), maxLines = 1) }
+            ) { Text(label, style = TextStyle(fontSize = 11.sp, color = if (sel) OnSignal else Ink), maxLines = 1) }
         }
     }
 }
@@ -444,6 +446,7 @@ internal fun ProviderRow(selected: String, onPick: (String) -> Unit) {
 internal fun ModelFields(prefs: Prefs, onSaved: () -> Unit = {}, showSaveButton: Boolean = false) {
     val ctx = LocalContext.current
     val touch = minTouchDp()
+    val motion = LocalMotion.current
     var base by remember { mutableStateOf(prefs.baseUrl) }
     var key by remember { mutableStateOf(prefs.apiKey) }
     var model by remember { mutableStateOf(prefs.model) }
@@ -451,6 +454,7 @@ internal fun ModelFields(prefs: Prefs, onSaved: () -> Unit = {}, showSaveButton:
     var models by remember { mutableStateOf(listOf<String>()) }
     var loading by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val clip = LocalClipboardManager.current
     val isDeepSeek = provider == "deepseek"
@@ -555,7 +559,7 @@ internal fun ModelFields(prefs: Prefs, onSaved: () -> Unit = {}, showSaveButton:
             Spacer(Modifier.height(8.dp))
         }
         if (!accountMode) {
-            EfTextField(value = key, onValueChange = { key = it }, label = "接口密钥")
+            EfTextField(value = key, onValueChange = { key = it }, label = "接口密钥", secret = true)
             Spacer(Modifier.height(8.dp))
         }
         if (isDeepSeek) {
@@ -635,8 +639,36 @@ internal fun ModelFields(prefs: Prefs, onSaved: () -> Unit = {}, showSaveButton:
         }
         if (showSaveButton) {
             Spacer(Modifier.height(12.dp))
-            EfButton("完成", onClick = { if (commit()) onSaved() }, primary = true,
-                modifier = Modifier.fillMaxWidth().testTag(Tags.SAVE))
+            val saveSource = remember { MutableInteractionSource() }
+            val savePress = rememberEfPress(saveSource)
+            val saveSweep by animateFloatAsState(
+                if (saving) 1f else 0f,
+                tween(if (motion.enabled) 600 else 0, easing = MechEasing),
+                label = "saveSweep",
+            )
+            Box(
+                Modifier.fillMaxWidth().heightIn(min = touch).clip(CutButton)
+                    .drawBehind {
+                        drawRect(Signal)
+                        efPressSweep(Signal, Ink.copy(alpha = 0.12f), savePress)
+                        if (saving) {
+                            drawRect(Ink.copy(alpha = 0.16f), size = androidx.compose.ui.geometry.Size(size.width * saveSweep, size.height))
+                        }
+                    }
+                    .clickable(interactionSource = saveSource, indication = null, enabled = !saving, role = Role.Button) {
+                        if (commit()) {
+                            saving = true
+                            scope.launch {
+                                if (motion.enabled) delay(600)
+                                onSaved()
+                            }
+                        }
+                    }
+                    .testTag(Tags.SAVE),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(if (saving) "已保存" else "保存", style = TextStyle(fontSize = 13.sp, color = OnSignal, fontWeight = FontWeight.Bold))
+            }
         }
     }
 }
@@ -786,10 +818,11 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
             Modifier.fillMaxWidth().heightIn(min = touch).clip(R).background(Panel).border(1.dp, Hairline, R).padding(horizontal = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val searchRequester = remember { FocusRequester() }
             BasicTextField(
                 value = q, onValueChange = { q = it }, singleLine = true,
                 textStyle = TextStyle(color = Ink, fontSize = 13.sp),
-                modifier = Modifier.weight(1f).heightIn(min = touch).testTag(Tags.SEARCH),
+                modifier = Modifier.weight(1f).heightIn(min = touch).efTapToFocus(searchRequester).testTag(Tags.SEARCH),
                 decorationBox = { inner -> if (q.isBlank()) Text("搜索会话", fontSize = 13.sp, color = Dim); inner() },
             )
             if (q.isNotBlank()) {
@@ -840,7 +873,7 @@ internal fun SessionsScreen(prefs: Prefs, onOpen: (String) -> Unit, onNew: () ->
                         }
                         .graphicsLayer { translationX = pressShift.toPx() }
                         .clickable(interactionSource = source, indication = null, role = Role.Button) {
-                            scope.launch { delay(180); onOpen(s.id) }
+                            onOpen(s.id)
                         }
                         .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1042,6 +1075,16 @@ private data class UsageSnapshot(
     val contextTokens: Int,
     val daily: Double,
     val monthly: Double,
+    val sessions: List<SessionUsage> = emptyList(),
+)
+
+private data class SessionUsage(
+    val id: String,
+    val title: String,
+    val messages: Int,
+    val tokens: Int,
+    val cost: Double,
+    val real: Boolean,
 )
 
 @Composable
@@ -1125,7 +1168,7 @@ private fun HomeRow(title: String, value: String, icon: String, index: String = 
                 .drawBehind { if (bar > 0f) drawRect(barColor, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * bar)) }
                 .graphicsLayer { translationX = shift.toPx() }
                 .clickable(interactionSource = source, indication = null, role = Role.Button) {
-                    scope.launch { delay(180); onClick() }
+                    onClick()
                 }.padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1149,10 +1192,14 @@ private fun HomeRow(title: String, value: String, icon: String, index: String = 
 private fun SettingsPageEnter(compact: Boolean, content: @Composable () -> Unit) {
     val motion = LocalMotion.current
     var shown by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { shown = true }
+    LaunchedEffect(Unit) {
+        // 等页面推入完成后再开始通电扫下，避免界面还没出现就扫完。
+        if (motion.enabled) delay(360)
+        shown = true
+    }
     val progress by animateFloatAsState(
         if (shown) 1f else 0f,
-        tween(if (!motion.enabled) 0 else 160, easing = MechEasing),
+        tween(if (!motion.enabled) 0 else 420, easing = MechEasing),
         label = "settingsPageEnter",
     )
     Box(
@@ -1269,6 +1316,9 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
         ) { curPage ->
             val scroll = scrollStates.getOrPut(curPage) { ScrollState(0) }
             SettingsPageEnter(compact = env.compact) {
+            if (curPage == SettingsPage.About) {
+                AboutPage(onReplayGuide)
+            } else {
             Column(Modifier.fillMaxSize().background(Paper).verticalScroll(scroll)) {
             when (curPage) {
                 SettingsPage.Home -> {
@@ -1280,7 +1330,7 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                             "en" -> "English"
                             else -> "跟随系统"
                         }, "chat", "02", SettingsPage.ChatOpt),
-                        HomeItem("显示", listOf("标准", "小", "大", "特大")[prefs.fontScale.coerceIn(0, 3)], "display", "03", SettingsPage.Display),
+                        HomeItem("显示", String.format(Locale.US, "%.1fx", prefs.textScale), "display", "03", SettingsPage.Display),
                         HomeItem("语音", if (prefs.readAloud) "开" else "关", "voice", "04", SettingsPage.Voice),
                     )
                     val moreRows = listOf(
@@ -1388,7 +1438,11 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                     Spacer(Modifier.height(14.dp))
                     EfSectionTitle("// TYPE")
                     Spacer(Modifier.height(6.dp))
-                    SegRow(listOf("1" to "小", "0" to "标准", "2" to "大", "3" to "特大"), prefs.fontScale.coerceIn(0, 3).toString()) { prefs.fontScale = it.toInt() }
+                    Text("显示大小 " + String.format(Locale.US, "%.1fx", prefs.uiScale), style = LabelStyle)
+                    LiteSlider(prefs.uiScale, 0.8f..1.3f) { prefs.uiScale = (Math.round(it * 10f) / 10f).coerceIn(0.8f, 1.3f) }
+                    Spacer(Modifier.height(4.dp))
+                    Text("字号 " + String.format(Locale.US, "%.1fx", prefs.textScale), style = LabelStyle)
+                    LiteSlider(prefs.textScale, 0.8f..1.4f) { prefs.textScale = (Math.round(it * 10f) / 10f).coerceIn(0.8f, 1.4f) }
                     Spacer(Modifier.height(6.dp))
                     SegRow(listOf("comfortable" to "宽松", "standard" to "标准", "compact" to "紧凑"), prefs.density) { prefs.density = it }
                     Spacer(Modifier.height(14.dp))
@@ -1471,31 +1525,8 @@ internal fun SettingsRoot(prefs: Prefs, page: SettingsPage, onPage: (SettingsPag
                 SettingsPage.Usage -> {
                     UsageSection(prefs)
                 }
-                SettingsPage.About -> {
-                    EfEyebrow("// DSH LITE", style = EyebrowStyle.copy(fontSize = 10.sp))
-                    Spacer(Modifier.height(2.dp))
-                    Text("DSH LITE " + BuildConfig.VERSION_NAME, style = DisplayStyle.copy(fontSize = 26.sp))
-                    Spacer(Modifier.height(12.dp))
-                    EfSectionTitle("// CHANGELOG")
-                    Spacer(Modifier.height(6.dp))
-                    val changelog = "4.0.0-beta.24\n· 侧边栏点击立即开始退出（去掉 180ms 等待），退场 240ms 播完再跳转；连点不会重复跳转\n· 侧边栏逐行亮起按 skill 对齐为 320ms snap，38ms 错开，抽屉 360/240ms、遮罩 200/160ms\n\n4.0.0-beta.23\n· 按钮松开后黄底继续向右滑出，不再向左退回\n\n4.0.0-beta.22\n· 所有按钮按压松开后黄底 280ms 从右往左退回（不再瞬间消失）\n\n4.0.0-beta.21\n· 全部按钮按压统一照抄设置页返回键：黄底从左擦入 100ms、抬起 280ms 退回、下沉缩放 1.5%，去掉黑线和点击延迟\n· 返回键恢复原样，黄底时箭头切墨色\n\n4.0.0-beta.20\n· 按钮按压按 skill 修正：黑线只随按下擦入出现并在末段淡出，抬起不再反向拖回；下沉缩放 100ms\n· 返回键/顶栏模型胶囊/≡ 菜单/新对话等切换或打开界面的按钮：按压播完再收起高亮并切换，不再把黄块带进转场或被遮罩压暗\n· 返回键黄底时箭头改墨色；思考胶囊去掉后缀等级文字，点击不再变宽变窄\n· 关于页补全 beta.17~19 更新记录\n\n4.0.0-beta.19\n· 按压动画按 skill demo：3dp 黑色线带着黄色填充从左扫入（危险操作红色），按下 100ms / 抬起 280ms 退回，带下沉/缩放\n· 设置页子页选中态改黄色（分段、模型行、会话行）；输入栏 思考/联网搜索 跟随筛选块同款切换动画\n· 对话框背景加等高线、缩小；权限确认对话框禁止点空白/返回取消，参数文本截断\n\n4.0.0-beta.18\n· 按 endfield-ui 安卓端设计文档重做按钮按压：按下 100ms 实心黄从左擦入，抬起 280ms mech 退回，黄底内容切墨色\n· 主按钮（黄底）按下叠 12% 墨色；去掉 Web/PC 端的缩放/下沉、移动白边亮条和半透明覆盖\n· 顶栏 ≡ / 模型胶囊、模型行、对话框按钮、模型选择面板、发送/停止/附件等统一按压\n· 保留按压锁存（快速点按也能看到），删除点击补发脉冲\n\n4.0.0-beta.17\n· 统一按压动画的中间版本（后回退，beta.18 重做）\n\n4.0.0-beta.16\n· 修复 // 眉标动画看不到：改为进入可见区域才启动 620ms 从左擦入，滚动到页内标题也会触发；聊天 READY 保持不动\n· 设置行/会话行/侧边栏点击后先保留 180ms 按压反馈再执行跳转；侧边栏先等行反馈再关抽屉\n· 设置页进场通电加快到 160ms，避免盖住眉标动画\n\n4.0.0-beta.15\n· 所有 // 眉标统一从左擦入，聊天 READY 除外\n· 快速点击继续保留按压：所有自绘按钮/行/开关/筛选块/分段/返回/侧边栏/对话框按钮点击后补发按压脉冲\n· 侧边栏行按下补背景反馈，仍保持 trace 色条 + 右移，不用黄色扫光\n\n4.0.0-beta.14\n· 侧边栏记录行去掉黄色扫光，改成和设置页选项一致的 trace 色条 + 右移 6px\n· 对话框点按钮后先保留 160ms 按压反馈，再按 180ms mech 退出，避免按钮动画被截断\n· 侧边栏账号卡去掉黄色覆盖\n\n4.0.0-beta.13\n· 修复快速点击看不到按压动画：按钮/记录行/开关/筛选块/分段/滑块/侧边栏点击后保留 180ms 按压视觉\n· 侧边栏点击立即开始退出，面板 360/240ms、遮罩 200/160ms；行按压在抽屉退出期间继续显示\n\n4.0.0-beta.12\n· 设置行/返回键/侧边栏点击后旧页保留到换页转场结束\n· 按钮/筛选块/分段/开关/返回键改为实心黄色擦入，避免半透明覆盖层看不见\n\n4.0.0-beta.11\n· 修复 MaterialTheme 覆盖 LocalIndication 导致普通控件没有按压反馈的问题\n· 所有默认 clickable 现在统一下沉/缩放/黄色擦入亮边\n\n4.0.0-beta.10\n· 补齐全应用动效：欢迎页字标/提示/按钮入场，页面标题、分区标题、看板页签、输入框聚焦、提示条动画\n· 所有可点击控件统一按下下沉/缩放/黄色擦入亮边；筛选块、分段、开关、滑块、整行开关补按压反馈\n· 模型/工具/记忆/抽屉/模型对话框列表逐行亮起；记录行时长按 skill 调整\n· 设置选项补说明文字，表单与分区视觉继续按 skill 收尾\n\n4.0.0-beta.9\n· 按 skill 重做模型与接口及设置页：看板、方形字段、筛选块、记录行、切角按钮与英文分区眉标\n· 对话选项/显示/语音/工具/记忆/性能/用量/账号/关于统一版面\n· 思考强度只在 DeepSeek 显示（对话框、聊天输入栏、对话选项）\n· 补齐未打包修复：会话行 trace 按压、关于页更新记录拆块、表单 48dp、减少动画过渡\n\n4.0.0-beta.8\n· 记录行按压反馈改为 trace 色条 + 6px 短过渡，单击跳转，无长按\n· 清理非交互容器切角；模型读取/工具策略按钮统一切角；数字动画回退到 beta.6 范围；抽屉副标题去掉过期日志\n\n4.0.0-beta.7\n· 触控热区统一到物理 48dp（手表整体缩放后仍达标）；主要数字接入落定动画\n· 设置冲突/口径修正：只读自动允许、思考强度持久化、显示页真实会话预览、首页真实计数、模型页编辑中状态\n· 长会话：Markdown 解析移出主线程、缓存改文本键并限内存、流式节流、缩略图缓存；后台完成/失败与等待确认通知\n· 修复双击返回、自动跟随开关、删除会话释放运行层、登录 token 加密保存；移除工作区/旧调试死代码\n· 本轮为开发版，未跑全量自动测试，先按 beta.7 体验验证\n\n4.0.0-beta.6\n· 修复 ShizukuProvider 导出标记导致的启动闪退；启动回归测试覆盖\n· Shizuku shell 同时读取 stdout/stderr 并加超时，避免大输出卡死\n\n4.0.0-beta.5\n· 增加 Agent 运行期前台保活服务与通知；任务结束/停止后自动结束\n· 补齐 StatRow 数字动画与图标按钮按压反馈\n\n4.0.0-beta.4\n· 所有 StatRow 真实数字统一落定动画；图标按钮接入黄色擦入按压反馈\n· 按 skill 清理遗留圆角；验证完成绿/失败红产品覆盖\n\n4.0.0-beta.3\n· 模型页补搜索/思考/工具真实状态字段；显示页补记录行预览\n· Shizuku API/provider/aidl/shared 接入，R8 缺失类修复\n\n4.0.0-beta.2\n· 尝试加入真实 Shizuku 授权与 shizuku_shell 工具；无授权失败，不伪造权限\n· 不使用 Shizuku 时保持原有 App shell 路径\n\n4.0.0-beta.1\n· 4.0 统一终版：日志拆分、DSH 式过程事件、错误/流式修复、真实性能监测、动画与交互收尾\n· 移除性能页上下文上限展示、WiFi SSID 工具与权限、高级调试入口；供应商按钮等宽\n· 修复长 Markdown 显示星号：长文本改用后台解析，不再原样输出\n· 欢迎页高亮条独立于文字扫出；输入框去掉无效 0 字计数\n\n3.10.0\n· 日志从聊天导出拆开：会话只导 MD+JSON，日志独立导出\n· 修流式思维链默认收起点不开；性能页改为真实请求/工具/上下文/内存指标，删除重复统计\n· 会话列表长按菜单改显式点击入口；高级调试页删掉局域网配对与云端构建\n· Markdown 缓存与选择优化；记忆显示来源时间；数字落定覆盖页头字段与费用；按压反馈加重\n\n3.9.0\n· 记忆支持手动添加/编辑；滚动手势清除选择焦点；联网搜索文案与工具能力同步修正\n· 3.8.0：DSH 式过程事件、错误修复、手表动画、下载/安装工具、导出日志合并、R8\n\n3.8.0\n· 消息过程按 DSH 方式有序保存：思考 / 运行 / 联网搜索分开，流式和导出同步\n· 修复错误双写、空助手消息、重试与截断问题；完成=绿、失败=红\n· 手表恢复完整动画：页面返回、设置通电、数字滚动、工具扫描；取消搜索强制 Flash\n· 导出合并日志；可用工具加下载/安装；性能页加入真实指标；启用 R8 缩小包体\n\n3.7.0\n· 上下文固定 1M，移除 16k/32k/64k 选项\n· 非聊天页继续补：设置行逐行亮起恢复；会话页头眉标；上下文 24 段真实使用条\n· 欢迎页高亮条擦入、三色条扫过；对话框通电裁剪；主要按钮轻触感；按压擦入更明显\n\n3.6.0\n· 导出前二次确认（抽屉/会话列表/快捷命令）；导出结果可复制路径\n· 聊天输入区重做：MESSAGE 标识、实时字数、黄色状态块、细线；统一对话框斜线纹头、标题细线和右对齐操作\n· 设置进场通电展开加跟进运行线；欢迎页三色条扫过；按压擦入增强；行黄条 4dp\n\n3.5.0\n· 会话导出：抽屉新增“导出”入口；同时生成完整 Markdown 与排障 JSON（时间、模型、思考、工具参数/结果、用量、附件名），写入 Download/DSH-Lite/exports/，可复制路径\n· 设置页进场：整页无滑动、无逐行，只做一次内容通电展开（大屏）；手表短淡入；根页面切换直接切换\n· 非聊天页补工业元素：设置页头显示真实版本字段，分组标题带条目数与斜线纹带，会话行改为 No./日期/消息数记录行；会话页头显示会话总数\n\n3.4.0\n· 手表：整机 dp/字号整体收紧，隐藏系统状态/导航栏；聊天顶栏、输入栏、设置栏、抽屉、置底按钮按手表重排\n· 抽屉去上下留白与头尾占位，内容贴满高度；设置首页逐行动画只在非手表使用\n· 换页：手表直接切换，大屏只在短距离滑动；删除整屏斜切快门和双重运动\n· 统一拉丁/数字字体为 Saira，中文回退系统字体；收紧行高；按压出现黄色擦入与行左侧色条\n· 首屏入场、忙碌扫描、数字落定保留于大屏，手表减少重动效\n\n3.3.0\n· 宣传片动效：按压黄色擦入、单层斜切快门换页、首屏入场、处理中扫描条、置底按钮进退、设置逐行亮起、用量数字落定\n· 流式期间联网搜索以工具卡实时出现；历史消息时间由系统提示提供\n· 仍修复置底/跟随、READY 区域清理、会话空白占位、工具卡点击范围\n\n3.2.2\n· 流式输出时逐字强制贴底；移除 READY 左侧等高线装饰\n\n3.2.1\n· 修复置底/自动跟随：流式输出与忙碌条高度变化时持续贴底，移除消息入场动画；置底按钮立即到底\n· 思考链/工具卡只有标题栏可展开，点内容不再误折叠；联网搜索以工具卡展示（服务端工具记录）\n· 空白新对话切走即删、发首条消息才保留；删除 READY 上方斜线图案；输入栏按钮缩小并补按压反馈\n· 系统提示告知模型联网搜索服务端工具；不要猜测历史消息时间；移除页面双重转场\n\n3.2.0\n· 侧边栏打开改为右半屏从左往右滑，去掉边缘滑动和右往左关闭；抽屉改深色编号导航，当前项黄块\n· 联网搜索改用官方 deepseek_web_search；开启搜索时实际请求使用 deepseek-flash\n· 聊天顶栏当前区黄块、空状态斜线纹/等高线、欢迎页实心+空心字标、设置记录行编号；Flash/Pro 文案去快强和点\n· 新消息、忙碌条、发送/停止按钮、输入框聚焦、按钮/记录行按压反馈、页面斜切快门、空状态入场等动效补齐\n\n3.1.0\n· 移除顶部三色条；收窄模型名点击区域；中文统一系统字体，Saira 只留给英文眉标/模型名/数字\n· 思考、工具和可用工具「详情」改为机械展开收起；消息 ⋯ 菜单改为贴在按钮旁的锚点弹出；模型选择去掉勾\n· 显示页新增主题（跟随系统/浅色/深色）、字号（小/标准/大/特大）、消息密度（宽松/标准/紧凑）\n\n3.0.0\n· 终末地风格 UI：纸/墨底、单一荧光黄、切角与直角、Saira 字体、机械动效、自动明暗\n· 聊天 / 抽屉 / 设置全部页面改版；移除旧项目入口；对话框加入退场动画\n\n2.9.1\n· 网络首包失败自动重试一次；语音滑条改为固定尺寸 thumb，按住不再变扁\n\n2.9.0\n· 单一蓝色强调、设置页图标分组、显示页预览；补上若干选中 / 弹窗 / 折叠动画"
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        changelog.split("\n\n").forEach { block ->
-                            val blockLines = block.lines()
-                            Text(blockLines.first(), style = LabelStyle.copy(color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold))
-                            if (blockLines.size > 1) {
-                                Spacer(Modifier.height(2.dp))
-                                Text(blockLines.drop(1).joinToString("\n"), style = MetaStyle.copy(lineHeight = 15.sp))
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    EfSectionTitle("// LICENSE")
-                    Spacer(Modifier.height(4.dp))
-                    Text("界面字体 Saira 由 SIL Open Font License 1.1 授权，许可证已包含在应用内。", style = SmallStyle)
-                    Spacer(Modifier.height(8.dp))
-                    MiniAction("重看欢迎引导", Dim) { onReplayGuide() }
-                }
+                SettingsPage.About -> { AboutPage(onReplayGuide) }
+            }
             }
             }
             }
@@ -1601,13 +1632,20 @@ internal fun UsageSection(prefs: Prefs) {
         cal.set(java.util.Calendar.HOUR_OF_DAY, 0); cal.set(java.util.Calendar.MINUTE, 0)
         cal.set(java.util.Calendar.SECOND, 0); cal.set(java.util.Calendar.MILLISECOND, 0)
         val monthStart = cal.timeInMillis
+        val orderedNow = Store.ordered()
+        val orderedGroups = orderedNow.map { it.messages.toList() }
         usageSnapshot = withContext(Dispatchers.Default) {
             UsageSnapshot(
                 selected = Usage.statsMessages(listOf(selectedCopy)),
-                all = Usage.statsMessages(allGroups),
+                all = Usage.statsMessages(orderedGroups),
                 contextTokens = com.dshlite.runtime.ContextManager.estimateTokens(selectedCopy),
-                daily = Usage.costSinceMessages(allGroups, dayStart),
-                monthly = Usage.costSinceMessages(allGroups, monthStart),
+                daily = Usage.costSinceMessages(orderedGroups, dayStart),
+                monthly = Usage.costSinceMessages(orderedGroups, monthStart),
+                sessions = orderedNow.indices.map { i ->
+                    val msgs = orderedGroups[i]
+                    val st = Usage.statsMessages(listOf(msgs))
+                    SessionUsage(orderedNow[i].id, orderedNow[i].title, msgs.size, st.estTokens, st.estCostYuan, st.hasRealUsage)
+                },
             )
         }
     }
@@ -1617,10 +1655,29 @@ internal fun UsageSection(prefs: Prefs) {
             Column(Modifier.fillMaxWidth().heightIn(max = 170.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Store.ordered().forEach { s ->
-                    DialogOption(s.title, if (s.id == selected.id) Blue else Ink) {
-                        close {
-                            selectedId = s.id
-                            picker = false
+                    val isCur = s.id == selected.id
+                    val rowSource = remember(s.id) { MutableInteractionSource() }
+                    val rowPress = rememberEfRowPress(rowSource)
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = minTouchDp()).clip(CutSmall)
+                            .background(if (rowPress.pressed) Chip else if (isCur) Card else Color.Transparent)
+                            .drawBehind {
+                                if (isCur || rowPress.bar > 0f) {
+                                    drawRect(Trace, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * if (isCur) 1f else rowPress.bar))
+                                }
+                            }
+                            .graphicsLayer { translationX = rowPress.shift.toPx() }
+                            .clickable(interactionSource = rowSource, indication = null, role = Role.Button) {
+                                close {
+                                    selectedId = s.id
+                                    picker = false
+                                }
+                            }.padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(s.title.ifBlank { "未命名会话" }, style = BodyStyle.copy(fontSize = 13.sp), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        if (isCur) {
+                            Text("当前", style = MetaStyle.copy(color = OnSignal), modifier = Modifier.background(Signal, CutSmall).padding(horizontal = 4.dp, vertical = 1.dp))
                         }
                     }
                 }
@@ -1639,30 +1696,84 @@ internal fun UsageSection(prefs: Prefs) {
         EfEyebrow("// USAGE", style = EyebrowStyle.copy(fontSize = 9.sp))
         Spacer(Modifier.height(4.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(if (st.hasRealUsage) "真实用量" else "估算用量", style = LabelStyle)
-            Spacer(Modifier.height(2.dp))
-            EfScrambleNumber(st.estTokens.toLong(), style = DisplayStyle)
-            Text("tokens", style = MetaStyle)
+            Column(Modifier.weight(1f)) {
+                Text(if (st.hasRealUsage) "真实用量" else "估算用量", style = LabelStyle)
+                Spacer(Modifier.height(2.dp))
+                EfScrambleNumber(st.estTokens.toLong(), style = DisplayStyle)
+                Text("tokens", style = MetaStyle)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(if (st.hasRealUsage) "真实费用" else "估算费用", style = LabelStyle)
+                Spacer(Modifier.height(2.dp))
+                EfScrambleText(String.format(Locale.US, "¥%.4f", st.estCostYuan), style = DisplayStyle.copy(fontSize = 22.sp))
+            }
         }
-        Column(horizontalAlignment = Alignment.End) {
-            Text(if (st.hasRealUsage) "真实费用" else "估算费用", style = LabelStyle)
-            Spacer(Modifier.height(2.dp))
-            EfScrambleText(String.format(Locale.US, "¥%.4f", st.estCostYuan), style = DisplayStyle.copy(fontSize = 22.sp))
+        Spacer(Modifier.height(8.dp))
+        val frac = (snap.contextTokens.toFloat() / 1_000_000f).coerceIn(0f, 1f)
+        val filled = (frac * 24f).toInt().coerceIn(0, 24)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+            repeat(24) { i ->
+                Box(Modifier.weight(1f).height(6.dp).background(if (i < filled) Signal else Chip))
+            }
         }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            String.format(Locale.US, "上下文 %.1f%% │ %d / 1M tokens", frac * 100f, snap.contextTokens),
+            style = MetaStyle,
+        )
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("会话 " + selected.title, style = MetaStyle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(selected.messages.size.toString() + " 条消息", style = MetaStyle)
         }
     }
-    StatRow("数据来源", if (st.hasRealUsage) "接口真实用量" else "本地估算")
-    if (st.hasRealUsage) StatRow("输入 / 输出", st.inputTokens.toString() + " / " + st.outputTokens.toString())
-    StatRow("token", st.estTokens.toString())
-    StatRow("费用", String.format(Locale.US, "¥%.4f", st.estCostYuan))
-    StatRow("上下文估算", snap.contextTokens.toString())
-    Spacer(Modifier.height(14.dp))
+    Spacer(Modifier.height(8.dp))
+    EfSectionTitle("// SESSIONS")
+    Spacer(Modifier.height(4.dp))
+    snap.sessions.forEachIndexed { idx, row ->
+        val rowSource = remember(row.id) { MutableInteractionSource() }
+        val rowPress = rememberEfRowPress(rowSource)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = minTouchDp()).clip(CutSmall)
+                .background(if (rowPress.pressed) Chip else Color.Transparent)
+                .drawBehind {
+                    if (row.id == selected.id || rowPress.bar > 0f) {
+                        drawRect(Trace, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * if (row.id == selected.id) 1f else rowPress.bar))
+                    }
+                }
+                .graphicsLayer { translationX = rowPress.shift.toPx() }
+                .clickable(interactionSource = rowSource, indication = null, role = Role.Button) { selectedId = row.id }
+                .padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(String.format(Locale.US, "No.%02d", idx + 1), style = NumStyle.copy(color = Dim), modifier = Modifier.width(40.dp))
+            Column(Modifier.weight(1f)) {
+                Text(row.title.ifBlank { "未命名会话" }, style = BodyStyle.copy(fontSize = 13.sp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(row.messages.toString() + " 条 │ " + row.tokens + " tokens", style = MetaStyle)
+            }
+            Text(String.format(Locale.US, "¥%.4f", row.cost), style = MetaStyle)
+        }
+    }
+    Spacer(Modifier.height(10.dp))
     EfSectionTitle("// ALL SESSIONS")
     val all = snap.all
+    EfPanel {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("总用量", style = LabelStyle)
+                EfScrambleNumber(all.estTokens.toLong(), style = DisplayStyle.copy(fontSize = 22.sp))
+                Text("tokens", style = MetaStyle)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text("总费用", style = LabelStyle)
+                EfScrambleText(String.format(Locale.US, "¥%.4f", all.estCostYuan), style = DisplayStyle.copy(fontSize = 22.sp))
+            }
+        }
+    }
+    Spacer(Modifier.height(4.dp))
+    StatRow("数据来源", if (st.hasRealUsage) "接口真实用量" else "本地估算")
+    if (st.hasRealUsage) StatRow("输入 / 输出", st.inputTokens.toString() + " / " + st.outputTokens.toString())
     StatRow("会话 / 消息", all.sessions.toString() + " / " + all.messages.toString())
-    StatRow(if (all.hasRealUsage) "token" else "估算 token", all.estTokens.toString())
-    StatRow("费用", String.format(Locale.US, "¥%.4f", all.estCostYuan))
     val daily = snap.daily
     val monthly = snap.monthly
     StatRow("今日费用", String.format(Locale.US, "¥%.4f", daily))
@@ -1716,7 +1827,7 @@ internal fun SettingRow(title: String, value: String, onClick: () -> Unit) {
                 .drawBehind { if (bar > 0f) drawRect(barColor, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * bar)) }
                 .graphicsLayer { translationX = shift.toPx() }
                 .clickable(interactionSource = source, indication = null, role = Role.Button) {
-                    scope.launch { delay(180); onClick() }
+                    onClick()
                 }.padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1811,13 +1922,17 @@ internal fun SegRow(options: List<Pair<String, String>>, selected: String, onPic
         val sel = id == selected
         val animate = LocalMotion.current.enabled
         val source = remember(id) { MutableInteractionSource() }
-        val press = rememberEfPress(source)
+        val rowPress = rememberEfRowPress(source)
         val bg by animateColorAsState(if (sel) Signal else Chip, tween(if (animate) 280 else 0, easing = MechEasing), label = "segBg")
-        val fg by animateColorAsState(if (sel) OnSignal else Ink, tween(if (animate) 280 else 0, easing = MechEasing), label = "segFg")
         Box(
             modifier.heightIn(min = touch).clip(CutSmall)
-                .drawBehind { efPressSweep(bg, Signal, press) }
-                .efPressGraphics(source)
+                .background(bg)
+                .drawBehind {
+                    if (!sel && rowPress.bar > 0f) {
+                        drawRect(Trace, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * rowPress.bar))
+                    }
+                }
+                .graphicsLayer { translationX = rowPress.shift.toPx() }
                 .semantics { this.selected = sel }
                 .clickable(interactionSource = source, indication = null, role = Role.Tab) { onPick(id) },
             contentAlignment = Alignment.Center,
@@ -1826,7 +1941,7 @@ internal fun SegRow(options: List<Pair<String, String>>, selected: String, onPic
                 label,
                 style = TextStyle(
                     fontSize = if (env.compact) 12.sp else 13.sp,
-                    color = if (press.pressed) OnSignal else fg,
+                    color = if (sel) OnSignal else Ink,
                     fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
                 ),
                 modifier = Modifier.padding(horizontal = 8.dp),
@@ -1855,20 +1970,26 @@ internal fun ToggleRow(title: String, value: Boolean, enabled: Boolean = true, d
     val touch = minTouchDp()
     val motion = LocalMotion.current
     val source = remember { MutableInteractionSource() }
-    val press = rememberEfPress(source)
+    val rowPress = rememberEfRowPress(source)
+    val bg by animateColorAsState(if (rowPress.pressed) Chip else Color.Transparent, tween(if (motion.enabled) 100 else 0, easing = SnapEasing), label = "toggleBg")
     Column(Modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = touch)
-                .drawBehind { efPressSweep(Color.Transparent, Signal, press) }
-                .efPressGraphics(source)
+                .background(bg)
+                .drawBehind {
+                    if (rowPress.bar > 0f) {
+                        drawRect(Trace, size = androidx.compose.ui.geometry.Size(4.dp.toPx(), size.height * rowPress.bar))
+                    }
+                }
+                .graphicsLayer { translationX = rowPress.shift.toPx() }
                 .clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Switch) { onChange(!value) }
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(title, style = BodyStyle.copy(fontSize = if (env.compact) 14.sp else 16.sp, fontWeight = FontWeight.SemiBold, color = if (press.pressed) OnSignal else if (enabled) Ink else Dim))
+                Text(title, style = BodyStyle.copy(fontSize = if (env.compact) 14.sp else 16.sp, fontWeight = FontWeight.SemiBold, color = if (enabled) Ink else Dim))
                 if (!description.isNullOrBlank()) {
-                    Text(description, style = SmallStyle.copy(fontSize = 11.sp, lineHeight = 15.sp, color = if (press.pressed) OnSignal.copy(alpha = 0.75f) else SmallStyle.color))
+                    Text(description, style = SmallStyle.copy(fontSize = 11.sp, lineHeight = 15.sp, color = SmallStyle.color))
                 }
             }
             EfSwitch(checked = value, onCheckedChange = null, enabled = enabled, contentDescription = title)
@@ -2332,6 +2453,238 @@ internal fun AccountCard(prefs: Prefs, onClick: () -> Unit) {
                 else "点这里登录 DeepSeek",
                 style = TextStyle(fontSize = 10.sp, color = CommandBarText.copy(alpha = 0.58f)),
             )
+        }
+    }
+}
+
+private val ABOUT_CHANGELOG = """4.0.0-beta.25
+· 手表输入法不再自动弹出、密钥掩码显示、输入面板与消息操作行压缩；侧边栏式选项按压、等高线/看板页签/显示大小与字号滑杆、欢迎引导、保存动画、用量页重做、关于页性能
+
+4.0.0-beta.24
+· 侧边栏点击立即开始退出（去掉 180ms 等待），退场 240ms 播完再跳转；连点不会重复跳转
+· 侧边栏逐行亮起按 skill 对齐为 320ms snap，38ms 错开，抽屉 360/240ms、遮罩 200/160ms
+
+4.0.0-beta.23
+· 按钮松开后黄底继续向右滑出，不再向左退回
+
+4.0.0-beta.22
+· 所有按钮按压松开后黄底 280ms 从右往左退回（不再瞬间消失）
+
+4.0.0-beta.21
+· 全部按钮按压统一照抄设置页返回键：黄底从左擦入 100ms、抬起 280ms 退回、下沉缩放 1.5%，去掉黑线和点击延迟
+· 返回键恢复原样，黄底时箭头切墨色
+
+4.0.0-beta.20
+· 按钮按压按 skill 修正：黑线只随按下擦入出现并在末段淡出，抬起不再反向拖回；下沉缩放 100ms
+· 返回键/顶栏模型胶囊/≡ 菜单/新对话等切换或打开界面的按钮：按压播完再收起高亮并切换，不再把黄块带进转场或被遮罩压暗
+· 返回键黄底时箭头改墨色；思考胶囊去掉后缀等级文字，点击不再变宽变窄
+· 关于页补全 beta.17~19 更新记录
+
+4.0.0-beta.19
+· 按压动画按 skill demo：3dp 黑色线带着黄色填充从左扫入（危险操作红色），按下 100ms / 抬起 280ms 退回，带下沉/缩放
+· 设置页子页选中态改黄色（分段、模型行、会话行）；输入栏 思考/联网搜索 跟随筛选块同款切换动画
+· 对话框背景加等高线、缩小；权限确认对话框禁止点空白/返回取消，参数文本截断
+
+4.0.0-beta.18
+· 按 endfield-ui 安卓端设计文档重做按钮按压：按下 100ms 实心黄从左擦入，抬起 280ms mech 退回，黄底内容切墨色
+· 主按钮（黄底）按下叠 12% 墨色；去掉 Web/PC 端的缩放/下沉、移动白边亮条和半透明覆盖
+· 顶栏 ≡ / 模型胶囊、模型行、对话框按钮、模型选择面板、发送/停止/附件等统一按压
+· 保留按压锁存（快速点按也能看到），删除点击补发脉冲
+
+4.0.0-beta.17
+· 统一按压动画的中间版本（后回退，beta.18 重做）
+
+4.0.0-beta.16
+· 修复 // 眉标动画看不到：改为进入可见区域才启动 620ms 从左擦入，滚动到页内标题也会触发；聊天 READY 保持不动
+· 设置行/会话行/侧边栏点击后先保留 180ms 按压反馈再执行跳转；侧边栏先等行反馈再关抽屉
+· 设置页进场通电加快到 160ms，避免盖住眉标动画
+
+4.0.0-beta.15
+· 所有 // 眉标统一从左擦入，聊天 READY 除外
+· 快速点击继续保留按压：所有自绘按钮/行/开关/筛选块/分段/返回/侧边栏/对话框按钮点击后补发按压脉冲
+· 侧边栏行按下补背景反馈，仍保持 trace 色条 + 右移，不用黄色扫光
+
+4.0.0-beta.14
+· 侧边栏记录行去掉黄色扫光，改成和设置页选项一致的 trace 色条 + 右移 6px
+· 对话框点按钮后先保留 160ms 按压反馈，再按 180ms mech 退出，避免按钮动画被截断
+· 侧边栏账号卡去掉黄色覆盖
+
+4.0.0-beta.13
+· 修复快速点击看不到按压动画：按钮/记录行/开关/筛选块/分段/滑块/侧边栏点击后保留 180ms 按压视觉
+· 侧边栏点击立即开始退出，面板 360/240ms、遮罩 200/160ms；行按压在抽屉退出期间继续显示
+
+4.0.0-beta.12
+· 设置行/返回键/侧边栏点击后旧页保留到换页转场结束
+· 按钮/筛选块/分段/开关/返回键改为实心黄色擦入，避免半透明覆盖层看不见
+
+4.0.0-beta.11
+· 修复 MaterialTheme 覆盖 LocalIndication 导致普通控件没有按压反馈的问题
+· 所有默认 clickable 现在统一下沉/缩放/黄色擦入亮边
+
+4.0.0-beta.10
+· 补齐全应用动效：欢迎页字标/提示/按钮入场，页面标题、分区标题、看板页签、输入框聚焦、提示条动画
+· 所有可点击控件统一按下下沉/缩放/黄色擦入亮边；筛选块、分段、开关、滑块、整行开关补按压反馈
+· 模型/工具/记忆/抽屉/模型对话框列表逐行亮起；记录行时长按 skill 调整
+· 设置选项补说明文字，表单与分区视觉继续按 skill 收尾
+
+4.0.0-beta.9
+· 按 skill 重做模型与接口及设置页：看板、方形字段、筛选块、记录行、切角按钮与英文分区眉标
+· 对话选项/显示/语音/工具/记忆/性能/用量/账号/关于统一版面
+· 思考强度只在 DeepSeek 显示（对话框、聊天输入栏、对话选项）
+· 补齐未打包修复：会话行 trace 按压、关于页更新记录拆块、表单 48dp、减少动画过渡
+
+4.0.0-beta.8
+· 记录行按压反馈改为 trace 色条 + 6px 短过渡，单击跳转，无长按
+· 清理非交互容器切角；模型读取/工具策略按钮统一切角；数字动画回退到 beta.6 范围；抽屉副标题去掉过期日志
+
+4.0.0-beta.7
+· 触控热区统一到物理 48dp（手表整体缩放后仍达标）；主要数字接入落定动画
+· 设置冲突/口径修正：只读自动允许、思考强度持久化、显示页真实会话预览、首页真实计数、模型页编辑中状态
+· 长会话：Markdown 解析移出主线程、缓存改文本键并限内存、流式节流、缩略图缓存；后台完成/失败与等待确认通知
+· 修复双击返回、自动跟随开关、删除会话释放运行层、登录 token 加密保存；移除工作区/旧调试死代码
+· 本轮为开发版，未跑全量自动测试，先按 beta.7 体验验证
+
+4.0.0-beta.6
+· 修复 ShizukuProvider 导出标记导致的启动闪退；启动回归测试覆盖
+· Shizuku shell 同时读取 stdout/stderr 并加超时，避免大输出卡死
+
+4.0.0-beta.5
+· 增加 Agent 运行期前台保活服务与通知；任务结束/停止后自动结束
+· 补齐 StatRow 数字动画与图标按钮按压反馈
+
+4.0.0-beta.4
+· 所有 StatRow 真实数字统一落定动画；图标按钮接入黄色擦入按压反馈
+· 按 skill 清理遗留圆角；验证完成绿/失败红产品覆盖
+
+4.0.0-beta.3
+· 模型页补搜索/思考/工具真实状态字段；显示页补记录行预览
+· Shizuku API/provider/aidl/shared 接入，R8 缺失类修复
+
+4.0.0-beta.2
+· 尝试加入真实 Shizuku 授权与 shizuku_shell 工具；无授权失败，不伪造权限
+· 不使用 Shizuku 时保持原有 App shell 路径
+
+4.0.0-beta.1
+· 4.0 统一终版：日志拆分、DSH 式过程事件、错误/流式修复、真实性能监测、动画与交互收尾
+· 移除性能页上下文上限展示、WiFi SSID 工具与权限、高级调试入口；供应商按钮等宽
+· 修复长 Markdown 显示星号：长文本改用后台解析，不再原样输出
+· 欢迎页高亮条独立于文字扫出；输入框去掉无效 0 字计数
+
+3.10.0
+· 日志从聊天导出拆开：会话只导 MD+JSON，日志独立导出
+· 修流式思维链默认收起点不开；性能页改为真实请求/工具/上下文/内存指标，删除重复统计
+· 会话列表长按菜单改显式点击入口；高级调试页删掉局域网配对与云端构建
+· Markdown 缓存与选择优化；记忆显示来源时间；数字落定覆盖页头字段与费用；按压反馈加重
+
+3.9.0
+· 记忆支持手动添加/编辑；滚动手势清除选择焦点；联网搜索文案与工具能力同步修正
+· 3.8.0：DSH 式过程事件、错误修复、手表动画、下载/安装工具、导出日志合并、R8
+
+3.8.0
+· 消息过程按 DSH 方式有序保存：思考 / 运行 / 联网搜索分开，流式和导出同步
+· 修复错误双写、空助手消息、重试与截断问题；完成=绿、失败=红
+· 手表恢复完整动画：页面返回、设置通电、数字滚动、工具扫描；取消搜索强制 Flash
+· 导出合并日志；可用工具加下载/安装；性能页加入真实指标；启用 R8 缩小包体
+
+3.7.0
+· 上下文固定 1M，移除 16k/32k/64k 选项
+· 非聊天页继续补：设置行逐行亮起恢复；会话页头眉标；上下文 24 段真实使用条
+· 欢迎页高亮条擦入、三色条扫过；对话框通电裁剪；主要按钮轻触感；按压擦入更明显
+
+3.6.0
+· 导出前二次确认（抽屉/会话列表/快捷命令）；导出结果可复制路径
+· 聊天输入区重做：MESSAGE 标识、实时字数、黄色状态块、细线；统一对话框斜线纹头、标题细线和右对齐操作
+· 设置进场通电展开加跟进运行线；欢迎页三色条扫过；按压擦入增强；行黄条 4dp
+
+3.5.0
+· 会话导出：抽屉新增“导出”入口；同时生成完整 Markdown 与排障 JSON（时间、模型、思考、工具参数/结果、用量、附件名），写入 Download/DSH-Lite/exports/，可复制路径
+· 设置页进场：整页无滑动、无逐行，只做一次内容通电展开（大屏）；手表短淡入；根页面切换直接切换
+· 非聊天页补工业元素：设置页头显示真实版本字段，分组标题带条目数与斜线纹带，会话行改为 No./日期/消息数记录行；会话页头显示会话总数
+
+3.4.0
+· 手表：整机 dp/字号整体收紧，隐藏系统状态/导航栏；聊天顶栏、输入栏、设置栏、抽屉、置底按钮按手表重排
+· 抽屉去上下留白与头尾占位，内容贴满高度；设置首页逐行动画只在非手表使用
+· 换页：手表直接切换，大屏只在短距离滑动；删除整屏斜切快门和双重运动
+· 统一拉丁/数字字体为 Saira，中文回退系统字体；收紧行高；按压出现黄色擦入与行左侧色条
+· 首屏入场、忙碌扫描、数字落定保留于大屏，手表减少重动效
+
+3.3.0
+· 宣传片动效：按压黄色擦入、单层斜切快门换页、首屏入场、处理中扫描条、置底按钮进退、设置逐行亮起、用量数字落定
+· 流式期间联网搜索以工具卡实时出现；历史消息时间由系统提示提供
+· 仍修复置底/跟随、READY 区域清理、会话空白占位、工具卡点击范围
+
+3.2.2
+· 流式输出时逐字强制贴底；移除 READY 左侧等高线装饰
+
+3.2.1
+· 修复置底/自动跟随：流式输出与忙碌条高度变化时持续贴底，移除消息入场动画；置底按钮立即到底
+· 思考链/工具卡只有标题栏可展开，点内容不再误折叠；联网搜索以工具卡展示（服务端工具记录）
+· 空白新对话切走即删、发首条消息才保留；删除 READY 上方斜线图案；输入栏按钮缩小并补按压反馈
+· 系统提示告知模型联网搜索服务端工具；不要猜测历史消息时间；移除页面双重转场
+
+3.2.0
+· 侧边栏打开改为右半屏从左往右滑，去掉边缘滑动和右往左关闭；抽屉改深色编号导航，当前项黄块
+· 联网搜索改用官方 deepseek_web_search；开启搜索时实际请求使用 deepseek-flash
+· 聊天顶栏当前区黄块、空状态斜线纹/等高线、欢迎页实心+空心字标、设置记录行编号；Flash/Pro 文案去快强和点
+· 新消息、忙碌条、发送/停止按钮、输入框聚焦、按钮/记录行按压反馈、页面斜切快门、空状态入场等动效补齐
+
+3.1.0
+· 移除顶部三色条；收窄模型名点击区域；中文统一系统字体，Saira 只留给英文眉标/模型名/数字
+· 思考、工具和可用工具「详情」改为机械展开收起；消息 ⋯ 菜单改为贴在按钮旁的锚点弹出；模型选择去掉勾
+· 显示页新增主题（跟随系统/浅色/深色）、字号（小/标准/大/特大）、消息密度（宽松/标准/紧凑）
+
+3.0.0
+· 终末地风格 UI：纸/墨底、单一荧光黄、切角与直角、Saira 字体、机械动效、自动明暗
+· 聊天 / 抽屉 / 设置全部页面改版；移除旧项目入口；对话框加入退场动画
+
+2.9.1
+· 网络首包失败自动重试一次；语音滑条改为固定尺寸 thumb，按住不再变扁
+
+2.9.0
+· 单一蓝色强调、设置页图标分组、显示页预览；补上若干选中 / 弹窗 / 折叠动画"""
+
+private val ABOUT_BLOCKS: List<Pair<String, String>> by lazy {
+    ABOUT_CHANGELOG.split("\n\n").mapNotNull { block ->
+        val lines = block.lines()
+        if (lines.isEmpty() || lines.first().isBlank()) null
+        else lines.first() to lines.drop(1).joinToString("\n")
+    }
+}
+
+@Composable
+internal fun AboutPage(onReplayGuide: () -> Unit) {
+    LazyColumn(
+        Modifier.fillMaxSize().background(Paper),
+        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 4.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item {
+            Column(Modifier.fillMaxWidth()) {
+                EfEyebrow("// DSH LITE", style = EyebrowStyle.copy(fontSize = 10.sp))
+                Spacer(Modifier.height(2.dp))
+                Text("DSH LITE " + BuildConfig.VERSION_NAME, style = DisplayStyle.copy(fontSize = 26.sp))
+                Spacer(Modifier.height(12.dp))
+                EfSectionTitle("// CHANGELOG")
+            }
+        }
+        items(ABOUT_BLOCKS.size) { i ->
+            val (title, body) = ABOUT_BLOCKS[i]
+            Column(Modifier.fillMaxWidth()) {
+                Text(title, style = LabelStyle.copy(color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold))
+                if (body.isNotBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(body, style = MetaStyle.copy(lineHeight = 15.sp))
+                }
+            }
+        }
+        item {
+            Column(Modifier.fillMaxWidth()) {
+                EfSectionTitle("// LICENSE")
+                Spacer(Modifier.height(4.dp))
+                Text("界面字体 Saira 由 SIL Open Font License 1.1 授权，许可证已包含在应用内。", style = SmallStyle)
+                Spacer(Modifier.height(8.dp))
+                MiniAction("重看欢迎引导", Dim) { onReplayGuide() }
+            }
         }
     }
 }

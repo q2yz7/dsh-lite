@@ -68,6 +68,9 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Color
@@ -75,6 +78,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
@@ -87,6 +91,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
@@ -96,6 +102,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import com.dshlite.R as AppR
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 
 @Immutable
 data class EfColors(
@@ -258,6 +267,19 @@ fun rememberEfPress(source: InteractionSource): EfPress {
         label = "efPressWipe",
     )
     return EfPress(latched, wipeState)
+}
+
+/** 记录行/选项统一按压：左边 trace 条 4dp（200ms snap）+ 整行右移 6dp（250ms snap）。 */
+@Stable
+class EfRowPress internal constructor(val pressed: Boolean, val bar: Float, val shift: Dp)
+
+@Composable
+fun rememberEfRowPress(source: InteractionSource): EfRowPress {
+    val motion = LocalMotion.current
+    val pressed = rememberPressLatch(source)
+    val bar by animateFloatAsState(if (pressed) 1f else 0f, tween(if (motion.enabled) 200 else 0, easing = SnapEasing), label = "rowBar")
+    val shift by animateDpAsState(if (pressed) 6.dp else 0.dp, tween(if (motion.enabled) 250 else 0, easing = SnapEasing), label = "rowShift")
+    return EfRowPress(pressed, bar, shift)
 }
 
 /** 按钮按压：和设置页返回键同一套——按下时底色从左擦入，抬起退回，不加黑线。 */
@@ -448,33 +470,17 @@ fun EfEyebrow(text: String, modifier: Modifier = Modifier, style: TextStyle = Ey
     )
 }
 
-/** 终末地看板：白板，顶边 5dp 粗墨页签，右下切角。 */
+/** 终末地看板：白板，顶边 5dp 粗墨页签，右下切角。触屏不做悬停伸开。 */
 @Composable
 fun EfPanel(
     modifier: Modifier = Modifier,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
-    val motion = LocalMotion.current
-    var touching by remember { mutableStateOf(false) }
-    val tab by animateFloatAsState(
-        if (touching) 1f else 0.14f,
-        tween(if (motion.enabled) 400 else 0, easing = MechEasing),
-        label = "panelTab",
-    )
     Column(
         modifier.fillMaxWidth().clip(CutPanel).background(Card).border(1.dp, Hairline, CutPanel)
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val down = event.changes.any { it.pressed }
-                        if (touching != down) touching = down
-                    }
-                }
-            },
     ) {
         Box(Modifier.fillMaxWidth().height(5.dp).background(Card)) {
-            Box(Modifier.fillMaxWidth(tab).fillMaxHeight().background(Ink))
+            Box(Modifier.fillMaxWidth(0.14f).fillMaxHeight().background(Ink))
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), content = content)
     }
@@ -516,7 +522,37 @@ fun EfSectionTitle(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** 方角输入框：标签在上，白底细线，聚焦时底边 2dp trace。 */
+/**
+ * 只有用户手指点下才允许获得焦点的修饰器。
+ * Android 8.1 手表在隐藏系统栏/窗口获得焦点时会把焦点塞给第一个输入框，
+ * 这里默认 canFocus=false，手指按下才临时允许，并且失焦后重新锁上。
+ */
+@Composable
+fun Modifier.efTapToFocus(requester: FocusRequester): Modifier {
+    val armed = remember { mutableStateOf(false) }
+    var focused by remember { mutableStateOf(false) }
+    return this
+        .focusRequester(requester)
+        .focusProperties { canFocus = armed.value }
+        .onFocusChanged {
+            if (it.isFocused) {
+                focused = true
+            } else if (focused) {
+                focused = false
+                armed.value = false
+            }
+        }
+        .pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val ev = awaitPointerEvent(PointerEventPass.Initial)
+                    if (ev.type == PointerEventType.Press) armed.value = true
+                }
+            }
+        }
+}
+
+/** 方角输入框：标签在上，白底细线，聚焦时底边 2dp trace。单行垂直居中，多行顶对齐。 */
 @Composable
 fun EfTextField(
     value: String,
@@ -525,8 +561,11 @@ fun EfTextField(
     modifier: Modifier = Modifier,
     singleLine: Boolean = true,
     maxLines: Int = 1,
+    secret: Boolean = false,
 ) {
     var focused by remember { mutableStateOf(false) }
+    var revealed by remember { mutableStateOf(false) }
+    val requester = remember { FocusRequester() }
     val touch = minTouchDp()
     val motion = LocalMotion.current
     val focusLine by animateFloatAsState(
@@ -542,13 +581,35 @@ fun EfTextField(
                 value = value,
                 onValueChange = onValueChange,
                 modifier = Modifier.fillMaxWidth().heightIn(min = touch)
-                    .onFocusChanged { focused = it.isFocused }
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                    .efTapToFocus(requester)
+                    .onFocusChanged { focused = it.isFocused },
                 singleLine = singleLine,
                 maxLines = maxLines,
+                visualTransformation = if (secret && !revealed) PasswordVisualTransformation() else VisualTransformation.None,
                 textStyle = TextStyle(fontSize = 13.sp, lineHeight = 18.sp, color = Ink),
                 cursorBrush = SolidColor(Ink),
+                decorationBox = { inner ->
+                    Box(
+                        Modifier.fillMaxWidth().heightIn(min = touch).padding(
+                            start = 12.dp,
+                            end = if (secret) 56.dp else 12.dp,
+                            top = if (singleLine) 0.dp else 10.dp,
+                            bottom = if (singleLine) 0.dp else 10.dp,
+                        ),
+                        contentAlignment = if (singleLine) Alignment.CenterStart else Alignment.TopStart,
+                    ) { inner() }
+                },
             )
+            if (secret) {
+                androidx.compose.material3.Text(
+                    if (revealed) "隐藏" else "显示",
+                    style = TextStyle(fontSize = 10.sp, color = Ink2),
+                    modifier = Modifier.align(Alignment.CenterEnd).padding(end = 10.dp)
+                        .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button) {
+                            revealed = !revealed
+                        },
+                )
+            }
             Box(
                 Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp).background(Trace).graphicsLayer {
                     scaleX = focusLine
@@ -602,27 +663,16 @@ fun Modifier.efHatch(color: Color, step: androidx.compose.ui.unit.Dp = 9.2.dp) =
 }
 
 
-/** 45° 斜线纹理之后的等高线角饰：只用在空状态/展示页，墨色 9%。 */
-fun Modifier.efContour(color: Color) = drawBehind {
-    val st = 1.dp.toPx()
-    val w = size.width
-    val h = size.height
-    val c = color.copy(alpha = 0.09f)
-    for (i in 0..2) {
-        val off = i * 14.dp.toPx()
-        // 左下角
-        val bl = Path().apply {
-            moveTo(-w * 0.04f + off, h * 0.98f)
-            cubicTo(w * 0.10f + off, h * 0.66f, w * 0.24f + off, h * 0.46f, w * 0.42f + off, h * 0.40f)
-        }
-        drawPath(bl, c, style = Stroke(st))
-        // 右上角（镜像）
-        val tr = Path().apply {
-            moveTo(w * 1.04f - off, h * 0.02f)
-            cubicTo(w * 0.90f - off, h * 0.34f, w * 0.76f - off, h * 0.54f, w * 0.58f - off, h * 0.60f)
-        }
-        drawPath(tr, c, style = Stroke(st))
-    }
+/** skill 的真实等高线（contour-a.svg），墨色 9%，只放在对话页空状态一处。 */
+@Composable
+fun EfContour(modifier: Modifier = Modifier, color: Color = LocalEf.current.ink) {
+    androidx.compose.foundation.Image(
+        painter = painterResource(AppR.drawable.ef_contour_a),
+        contentDescription = null,
+        colorFilter = ColorFilter.tint(color.copy(alpha = 0.09f)),
+        contentScale = ContentScale.FillBounds,
+        modifier = modifier,
+    )
 }
 
 /** 新页面用斜切快门从右推入（360ms，mech）；减少动效时直接显示。 */
