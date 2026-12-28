@@ -3,7 +3,7 @@
 手表优先的 DeepSeek Harness 客户端。Android 原生，Kotlin + Jetpack Compose，minSdk 26。
 
 > **当前是测试版：4.0.0-beta.26（versionCode 87）。**
-> release 构建已通过（约 9 分钟）；按用户要求未跑全量测试、未截图。**Shizuku 实际调用、平板长会话流畅度、安装后存储占用还没有真机验证**；beta.23/24 的按钮松手方向与侧边栏动效也待用户真机验收。
+> release 构建已通过（beta.26 约 5 分钟）；按用户要求未跑全量测试、未截图。**Shizuku 实际调用、平板长会话流畅度、安装后存储占用还没有真机验证**；beta.23–beta.26 的交互观感也待用户真机验收。
 > 当前状态以 [progress.md](progress.md) / [STATE.md](STATE.md) 为准；[ISSUES.md](ISSUES.md) 是 beta.7 时期的审计记录，[DEVICE-CHECK.md](DEVICE-CHECK.md) 是真机验收清单。
 
 ## 下载
